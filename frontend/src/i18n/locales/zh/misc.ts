@@ -158,7 +158,14 @@ export default {
       provisioning: '席位开通中，暂无订阅用量',
       noAvailableAccount: '暂无可用订阅账号，请稍后再试',
       unavailable: '官方用量暂时无法获取',
-      requestFailed: '官方订阅用量暂时无法获取，请稍后刷新'
+      requestFailed: '官方订阅用量暂时无法获取，请稍后刷新',
+      accountLabel: '账号 {index}',
+      inUse: '使用中',
+      groupExhausted: '已用完（{count}）',
+      groupNotStarted: '未开始（{count}）',
+      groupUnknown: '暂无数据（{count}）',
+      noAccountInUse: '当前没有正在使用的账号',
+      notStartedHint: '尚未产生用量'
     }
   },
 

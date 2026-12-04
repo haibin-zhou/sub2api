@@ -236,4 +236,41 @@ describe('SubscriptionsView official subscription usage', () => {
     expect(getSubscriptionUsage).toHaveBeenCalledTimes(2)
     expect(wrapper.get('[data-testid="official-usage-1"]').text()).toContain('55%')
   })
+
+  it('folds multiple group accounts by status and keeps the single-account view otherwise', async () => {
+    getMySubscriptions.mockResolvedValue([sub(10, 1), sub(11, 2)])
+    const w = (utilization: number) => ({ utilization, resets_at: null, remaining_seconds: 0 })
+    getSubscriptionUsage.mockResolvedValue([
+      {
+        group_id: 1,
+        usage: null,
+        error: { type: 'no_available_account', message: 'x' },
+        accounts: [
+          { index: 1, status: 'exhausted', usage: { five_hour: w(100), seven_day: w(20) } },
+          { index: 2, status: 'in_use', usage: { five_hour: w(55), seven_day: w(10) } },
+          { index: 3, status: 'not_started', usage: {} },
+        ],
+      },
+      {
+        group_id: 2,
+        usage: { five_hour: w(42) },
+        accounts: [{ index: 1, status: 'in_use', usage: { five_hour: w(42) } }],
+      },
+    ])
+    const wrapper = mountView()
+    await flushPromises()
+
+    const multi = wrapper.get('[data-testid="official-usage-1"]')
+    expect(multi.find('[data-testid="group-accounts-1"]').exists()).toBe(true)
+    expect(multi.findAll('[data-testid="account-in-use"]')).toHaveLength(1)
+    expect(multi.text()).toContain('55%')
+    expect(multi.text()).toContain('userSubscriptions.officialUsage.groupExhausted(1)')
+    expect(multi.text()).toContain('userSubscriptions.officialUsage.groupNotStarted(1)')
+    expect(multi.text()).not.toContain('userSubscriptions.officialUsage.noAvailableAccount')
+
+    const single = wrapper.get('[data-testid="official-usage-2"]')
+    expect(single.find('[data-testid="group-accounts-2"]').exists()).toBe(false)
+    expect(single.findAll('[data-testid="official-usage-bar"]')).toHaveLength(1)
+    expect(single.text()).toContain('42%')
+  })
 })

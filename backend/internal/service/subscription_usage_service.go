@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 )
@@ -106,16 +105,7 @@ func selectSubscriptionAccount(accounts []Account, groupID int64) (*Account, err
 	if len(candidates) == 0 {
 		return nil, ErrSubscriptionUsageNoAvailableAccount
 	}
-	sort.SliceStable(candidates, func(i, j int) bool {
-		gi, gj := accountGroupPriority(candidates[i], groupID), accountGroupPriority(candidates[j], groupID)
-		if gi != gj {
-			return gi < gj
-		}
-		if candidates[i].Priority != candidates[j].Priority {
-			return candidates[i].Priority < candidates[j].Priority
-		}
-		return candidates[i].ID < candidates[j].ID
-	})
+	sortSubscriptionAccounts(candidates, groupID)
 	return candidates[0], nil
 }
 

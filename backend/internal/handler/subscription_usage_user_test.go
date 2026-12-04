@@ -176,3 +176,53 @@ func TestSubscriptionUsageUser_OnlyAnthropicGroups(t *testing.T) {
 	require.NotContains(t, g.called, int64(2))
 	require.NotContains(t, g.called, int64(3))
 }
+
+type fakeGroupAccounts struct {
+	byID map[int64][]service.SubscriptionAccountUsage
+	errs map[int64]error
+}
+
+func (f *fakeGroupAccounts) GetAccountsForGroup(_ context.Context, groupID int64) ([]service.SubscriptionAccountUsage, error) {
+	if err := f.errs[groupID]; err != nil {
+		return nil, err
+	}
+	return f.byID[groupID], nil
+}
+
+func TestSubscriptionUsageUser_IncludesGroupAccounts(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	g := &fakeGroupUsage{byID: map[int64]*service.SubscriptionUsage{1: {Plan: "max"}, 2: {}}}
+	acc := &fakeGroupAccounts{
+		byID: map[int64][]service.SubscriptionAccountUsage{1: {
+			{Index: 1, Status: service.SubscriptionAccountExhausted, Usage: &service.SubscriptionUsage{FiveHour: &service.SubscriptionUsageWindow{Utilization: 100}}},
+			{Index: 2, Status: service.SubscriptionAccountInUse, Usage: &service.SubscriptionUsage{FiveHour: &service.SubscriptionUsageWindow{Utilization: 78}}},
+			{Index: 3, Status: service.SubscriptionAccountNotStarted, Usage: &service.SubscriptionUsage{}},
+		}},
+		errs: map[int64]error{2: errors.New("db down secret-name")},
+	}
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/subscriptions/usage", nil)
+	c.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: 5})
+	subs := &fakeActiveSubs{subs: []service.UserSubscription{activeSub(10, 1), activeSub(11, 2)}}
+	(&SubscriptionUsageHandler{svc: g, accounts: acc, subs: subs}).ListForUser(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	require.NotContains(t, w.Body.String(), "secret-name")
+	var resp struct {
+		Data []struct {
+			GroupID  int64                              `json:"group_id"`
+			Usage    *service.SubscriptionUsage         `json:"usage"`
+			Accounts []service.SubscriptionAccountUsage `json:"accounts"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	require.Len(t, resp.Data, 2)
+	require.Equal(t, "max", resp.Data[0].Usage.Plan, "existing usage field kept")
+	require.Len(t, resp.Data[0].Accounts, 3)
+	require.Equal(t, service.SubscriptionAccountInUse, resp.Data[0].Accounts[1].Status)
+	require.Equal(t, 78.0, resp.Data[0].Accounts[1].Usage.FiveHour.Utilization)
+	require.NotNil(t, resp.Data[1].Usage, "accounts failure does not break group usage")
+	require.Empty(t, resp.Data[1].Accounts)
+	require.NotContains(t, w.Body.String(), `"accounts":null`)
+}

@@ -285,6 +285,13 @@
                 {{ officialUsageErrorText(subscription) }}
               </p>
 
+              <!-- 分组内多个订阅账号：使用中展开，已用完/未开始折叠 -->
+              <SubscriptionAccountsUsage
+                v-else-if="groupAccountsFor(subscription).length > 1"
+                :data-testid="`group-accounts-${subscription.group_id}`"
+                :accounts="groupAccountsFor(subscription)"
+              />
+
               <template v-else-if="officialUsageFor(subscription)">
                 <div
                   v-for="win in officialUsageWindows(officialUsageFor(subscription))"
@@ -382,11 +389,18 @@ import subscriptionsAPI from '@/api/subscriptions'
 import type {
   UserSubscription,
   OfficialSubscriptionUsage,
-  OfficialUsageWindow,
+  SubscriptionAccountUsage,
   SubscriptionUsageItem,
   SubscriptionPeriodUsageItem
 } from '@/types'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import SubscriptionAccountsUsage from '@/components/user/SubscriptionAccountsUsage.vue'
+import {
+  clampPercent,
+  formatResetsAt,
+  officialPercent,
+  officialUsageWindows
+} from '@/utils/officialUsage'
 import Icon from '@/components/icons/Icon.vue'
 import { formatCompactNumber, formatDateTimeToMinute } from '@/utils/format'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
@@ -443,12 +457,6 @@ const usageFailed = ref(false)
 
 const hasOfficialUsageSubscriptions = computed(() => subscriptions.value.some(isOfficialUsageEligible))
 
-const OFFICIAL_WINDOWS = [
-  { key: 'five_hour', labelKey: 'userSubscriptions.officialUsage.fiveHour' },
-  { key: 'seven_day', labelKey: 'userSubscriptions.officialUsage.sevenDay' },
-  { key: 'seven_day_sonnet', labelKey: 'userSubscriptions.officialUsage.sevenDaySonnet' },
-  { key: 'seven_day_fable', labelKey: 'userSubscriptions.officialUsage.sevenDayFable' }
-] as const
 
 async function loadOfficialUsage() {
   if (usageLoading.value) return
@@ -478,6 +486,11 @@ function showOfficialUsageSection(subscription: UserSubscription): boolean {
   return usageLoading.value && !usageFailed.value
 }
 
+function groupAccountsFor(subscription: UserSubscription): SubscriptionAccountUsage[] {
+  if (!isOfficialUsageEligible(subscription)) return []
+  return usageByGroup.value.get(subscription.group_id)?.accounts ?? []
+}
+
 function officialUsageFor(subscription: UserSubscription): OfficialSubscriptionUsage | null {
   if (!isOfficialUsageEligible(subscription)) return null
   return usageByGroup.value.get(subscription.group_id)?.usage ?? null
@@ -486,7 +499,7 @@ function officialUsageFor(subscription: UserSubscription): OfficialSubscriptionU
 function officialUsageErrorText(subscription: UserSubscription): string {
   if (!isOfficialUsageEligible(subscription)) return ''
   const item = usageByGroup.value.get(subscription.group_id)
-  if (!item || item.usage) return ''
+  if (!item || item.usage || (item.accounts?.length ?? 0) > 1) return ''
   switch (item.error?.type) {
     case 'not_subscription_group':
       return t('userSubscriptions.officialUsage.provisioning')
@@ -497,27 +510,8 @@ function officialUsageErrorText(subscription: UserSubscription): string {
   }
 }
 
-function officialUsageWindows(usage: OfficialSubscriptionUsage | null) {
-  if (!usage) return []
-  const out: Array<{ key: string; labelKey: string; window: OfficialUsageWindow }> = []
-  for (const w of OFFICIAL_WINDOWS) {
-    const window = usage[w.key]
-    if (window) out.push({ key: w.key, labelKey: w.labelKey, window })
-  }
-  return out
-}
 
-function clampPercent(utilization: number | null | undefined): number {
-  const v = Number(utilization)
-  if (!Number.isFinite(v)) return 0
-  return Math.min(Math.max(v, 0), 100)
-}
 
-/** Real rounded utilization like /quota (may exceed 100); only the bar width is clamped. */
-function officialPercent(utilization: number | null | undefined): number {
-  const v = Number(utilization)
-  return Number.isFinite(v) ? Math.round(v) : 0
-}
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
@@ -528,17 +522,6 @@ function formatClock(value: string | null | undefined): string {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 }
 
-/** Mirrors the /quota command: "HH:mm" when the reset is today (local), otherwise "MM-DD HH:mm". */
-function formatResetsAt(value: string | null | undefined): string {
-  if (!value) return ''
-  const d = new Date(value)
-  if (Number.isNaN(d.getTime())) return ''
-  const now = new Date()
-  const sameDay =
-    d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
-  const clock = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
-  return sameDay ? clock : `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${clock}`
-}
 
 // ==================== Current 30-day period usage (official API prices) ====================
 

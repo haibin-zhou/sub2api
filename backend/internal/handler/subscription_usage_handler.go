@@ -18,6 +18,11 @@ type subscriptionUsageGetter interface {
 	GetForGroup(ctx context.Context, groupID int64) (*service.SubscriptionUsage, error)
 }
 
+// groupAccountsUsageGetter 返回分组内全部订阅账号的用量（「我的订阅」页折叠展示用）。
+type groupAccountsUsageGetter interface {
+	GetAccountsForGroup(ctx context.Context, groupID int64) ([]service.SubscriptionAccountUsage, error)
+}
+
 type subscriptionPeriodUsageLister interface {
 	ListForUser(ctx context.Context, userID int64) ([]service.SubscriptionPeriodUsage, error)
 }
@@ -29,13 +34,14 @@ type activeSubscriptionLister interface {
 // SubscriptionUsageHandler 处理 GET /v1/subscription-usage（API Key）与
 // GET /api/v1/subscriptions/usage、GET /api/v1/subscriptions/period-usage（用户 JWT）。
 type SubscriptionUsageHandler struct {
-	svc     subscriptionUsageGetter
-	subs    activeSubscriptionLister
-	periods subscriptionPeriodUsageLister
+	svc      subscriptionUsageGetter
+	accounts groupAccountsUsageGetter
+	subs     activeSubscriptionLister
+	periods  subscriptionPeriodUsageLister
 }
 
 func NewSubscriptionUsageHandler(svc *service.SubscriptionUsageService, subs *service.SubscriptionService, periods *service.SubscriptionPeriodUsageService) *SubscriptionUsageHandler {
-	return &SubscriptionUsageHandler{svc: svc, subs: subs, periods: periods}
+	return &SubscriptionUsageHandler{svc: svc, accounts: svc, subs: subs, periods: periods}
 }
 
 // ListPeriodUsageForUser 返回当前用户每个有效订阅在当前 30 天周期内按官方 API 价格折算的累计用量。
@@ -72,6 +78,8 @@ type SubscriptionUsageItem struct {
 	GroupID int64                       `json:"group_id"`
 	Usage   *service.SubscriptionUsage  `json:"usage"`
 	Error   *SubscriptionUsageItemError `json:"error,omitempty"`
+	// Accounts 分组内全部订阅账号按调度顺序编号的用量与状态（不含账号标识）；查询失败时省略。
+	Accounts []service.SubscriptionAccountUsage `json:"accounts,omitempty"`
 }
 
 // ListForUser 返回当前用户每个有效订阅分组的官方订阅用量（逻辑同 /v1/subscription-usage）。
@@ -114,6 +122,13 @@ func (h *SubscriptionUsageHandler) ListForUser(c *gin.Context) {
 				item.Error = subscriptionUsageItemError(groupID, err)
 			} else {
 				item.Usage = usage
+			}
+			if h.accounts != nil {
+				if accounts, err := h.accounts.GetAccountsForGroup(ctx, groupID); err == nil {
+					item.Accounts = accounts
+				} else {
+					slog.Warn("user subscription group accounts usage error", "group_id", groupID, "error", err)
+				}
 			}
 			items[i] = item
 			return nil

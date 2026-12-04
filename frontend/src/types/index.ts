@@ -2236,11 +2236,22 @@ export type OfficialUsageErrorType =
   | 'upstream_usage_error'
   | 'api_error'
 
+export type SubscriptionAccountStatus = 'in_use' | 'exhausted' | 'not_started' | 'unknown'
+
+/** One subscription account inside a group, numbered by scheduling order (no account identity). */
+export interface SubscriptionAccountUsage {
+  index: number
+  status: SubscriptionAccountStatus | string
+  usage: OfficialSubscriptionUsage | null
+}
+
 /** Item of GET /api/v1/subscriptions/usage — one per active subscription group. */
 export interface SubscriptionUsageItem {
   group_id: number
   usage: OfficialSubscriptionUsage | null
   error?: { type: OfficialUsageErrorType | string; message: string }
+  /** All subscription accounts of the group (omitted when unavailable). */
+  accounts?: SubscriptionAccountUsage[]
 }
 
 /**

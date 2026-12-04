@@ -161,7 +161,14 @@ export default {
       provisioning: 'Seat is being provisioned; no usage yet',
       noAvailableAccount: 'No subscription account available right now; please try again later',
       unavailable: 'Official usage is temporarily unavailable',
-      requestFailed: 'Official subscription usage is temporarily unavailable; please refresh later'
+      requestFailed: 'Official subscription usage is temporarily unavailable; please refresh later',
+      accountLabel: 'Account {index}',
+      inUse: 'In use',
+      groupExhausted: 'Used up ({count})',
+      groupNotStarted: 'Not started ({count})',
+      groupUnknown: 'No data ({count})',
+      noAccountInUse: 'No account is currently in use',
+      notStartedHint: 'No usage yet'
     }
   },
 
