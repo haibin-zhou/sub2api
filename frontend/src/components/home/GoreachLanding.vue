@@ -260,6 +260,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { paymentAPI } from '@/api/payment'
 import { FALLBACK_PLANS, toDisplayPlans, type DisplayPlan } from './landingPlans'
+import { GOREACH_COMPARE_ROWS, GOREACH_FAQS } from './goreachContent'
 
 const props = withDefaults(
   defineProps<{
@@ -290,41 +291,8 @@ onMounted(async () => {
   }
 })
 
-const compareRows = [
-  { risk: '支付地区与账单信息', self: '常与账号地区不一致', relay: '共用支付渠道，来源混杂', ours: '境外主体 + 企业商业卡支付' },
-  { risk: '出口 IP 稳定性', self: '机场 / 代理，频繁变动', relay: '共享出口，特征高度重叠', ours: '办公室固定出口，不与他人共用' },
-  { risk: '账号归属与共享特征', self: '个人号，风控敏感', relay: '多人共用，最易被识别', ours: '独立席位，一人一号' },
-  { risk: '客户端与模型来源', self: '官方客户端', relay: '镜像接口，来源不可核验', ours: '100% 官方客户端与官方模型' },
-  { risk: '用量是否可核验', self: '可核验', relay: '仅平台自有后台', ours: '可在官方后台直接核对' },
-  { risk: '代码与对话留存', self: '按官方政策', relay: '存在留存风险', ours: '不接触、不留存业务数据' },
-]
-
-const faqs = [
-  {
-    q: '和 API 中转站有什么区别？',
-    a: '我们提供的是官方订阅席位与官方客户端，不是按量计费的镜像接口。用量可以在官方后台直接核验，我们不接触、不留存你的代码与对话内容。',
-  },
-  {
-    q: '需要自己准备代理吗？',
-    a: '登录步骤经由你的系统代理完成，此后的流量通过办公室固定出口。除此之外不需要安装额外软件或导入配置文件。',
-  },
-  {
-    q: '为什么开通要等一周以上？',
-    a: '近期上游风控趋严，主体注册、支付绑定与环境配置需要逐个完成，无法批量秒开。已有订阅不受影响。',
-  },
-  {
-    q: '支持哪些支付方式？',
-    a: '支持境内银行卡、支付宝与微信支付，按交易发生时的汇率结算人民币，不占用个人购汇额度。商户为境外主体，收单由持牌支付机构完成。',
-  },
-  {
-    q: '退款怎么算？',
-    a: '按月订阅可随时取消。退款按服务条款执行，将扣除订单金额的 25% 作为已发生成本，其余部分原路退回。',
-  },
-  {
-    q: '账号被风控或政策变化怎么办？',
-    a: '我们协助排查账号环境问题，但上游厂商的地区与账号政策不受我们控制，由此导致的可用性变化无法承诺补偿。付费前请阅读下方延伸阅读中的政策说明。',
-  },
-]
+const compareRows = GOREACH_COMPARE_ROWS
+const faqs = GOREACH_FAQS
 
 const readings = [
   {
