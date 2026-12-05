@@ -71,9 +71,13 @@ vi.mock('@/stores/payment', () => ({
   }),
 }))
 
+const subscriptionState = vi.hoisted(() => ({ activeSubscriptions: [] as unknown[] }))
+
 vi.mock('@/stores/subscriptions', () => ({
   useSubscriptionStore: () => ({
-    activeSubscriptions: [],
+    get activeSubscriptions() {
+      return subscriptionState.activeSubscriptions
+    },
     fetchActiveSubscriptions,
   }),
 }))
@@ -898,5 +902,81 @@ describe('PaymentView subscription feature flag', () => {
     expect(wrapper.text()).not.toContain('payment.rechargeAccount')
     expect(wrapper.findAllComponents(SubscriptionPlanCard).length).toBeGreaterThan(0)
     wrapper.unmount()
+  })
+})
+
+describe('PaymentView Goreach seat renewal', () => {
+  const seatSub = {
+    id: 101,
+    user_id: 1,
+    group_id: 11,
+    status: 'active',
+    expires_at: '2099-01-10T00:00:00Z',
+    group: { id: 11, name: 'Standard:alice@x.com', platform: 'anthropic' },
+  }
+
+  async function mountSeatView(extraQuery: Record<string, string> = {}, subs: unknown[] = [seatSub]) {
+    vi.useRealTimers()
+    subscriptionState.activeSubscriptions = subs
+    routeState.path = '/purchase'
+    routeState.query = { tab: 'subscription', ...extraQuery }
+    routerReplace.mockReset().mockResolvedValue(undefined)
+    createOrder.mockReset().mockResolvedValue({ order_id: 1, status: 'pending', pay_url: 'https://pay.example/x', payment_type: 'alipay' })
+    fetchActiveSubscriptions.mockReset().mockResolvedValue(undefined)
+    const base = checkoutInfoWithPlansFixture().data.plans[0]
+    const plans = [
+      { ...base, id: 1, group_id: 5, name: 'Standard', group_name: 'Standard', group_platform: 'anthropic' },
+      { ...base, id: 2, group_id: 6, name: 'Premium', group_name: 'Premium', group_platform: 'anthropic' },
+    ]
+    getCheckoutInfo.mockReset().mockResolvedValue(checkoutInfoFixture({ plans }))
+    window.localStorage.clear()
+    const wrapper = shallowMount(PaymentView, {
+      global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Teleport: true, Transition: false } },
+    })
+    await flushPromises()
+    await flushPromises()
+    return wrapper
+  }
+
+  afterEach(() => {
+    subscriptionState.activeSubscriptions = []
+  })
+
+  it('lists seats and marks the matching tier plan card as renewal', async () => {
+    const wrapper = await mountSeatView()
+    expect(wrapper.get('[data-testid="my-seats"]').text()).toContain('Standard')
+    const cards = wrapper.findAllComponents(SubscriptionPlanCard)
+    expect(cards.map((c) => c.props('seatRenewal'))).toEqual([true, false])
+  })
+
+  it('renews the chosen seat and sends renew_subscription_id', async () => {
+    const wrapper = await mountSeatView()
+    await wrapper.get('[data-testid="renew-seat-101"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="renew-target"]').text()).toContain('续费到：Standard 席位')
+    const pay = wrapper.findAll('button').find((b) => b.classes().includes('py-3'))
+    expect(pay).toBeTruthy()
+    await pay!.trigger('click')
+    await flushPromises()
+    expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ plan_id: 1, order_type: 'subscription', renew_subscription_id: 101 }))
+  })
+
+  it('does not send a renew target for a tier without seats', async () => {
+    const wrapper = await mountSeatView({ plan: '2' })
+    expect(wrapper.find('[data-testid="renew-target"]').exists()).toBe(false)
+    const pay = wrapper.findAll('button').find((b) => b.classes().includes('py-3'))
+    await pay!.trigger('click')
+    await flushPromises()
+    expect(createOrder).toHaveBeenCalledWith(expect.not.objectContaining({ renew_subscription_id: expect.anything() }))
+  })
+
+  it('deep-links the My Subscriptions renew button (seat group) straight to seat renewal', async () => {
+    const wrapper = await mountSeatView({ group: '11' })
+    expect(wrapper.get('[data-testid="renew-target"]').text()).toContain('Standard')
+  })
+
+  it('shows no seat block for customers without seats', async () => {
+    const wrapper = await mountSeatView({}, [])
+    expect(wrapper.find('[data-testid="my-seats"]').exists()).toBe(false)
   })
 })

@@ -296,6 +296,8 @@ type CreateOrderRequest struct {
 	PaymentSource     string  `json:"payment_source"`
 	OrderType         string  `json:"order_type"`
 	PlanID            int64   `json:"plan_id"`
+	// RenewSubscriptionID 续费目标订阅（可选，Goreach 专属席位续费）
+	RenewSubscriptionID int64 `json:"renew_subscription_id"`
 	// IsMobile lets the frontend declare its mobile status directly. When
 	// nil we fall back to User-Agent heuristics (which miss iPadOS / some
 	// embedded browsers that strip the "Mobile" keyword).
@@ -332,20 +334,21 @@ func (h *PaymentHandler) CreateOrder(c *gin.Context) {
 		mobile = *req.IsMobile
 	}
 	result, err := h.paymentService.CreateOrder(c.Request.Context(), service.CreateOrderRequest{
-		UserID:          subject.UserID,
-		Amount:          req.Amount,
-		PaymentType:     req.PaymentType,
-		OpenID:          req.OpenID,
-		ClientIP:        c.ClientIP(),
-		IsMobile:        mobile,
-		IsWeChatBrowser: isWeChatBrowser(c),
-		SrcHost:         c.Request.Host,
-		SrcURL:          c.Request.Referer(),
-		ReturnURL:       req.ReturnURL,
-		PaymentSource:   req.PaymentSource,
-		OrderType:       req.OrderType,
-		PlanID:          req.PlanID,
-		Locale:          c.GetHeader("Accept-Language"),
+		UserID:              subject.UserID,
+		Amount:              req.Amount,
+		PaymentType:         req.PaymentType,
+		OpenID:              req.OpenID,
+		ClientIP:            c.ClientIP(),
+		IsMobile:            mobile,
+		IsWeChatBrowser:     isWeChatBrowser(c),
+		SrcHost:             c.Request.Host,
+		SrcURL:              c.Request.Referer(),
+		ReturnURL:           req.ReturnURL,
+		PaymentSource:       req.PaymentSource,
+		OrderType:           req.OrderType,
+		PlanID:              req.PlanID,
+		Locale:              c.GetHeader("Accept-Language"),
+		RenewSubscriptionID: req.RenewSubscriptionID,
 	})
 	if err != nil {
 		response.ErrorFrom(c, err)

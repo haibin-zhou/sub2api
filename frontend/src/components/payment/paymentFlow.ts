@@ -81,6 +81,8 @@ export interface BuildCreateOrderPayloadInput {
   paymentType: string
   orderType: OrderType
   planId?: number
+  /** Goreach 专属席位续费目标订阅（仅订阅订单） */
+  renewSubscriptionId?: number
   origin?: string
   isMobile: boolean
   isWechatBrowser: boolean
@@ -138,6 +140,9 @@ export function buildCreateOrderPayload(input: BuildCreateOrderPayloadInput): Cr
 
   if (input.planId) {
     payload.plan_id = input.planId
+  }
+  if (input.renewSubscriptionId && input.orderType === 'subscription') {
+    payload.renew_subscription_id = input.renewSubscriptionId
   }
   if (normalizedOrigin) {
     payload.return_url = `${normalizedOrigin}/payment/result`

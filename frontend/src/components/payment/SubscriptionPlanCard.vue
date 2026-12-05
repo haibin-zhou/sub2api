@@ -124,13 +124,15 @@ import {
   platformLabel,
 } from '@/utils/platformColors'
 
-const props = defineProps<{ plan: SubscriptionPlan; activeSubscriptions?: UserSubscription[] }>()
+// seatRenewal：用户在该套餐档位上恰有一个专属席位（Goreach），点击即为续费该席位
+const props = defineProps<{ plan: SubscriptionPlan; activeSubscriptions?: UserSubscription[]; seatRenewal?: boolean }>()
 const emit = defineEmits<{ select: [plan: SubscriptionPlan] }>()
 const { t } = useI18n()
 
 const platform = computed(() => props.plan.group_platform || '')
 const isRenewal = computed(() =>
-  props.activeSubscriptions?.some(s => s.group_id === props.plan.group_id && s.status === 'active') ?? false
+  props.seatRenewal ||
+  (props.activeSubscriptions?.some(s => s.group_id === props.plan.group_id && s.status === 'active') ?? false)
 )
 
 // Derived color classes from central config

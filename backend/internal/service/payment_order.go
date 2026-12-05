@@ -40,6 +40,13 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 	if err != nil {
 		return nil, err
 	}
+	if plan != nil {
+		targetGroupID, err := s.resolveSubscriptionTargetGroup(ctx, req.UserID, plan, req.RenewSubscriptionID)
+		if err != nil {
+			return nil, err
+		}
+		req.subscriptionGroupID = targetGroupID
+	}
 	if err := s.checkCancelRateLimit(ctx, req.UserID, cfg); err != nil {
 		return nil, err
 	}
@@ -218,7 +225,11 @@ func (s *PaymentService) createOrderInTx(ctx context.Context, req CreateOrderReq
 		b.SetProviderSnapshot(providerSnapshot)
 	}
 	if plan != nil {
-		b.SetPlanID(plan.ID).SetSubscriptionGroupID(plan.GroupID).SetSubscriptionDays(psComputeValidityDays(plan.ValidityDays, plan.ValidityUnit))
+		groupID := plan.GroupID
+		if req.subscriptionGroupID > 0 {
+			groupID = req.subscriptionGroupID
+		}
+		b.SetPlanID(plan.ID).SetSubscriptionGroupID(groupID).SetSubscriptionDays(psComputeValidityDays(plan.ValidityDays, plan.ValidityUnit))
 	}
 	order, err := b.Save(ctx)
 	if err != nil {

@@ -172,7 +172,13 @@
                   </div>
                 </div>
               </div>
-              <GoreachSubscriptionPitch section="confirm" />
+              <div v-if="renewTarget" class="card border-primary-200 bg-primary-50/60 p-4 dark:border-primary-500/30 dark:bg-primary-500/10" data-testid="renew-target">
+                <p class="text-sm font-semibold text-gray-900 dark:text-white">续费到：{{ renewTarget.plan.name }} 席位</p>
+                <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">
+                  当前到期 {{ formatSeatDate(renewTarget.subscription.expires_at) }} → 续费后到期 <b class="text-primary-700 dark:text-primary-300">{{ renewedExpiryText }}</b>
+                </p>
+              </div>
+              <GoreachSubscriptionPitch section="confirm" :renewing="!!renewTarget" />
               <div v-if="enabledMethods.length >= 1" class="card p-6">
                 <PaymentMethodSelector
                   :methods="subMethodOptions"
@@ -212,9 +218,24 @@
                 <p class="text-gray-500 dark:text-gray-400">{{ t('payment.noPlans') }}</p>
               </div>
               <template v-else>
+                <div v-if="seats.length > 0" class="card p-5" data-testid="my-seats">
+                  <p class="text-sm font-semibold text-gray-900 dark:text-white">我的席位</p>
+                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">续费会直接顺延对应席位的到期时间，不会新开席位。</p>
+                  <ul class="mt-3 space-y-2">
+                    <li v-for="seat in seats" :key="seat.subscription.id"
+                      class="flex flex-wrap items-center gap-3 rounded-xl border border-gray-100 px-3 py-2.5 dark:border-dark-700">
+                      <span class="rounded-md bg-primary-50 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:bg-primary-500/10 dark:text-primary-300">{{ seat.plan.name }}</span>
+                      <span class="min-w-0 flex-1 text-xs text-gray-600 dark:text-gray-300">
+                        到期 {{ formatSeatDate(seat.subscription.expires_at) }}
+                        <template v-if="seat.subscription.expires_at">（剩余 {{ getDaysRemaining(seat.subscription.expires_at) }} 天）</template>
+                      </span>
+                      <button class="btn btn-primary px-4 py-1.5 text-xs" :data-testid="`renew-seat-${seat.subscription.id}`" @click="renewSeat(seat)">续费</button>
+                    </li>
+                  </ul>
+                </div>
                 <GoreachSubscriptionPitch section="intro" />
                 <div :class="planGridClass">
-                  <SubscriptionPlanCard v-for="plan in checkout.plans" :key="plan.id" :plan="plan" :active-subscriptions="activeSubscriptions" @select="selectPlan" />
+                  <SubscriptionPlanCard v-for="plan in checkout.plans" :key="plan.id" :plan="plan" :active-subscriptions="activeSubscriptions" :seat-renewal="!!singleSeatFor(plan)" @select="selectPlan" />
                 </div>
               </template>
               <!-- Active subscriptions (compact, below plan list) -->
@@ -319,6 +340,7 @@ import {
 import { platformAccentBarClass, platformBadgeLightClass, platformBadgeClass, platformTextClass, platformLabel } from '@/utils/platformColors'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
 import GoreachSubscriptionPitch from '@/components/payment/GoreachSubscriptionPitch.vue'
+import { listSeats, planValidityDays, renewedExpiry, seatsForPlan, type SeatEntry } from '@/components/payment/seatTier'
 import PaymentStatusPanel from '@/components/payment/PaymentStatusPanel.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { DEFAULT_PAYMENT_CURRENCY, formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
@@ -360,6 +382,29 @@ const activeTab = ref<'recharge' | 'subscription'>('recharge')
 const amount = ref<number | null>(null)
 const selectedMethod = ref('')
 const selectedPlan = ref<SubscriptionPlan | null>(null)
+// Goreach 专属席位续费：当前选中套餐要续费的席位（null = 新购，落占位分组等待开通）
+const renewTarget = ref<SeatEntry | null>(null)
+const seats = computed(() => listSeats(activeSubscriptions.value, checkout.value.plans))
+watch(selectedPlan, (plan) => { if (!plan) renewTarget.value = null })
+const renewedExpiryText = computed(() => {
+  if (!renewTarget.value || !selectedPlan.value) return ''
+  return formatSeatDate(renewedExpiry(renewTarget.value.subscription.expires_at, planValidityDays(selectedPlan.value)).toISOString())
+})
+function formatSeatDate(value: string | null | undefined): string {
+  if (!value) return '—'
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })
+}
+/** 该套餐档位上恰好一个专属席位时，选该套餐即为续费（与后端自动兜底一致） */
+function singleSeatFor(plan: SubscriptionPlan): SeatEntry | null {
+  const matched = seatsForPlan(seats.value, plan)
+  return matched.length === 1 ? matched[0] : null
+}
+function renewSeat(seat: SeatEntry) {
+  selectedPlan.value = seat.plan
+  renewTarget.value = seat
+  errorMessage.value = ''
+}
 const previewImage = ref('')
 
 const paymentPhase = ref<'select' | 'paying'>('select')
@@ -820,6 +865,7 @@ function findPlanByQuery(plans: SubscriptionPlan[], raw: unknown): SubscriptionP
 
 function selectPlan(plan: SubscriptionPlan) {
   selectedPlan.value = plan
+  renewTarget.value = singleSeatFor(plan)
   errorMessage.value = ''
 }
 
@@ -827,6 +873,7 @@ function selectPlanFromModal(plan: SubscriptionPlan) {
   showRenewalModal.value = false
   renewGroupId.value = null
   selectedPlan.value = plan
+  renewTarget.value = singleSeatFor(plan)
   errorMessage.value = ''
 }
 
@@ -856,6 +903,7 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
       paymentType: requestType,
       orderType,
       planId,
+      renewSubscriptionId: renewTarget.value?.subscription.id,
       origin: typeof window !== 'undefined' ? window.location.origin : '',
       isMobile: isMobileDevice(),
       isWechatBrowser: typeof window !== 'undefined' && /MicroMessenger/i.test(window.navigator.userAgent),
@@ -1083,6 +1131,7 @@ async function attemptMobileQrFallback(err: unknown, context: MobileQrFallbackCo
       paymentType: visibleMethod,
       orderType: context.orderType,
       planId: context.planId,
+      renewSubscriptionId: renewTarget.value?.subscription.id,
       origin: typeof window !== 'undefined' ? window.location.origin : '',
       isMobile: false,
       isWechatBrowser: false,
@@ -1221,7 +1270,8 @@ onMounted(async () => {
       // Landing-page deep link: ?tab=subscription&plan=<id> preselects that plan.
       const deepLinkedPlan = findPlanByQuery(checkout.value.plans, route.query.plan)
       if (deepLinkedPlan) {
-        selectedPlan.value = deepLinkedPlan
+        await subscriptionStore.fetchActiveSubscriptions().catch(() => {})
+        selectPlan(deepLinkedPlan)
       } else if (route.query.group) {
         const groupId = Number(route.query.group)
         const groupPlans = checkout.value.plans.filter(p => p.group_id === groupId)
@@ -1230,6 +1280,11 @@ onMounted(async () => {
         } else if (groupPlans.length > 1) {
           renewGroupId.value = groupId
           showRenewalModal.value = true
+        } else {
+          // 「我的订阅」续费入口带的是专属席位分组：找到该席位与同档位套餐，直接进入续费确认
+          await subscriptionStore.fetchActiveSubscriptions().catch(() => {})
+          const seat = seats.value.find(s => s.subscription.group_id === groupId)
+          if (seat) renewSeat(seat)
         }
       }
     }

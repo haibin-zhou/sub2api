@@ -85,6 +85,10 @@ type CreateOrderRequest struct {
 	OrderType       string
 	PlanID          int64
 	Locale          string
+	// RenewSubscriptionID 续费目标订阅（可选）：指定时订单记到该专属席位分组，见 payment_seat_renewal.go
+	RenewSubscriptionID int64
+	// subscriptionGroupID 下单时解析出的订单分组（套餐分组或专属席位分组），由 CreateOrder 填充
+	subscriptionGroupID int64
 }
 
 type CreateOrderResponse struct {

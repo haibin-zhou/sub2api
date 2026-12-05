@@ -185,6 +185,8 @@ export interface CreateOrderRequest {
   payment_type: string
   order_type: string
   plan_id?: number
+  /** Goreach 专属席位续费目标订阅 */
+  renew_subscription_id?: number
   return_url?: string
   payment_source?: string
   openid?: string

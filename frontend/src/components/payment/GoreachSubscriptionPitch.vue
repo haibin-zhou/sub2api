@@ -84,14 +84,14 @@
 
   <!-- 确认支付页：付款前再确认一次权益与须知 -->
   <section v-else class="card p-5" data-testid="goreach-pitch-confirm">
-    <p class="text-sm font-semibold text-gray-900 dark:text-white">订阅后你将获得</p>
+    <p class="text-sm font-semibold text-gray-900 dark:text-white">{{ renewing ? '续费后继续享有' : '订阅后你将获得' }}</p>
     <ul class="mt-2 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
       <li v-for="item in advantages" :key="item.title" class="flex items-start gap-1.5 text-xs text-gray-600 dark:text-gray-300">
         <Icon name="checkCircle" size="xs" class="mt-0.5 shrink-0 text-primary-600 dark:text-primary-400" />{{ item.title }}
       </li>
     </ul>
     <p class="mt-3 border-t border-gray-100 pt-3 text-[11px] leading-relaxed text-gray-500 dark:border-dark-700 dark:text-gray-400">
-      {{ openingNotice }} {{ refundNote }}
+      <template v-if="renewing">续费立即生效，沿用原席位与原账号，无需重新开通。</template><template v-else>{{ openingNotice }}</template> {{ refundNote }}
     </p>
   </section>
 </template>
@@ -109,7 +109,8 @@ import {
   GOREACH_USAGE_NOTE,
 } from '@/components/home/goreachContent'
 
-withDefaults(defineProps<{ section?: 'intro' | 'details' | 'confirm' }>(), { section: 'intro' })
+// renewing：确认页是否为续费已有专属席位（续费不需要等待开通）
+withDefaults(defineProps<{ section?: 'intro' | 'details' | 'confirm'; renewing?: boolean }>(), { section: 'intro', renewing: false })
 
 const advantages = GOREACH_ADVANTAGES
 const compareRows = GOREACH_COMPARE_ROWS
