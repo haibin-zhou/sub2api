@@ -46,6 +46,9 @@ vi.mock('@/api/admin', () => ({
   }
 }))
 
+const authState = vi.hoisted(() => ({ isOperator: false }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => authState }))
+
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({
     showError,
@@ -179,6 +182,7 @@ const getToggleStatusButton = (wrapper: ReturnType<typeof mountBulkDeleteView>, 
 
 describe('admin UsersView', () => {
   beforeEach(() => {
+    authState.isOperator = false
     vi.useRealTimers()
     localStorage.clear()
 
@@ -207,6 +211,16 @@ describe('admin UsersView', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('hides bulk delete and bulk limits for operators', async () => {
+    authState.isOperator = true
+    const wrapper = mountBulkDeleteView()
+    await flushPromises()
+
+    await wrapper.get('[data-test="select-42"]').trigger('click')
+    expect(wrapper.find('[data-test="bulk-delete-users"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="bulk-edit-limits"]').exists()).toBe(false)
   })
 
   it('cancels bulk deletion without deleting or clearing selected users', async () => {

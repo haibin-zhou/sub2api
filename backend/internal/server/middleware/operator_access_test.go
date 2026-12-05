@@ -36,6 +36,15 @@ func TestOperatorRouteAllowed(t *testing.T) {
 		"GET /api/v1/admin/users",
 		"GET /api/v1/admin/users/:id",
 		"GET /api/v1/admin/users/:id/subscriptions",
+		// 用户管理：新建、编辑（字段级限制在 handler）
+		"POST /api/v1/admin/users",
+		"PUT /api/v1/admin/users/:id",
+		"GET /api/v1/admin/users/:id/api-keys",
+		"GET /api/v1/admin/users/:id/attributes",
+		"PUT /api/v1/admin/users/:id/attributes",
+		"GET /api/v1/admin/user-attributes",
+		"POST /api/v1/admin/user-attributes/batch",
+		"POST /api/v1/admin/dashboard/users-usage",
 		"GET /api/v1/admin/proxies",
 		"GET /api/v1/admin/proxies/all",
 		"GET /api/v1/admin/proxies/:id",
@@ -55,10 +64,16 @@ func TestOperatorRouteAllowed(t *testing.T) {
 		"PUT /api/v1/admin/settings",
 		"GET /api/v1/admin/settings/web-search-emulation",
 		"GET /api/v1/admin/settings/admin-api-keys",
-		// 用户：只读，禁止改资料/角色/余额
-		"POST /api/v1/admin/users",
-		"PUT /api/v1/admin/users/:id",
+		// 用户：禁止删除、余额、批量操作、平台额度与属性定义管理
 		"DELETE /api/v1/admin/users/:id",
+		"POST /api/v1/admin/users/batch-disable",
+		"POST /api/v1/admin/users/batch-concurrency",
+		"POST /api/v1/admin/users/batch-limits",
+		"POST /api/v1/admin/users/:id/replace-group",
+		"POST /api/v1/admin/users/:id/auth-identities",
+		"PUT /api/v1/admin/users/:id/platform-quotas",
+		"POST /api/v1/admin/user-attributes",
+		"DELETE /api/v1/admin/user-attributes/:id",
 		"POST /api/v1/admin/users/:id/balance",
 		"GET /api/v1/admin/users/:id/balance-history",
 		// 代理：只读
@@ -138,6 +153,7 @@ func TestAdminAuthOperatorRole(t *testing.T) {
 	admin.GET("/accounts", ok)
 	admin.GET("/settings", ok)
 	admin.PUT("/users/:id", ok)
+	admin.DELETE("/users/:id", ok)
 
 	call := func(t *testing.T, userID int64, method, path string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -160,9 +176,14 @@ func TestAdminAuthOperatorRole(t *testing.T) {
 		require.Equal(t, http.StatusForbidden, w.Code)
 		require.Contains(t, w.Body.String(), "OPERATOR_FORBIDDEN")
 	})
-	t.Run("operator_denied_user_update", func(t *testing.T) {
+	t.Run("operator_allowed_user_update", func(t *testing.T) {
 		w := call(t, 2, http.MethodPut, "/api/v1/admin/users/3")
+		require.Equal(t, http.StatusOK, w.Code)
+	})
+	t.Run("operator_denied_user_delete", func(t *testing.T) {
+		w := call(t, 2, http.MethodDelete, "/api/v1/admin/users/3")
 		require.Equal(t, http.StatusForbidden, w.Code)
+		require.Contains(t, w.Body.String(), "OPERATOR_FORBIDDEN")
 	})
 	t.Run("admin_still_allowed_settings", func(t *testing.T) {
 		w := call(t, 1, http.MethodGet, "/api/v1/admin/settings")

@@ -17,6 +17,9 @@ vi.mock('@/api/admin', () => ({
   }
 }))
 
+const authState = vi.hoisted(() => ({ isOperator: false }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => authState }))
+
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({ showSuccess, showError })
 }))

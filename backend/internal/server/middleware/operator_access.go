@@ -2,7 +2,9 @@ package middleware
 
 import "strings"
 
-// 运营管理员（role=operator）只能操作账号、分组、订阅三个模块，外加完成这些工作所需的只读查询。
+// 运营管理员（role=operator）只能操作账号、分组、订阅三个模块，以及用户管理（查看/新建/编辑，不能删除），
+// 外加完成这些工作所需的只读查询。用户新建/编辑的字段级限制（只能管普通用户、不能改余额等）在
+// handler/admin/user_handler.go 的 operatorUserGuard 中执行。
 // 采用白名单：未登记的后台模块（系统设置、备份、数据管理、插件、支付、运维、审计等）一律拒绝，
 // 上游新增的后台模块默认也不对运营管理员开放。
 
@@ -23,10 +25,22 @@ var operatorModulePrefixes = []string{
 
 // operatorReadOnlyRoutes 仅开放的只读接口（方法 + Gin 完整路径，精确匹配）。
 var operatorReadOnlyRoutes = map[string]struct{}{
-	// 绑定订阅时查找用户；不开放用户修改，避免运营管理员改角色/余额。
-	"GET /users":                   {},
-	"GET /users/:id":               {},
-	"GET /users/:id/subscriptions": {},
+	// 用户管理：查看、新建、编辑（含启用/禁用）。不开放删除、批量操作、余额调整与平台额度；
+	// 新建/编辑只能针对普通用户，且不能授予后台角色或改余额（见 user_handler.go）。
+	"GET /users":                     {},
+	"GET /users/:id":                 {},
+	"GET /users/:id/subscriptions":   {},
+	"POST /users":                    {},
+	"PUT /users/:id":                 {},
+	"GET /users/:id/api-keys":        {},
+	"GET /users/:id/usage":           {},
+	"GET /users/:id/platform-quotas": {},
+	"GET /users/:id/attributes":      {},
+	"PUT /users/:id/attributes":      {},
+	// 用户列表页的辅助数据：自定义属性定义（只读）、批量属性值与用量统计（只读查询）
+	"GET /user-attributes":        {},
+	"POST /user-attributes/batch": {},
+	"POST /dashboard/users-usage": {},
 	// 建号时选择代理
 	"GET /proxies":     {},
 	"GET /proxies/all": {},

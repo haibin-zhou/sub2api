@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -289,12 +290,91 @@ func isPrivilegedRole(role string) bool {
 	return role == service.RoleAdmin || role == service.RoleOperator
 }
 
+// callerIsOperator 当前请求者是否为运营管理员。
+func callerIsOperator(c *gin.Context) bool {
+	role, ok := middleware.GetUserRoleFromContext(c)
+	return ok && role == service.RoleOperator
+}
+
+// abortOperatorForbidden 以与后台白名单一致的 403 OPERATOR_FORBIDDEN 中止请求。
+func abortOperatorForbidden(c *gin.Context, message string) {
+	middleware.AbortWithError(c, http.StatusForbidden, "OPERATOR_FORBIDDEN", message)
+}
+
+// operatorUserGuardCreate 运营管理员新建用户：只能建普通用户，不能设置初始余额。
+func operatorUserGuardCreate(c *gin.Context, req *CreateUserRequest) bool {
+	if !callerIsOperator(c) {
+		return true
+	}
+	if req.Role != "" && req.Role != service.RoleUser {
+		abortOperatorForbidden(c, "运营管理员只能创建普通用户")
+		return false
+	}
+	if req.Balance != nil && *req.Balance != 0 {
+		abortOperatorForbidden(c, "运营管理员不能设置用户余额")
+		return false
+	}
+	return true
+}
+
+// operatorUserGuardUpdate 运营管理员编辑用户：目标必须是普通用户（不能改管理员/运营管理员，含自己），
+// 不能授予后台角色，不能改余额与专属分组倍率。
+func (h *UserHandler) operatorUserGuardUpdate(c *gin.Context, userID int64, req *UpdateUserRequest) bool {
+	if !callerIsOperator(c) {
+		return true
+	}
+	target, err := h.adminService.GetUser(c.Request.Context(), userID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return false
+	}
+	if target.Role != service.RoleUser {
+		abortOperatorForbidden(c, "运营管理员只能编辑普通用户")
+		return false
+	}
+	if req.Role != "" && req.Role != service.RoleUser {
+		abortOperatorForbidden(c, "运营管理员不能授予管理员或运营管理员角色")
+		return false
+	}
+	if req.Balance != nil {
+		abortOperatorForbidden(c, "运营管理员不能修改用户余额")
+		return false
+	}
+	if groupRatesChanged(target.GroupRates, req.GroupRates) {
+		abortOperatorForbidden(c, "运营管理员不能修改用户专属倍率")
+		return false
+	}
+	return true
+}
+
+// groupRatesChanged 请求中的专属倍率是否与现有配置不同。「可用分组」弹窗保存时会原样回传已有倍率，
+// 原样回传不算修改；新增、改值、删除（nil）都算修改。
+func groupRatesChanged(current map[int64]float64, requested map[int64]*float64) bool {
+	for groupID, rate := range requested {
+		existing, has := current[groupID]
+		if rate == nil {
+			if has {
+				return true
+			}
+			continue
+		}
+		if !has || existing != *rate {
+			return true
+		}
+	}
+	return false
+}
+
 // Create handles creating a new user
 // POST /api/v1/admin/users
 func (h *UserHandler) Create(c *gin.Context) {
 	var req CreateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	if !operatorUserGuardCreate(c, &req) {
 		return
 	}
 
@@ -338,6 +418,10 @@ func (h *UserHandler) Update(c *gin.Context) {
 	var req UpdateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+
+	if !h.operatorUserGuardUpdate(c, userID, &req) {
 		return
 	}
 

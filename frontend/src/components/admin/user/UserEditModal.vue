@@ -86,6 +86,7 @@
 import { computed, ref, reactive, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
 import { useClipboard } from '@/composables/useClipboard'
 import { adminAPI } from '@/api/admin'
 import type { AdminUser, UserAttributeValuesMap } from '@/types'
@@ -101,11 +102,15 @@ const emit = defineEmits(['close', 'success'])
 const { t } = useI18n(); const appStore = useAppStore(); const { copyToClipboard } = useClipboard()
 
 const submitting = ref(false); const passwordCopied = ref(false)
-const roleOptions = computed(() => [
-  { value: 'user', label: t('admin.users.roles.user') },
-  { value: 'operator', label: t('admin.users.roles.operator') },
-  { value: 'admin', label: t('admin.users.roles.admin') }
-])
+// 运营管理员只能把用户设为普通用户（后端同样校验，且运营管理员只能编辑普通用户）
+const isOperator = computed(() => useAuthStore().isOperator)
+const roleOptions = computed(() => isOperator.value
+  ? [{ value: 'user', label: t('admin.users.roles.user') }]
+  : [
+      { value: 'user', label: t('admin.users.roles.user') },
+      { value: 'operator', label: t('admin.users.roles.operator') },
+      { value: 'admin', label: t('admin.users.roles.admin') }
+    ])
 const form = reactive({
   email: '',
   password: '',
