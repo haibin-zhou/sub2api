@@ -568,6 +568,10 @@ func TestLoadDefaultSchedulingConfig(t *testing.T) {
 	if !cfg.Gateway.Scheduling.LoadBatchEnabled {
 		t.Fatalf("LoadBatchEnabled = false, want true")
 	}
+	// Goreach fork：默认开启「额度最早重置优先」（5h，相同再比 7d）
+	if !cfg.Gateway.Scheduling.PreferSoonestReset {
+		t.Fatalf("PreferSoonestReset = false, want true")
+	}
 	if cfg.Gateway.Scheduling.LoadBatchCacheTTLMS != 200 {
 		t.Fatalf("LoadBatchCacheTTLMS = %d, want 200", cfg.Gateway.Scheduling.LoadBatchCacheTTLMS)
 	}

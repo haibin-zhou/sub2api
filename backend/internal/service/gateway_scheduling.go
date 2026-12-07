@@ -761,7 +761,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 			}
 		}
 
-		// 分层过滤选择：优先级 →（可选）最早重置 → 负载率 → LRU
+		// 分层过滤选择：优先级 →（可选）最早重置（5h，相同再比 7d）→ 负载率 → LRU
 		for len(available) > 0 {
 			// 1. 取优先级最小的集合
 			candidates := filterByMinPriority(available)
@@ -1786,33 +1786,54 @@ func filterByMinLoadRate(accounts []accountWithLoad) []accountWithLoad {
 	return result
 }
 
-// filterBySoonestReset 过滤出「会话窗口最早重置」的账号集合（use-it-or-lose-it）。
-// 仅保留拥有未来重置时间（SessionWindowEnd 在当前时间之后）且最早的账号；
-// 窗口为空或已过期的账号视为无活跃窗口、优先级最低。
-// 当所有账号都没有活跃窗口时，返回原集合（不改变后续 LRU 选择）。
+// filterBySoonestReset 过滤出「额度最早重置」的账号集合（use-it-or-lose-it）：
+//  1. 先比 5 小时窗口重置时间（SessionWindowEnd），取最早的；
+//  2. 5 小时重置时间相同（按分钟取整比较）时，再比 7 天窗口重置时间（Extra.passive_usage_7d_reset），取最早的。
+//
+// 只有「未来」的重置时间才算活跃窗口；没有活跃窗口的账号（未开始或已过期）排在有活跃窗口的账号之后，
+// 因为使用它会开启一个新的 5 小时周期。某一层所有账号都没有活跃窗口时，该层不做过滤。
 func filterBySoonestReset(accounts []accountWithLoad) []accountWithLoad {
 	if len(accounts) <= 1 {
 		return accounts
 	}
 	now := time.Now()
-	var minEnd *time.Time
-	for _, acc := range accounts {
-		end := acc.account.SessionWindowEnd
+	result := filterByEarliestActiveReset(accounts, now, func(a *Account) *time.Time { return a.SessionWindowEnd })
+	return filterByEarliestActiveReset(result, now, sevenDayResetAt)
+}
+
+// sevenDayResetAt 读取被动采样的 7 天窗口重置时间（来自上游响应头 anthropic-ratelimit-unified-7d-reset）。
+func sevenDayResetAt(a *Account) *time.Time {
+	if a == nil || a.Extra == nil {
+		return nil
+	}
+	return parseSchedulingResetAt(a.Extra["passive_usage_7d_reset"])
+}
+
+// filterByEarliestActiveReset 保留 resetAt 最早（按分钟取整）且晚于 now 的账号；没有任何活跃重置时间时返回原集合。
+func filterByEarliestActiveReset(accounts []accountWithLoad, now time.Time, resetAt func(*Account) *time.Time) []accountWithLoad {
+	if len(accounts) <= 1 {
+		return accounts
+	}
+	activeMinute := func(acc accountWithLoad) (time.Time, bool) {
+		end := resetAt(acc.account)
 		if end == nil || !now.Before(*end) {
-			continue
+			return time.Time{}, false
 		}
-		if minEnd == nil || end.Before(*minEnd) {
-			minEnd = end
+		return end.Round(time.Minute), true
+	}
+	var minEnd time.Time
+	found := false
+	for _, acc := range accounts {
+		if end, ok := activeMinute(acc); ok && (!found || end.Before(minEnd)) {
+			minEnd, found = end, true
 		}
 	}
-	if minEnd == nil {
-		// 没有任何账号拥有活跃窗口，保持原集合
+	if !found {
 		return accounts
 	}
 	result := make([]accountWithLoad, 0, len(accounts))
 	for _, acc := range accounts {
-		end := acc.account.SessionWindowEnd
-		if end != nil && now.Before(*end) && end.Equal(*minEnd) {
+		if end, ok := activeMinute(acc); ok && end.Equal(minEnd) {
 			result = append(result, acc)
 		}
 	}
