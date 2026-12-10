@@ -296,14 +296,20 @@ func callerIsOperator(c *gin.Context) bool {
 	return ok && role == service.RoleOperator
 }
 
+// callerHasLimitedUserAccess 运营管理员与受限管理密钥（users.create / users.update）
+// 共用同一套用户字段限制：只能操作普通用户，不能改余额、专属倍率与后台角色。
+func callerHasLimitedUserAccess(c *gin.Context) bool {
+	return callerIsOperator(c) || adminaccess.RestrictedFromContext(c.Request.Context()) != nil
+}
+
 // abortOperatorForbidden 以与后台白名单一致的 403 OPERATOR_FORBIDDEN 中止请求。
 func abortOperatorForbidden(c *gin.Context, message string) {
 	middleware.AbortWithError(c, http.StatusForbidden, "OPERATOR_FORBIDDEN", message)
 }
 
-// operatorUserGuardCreate 运营管理员新建用户：只能建普通用户，不能设置初始余额。
+// operatorUserGuardCreate 运营管理员/受限管理密钥新建用户：只能建普通用户，不能设置初始余额。
 func operatorUserGuardCreate(c *gin.Context, req *CreateUserRequest) bool {
-	if !callerIsOperator(c) {
+	if !callerHasLimitedUserAccess(c) {
 		return true
 	}
 	if req.Role != "" && req.Role != service.RoleUser {
@@ -317,10 +323,10 @@ func operatorUserGuardCreate(c *gin.Context, req *CreateUserRequest) bool {
 	return true
 }
 
-// operatorUserGuardUpdate 运营管理员编辑用户：目标必须是普通用户（不能改管理员/运营管理员，含自己），
+// operatorUserGuardUpdate 运营管理员/受限管理密钥编辑用户：目标必须是普通用户（不能改管理员/运营管理员，含自己），
 // 不能授予后台角色，不能改余额与专属分组倍率。
 func (h *UserHandler) operatorUserGuardUpdate(c *gin.Context, userID int64, req *UpdateUserRequest) bool {
-	if !callerIsOperator(c) {
+	if !callerHasLimitedUserAccess(c) {
 		return true
 	}
 	target, err := h.adminService.GetUser(c.Request.Context(), userID)
@@ -403,7 +409,7 @@ func (h *UserHandler) Create(c *gin.Context) {
 		return
 	}
 
-	response.Success(c, dto.UserFromServiceAdmin(user))
+	response.Success(c, adminUserResponse(c, user))
 }
 
 // Update handles updating a user
@@ -468,7 +474,7 @@ func (h *UserHandler) Update(c *gin.Context) {
 		return
 	}
 
-	response.Success(c, dto.UserFromServiceAdmin(user))
+	response.Success(c, adminUserResponse(c, user))
 }
 
 // Delete handles deleting a user

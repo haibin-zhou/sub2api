@@ -46,6 +46,11 @@ func (h *GroupHandler) ScopedAdminKeyGroupModels(c *gin.Context) {
 	if !candidates && path != base {
 		return
 	}
+	// 全站分组写权限（groups.update / groups.delete）走完整处理器，路由准入已由 RouteAllowed 把关。
+	if path == base && ((c.Request.Method == http.MethodPut && slices.Contains(p.Policy.GlobalPermissions, "groups.update")) ||
+		(c.Request.Method == http.MethodDelete && slices.Contains(p.Policy.GlobalPermissions, "groups.delete"))) {
+		return
+	}
 	c.Abort()
 	if h.rejectUnsupportedSimpleModeOperation(c, "advanced") {
 		return

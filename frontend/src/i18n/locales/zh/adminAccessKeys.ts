@@ -198,6 +198,14 @@ export default {
       "label": "读取全站用户资料（含联系方式）",
       "category": "用户"
     },
+    "users_dcreate": {
+      "label": "创建普通用户（不能设置余额或后台角色）",
+      "category": "用户"
+    },
+    "users_dupdate": {
+      "label": "编辑普通用户（含启用禁用、改密码、可用分组；不能改余额、专属倍率与后台角色）",
+      "category": "用户"
+    },
     "users_dbalance_dread": {
       "label": "读取全站用户余额及流水",
       "category": "财务"
@@ -216,6 +224,18 @@ export default {
     },
     "groups_dread": {
       "label": "读取所有分组配置",
+      "category": "分组"
+    },
+    "groups_dcreate": {
+      "label": "新建与复制分组",
+      "category": "分组"
+    },
+    "groups_dupdate": {
+      "label": "编辑全部分组配置（含费率、限额、排序、用户倍率与 RPM 覆盖、组合路由）",
+      "category": "分组"
+    },
+    "groups_ddelete": {
+      "label": "删除分组",
       "category": "分组"
     },
     "usage_dread": {

@@ -198,6 +198,14 @@ export default {
       "label": "Read all user profiles (including contact details)",
       "category": "Users"
     },
+    "users_dcreate": {
+      "label": "Create regular users (cannot set balance or admin roles)",
+      "category": "Users"
+    },
+    "users_dupdate": {
+      "label": "Edit regular users (status, password, allowed groups; not balance, custom rates or admin roles)",
+      "category": "Users"
+    },
     "users_dbalance_dread": {
       "label": "Read all user balances and transaction history",
       "category": "Finance"
@@ -216,6 +224,18 @@ export default {
     },
     "groups_dread": {
       "label": "Read all group configurations",
+      "category": "Groups"
+    },
+    "groups_dcreate": {
+      "label": "Create and duplicate groups",
+      "category": "Groups"
+    },
+    "groups_dupdate": {
+      "label": "Edit all group settings (rates, limits, sort order, user rate and RPM overrides, composite routes)",
+      "category": "Groups"
+    },
+    "groups_ddelete": {
+      "label": "Delete groups",
       "category": "Groups"
     },
     "usage_dread": {
