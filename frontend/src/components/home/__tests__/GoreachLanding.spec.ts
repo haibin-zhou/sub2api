@@ -89,6 +89,9 @@ describe('GoreachLanding', () => {
       expect(svc.text()).toContain(GOREACH_AFTER_SALES.reseat.formula)
       expect(svc.text()).toContain('退款与补席二选一')
       expect(svc.text()).toContain(GOREACH_AFTER_SALES.example.refund)
+      // 示例按公式计算：原价 1680、已用 10 天 → 退款 (1176 − 560) × 70% = 431.2；补席 560 + 504 = 1064
+      expect(svc.get('.svc-eg-num').text()).toContain('¥431.2元')
+      expect(svc.get('.svc-eg-num').text()).toContain('¥1064元')
       expect(svc.findAll('.svc-rules li')).toHaveLength(GOREACH_AFTER_SALES.exclusions.items.length)
       for (const f of GOREACH_AFTER_SALES.footnotes) expect(svc.text()).toContain(f)
     })

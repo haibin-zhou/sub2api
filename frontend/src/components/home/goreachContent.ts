@@ -55,7 +55,7 @@ export const GOREACH_AFTER_SALES = {
     refundLabel: '实际退款',
     refund: '¥431.2元',
     reseatLabel: '补席需支付',
-    reseat: '¥980元',
+    reseat: '¥1064元',
   },
   exclusions: {
     title: '不享受额外质保的情况',
