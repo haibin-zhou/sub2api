@@ -1665,6 +1665,7 @@ var (
 		{Name: "discount_currency", Type: field.TypeString, Nullable: true, Size: 8},
 		{Name: "reserved_at", Type: field.TypeTime, Nullable: true, SchemaType: map[string]string{"postgres": "timestamptz"}},
 		{Name: "used_at", Type: field.TypeTime, Nullable: true, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "void_reason", Type: field.TypeString, Default: "", SchemaType: map[string]string{"postgres": "text"}},
 	}
 	// SubscriptionCouponsTable holds the schema information for the "subscription_coupons" table.
 	SubscriptionCouponsTable = &schema.Table{

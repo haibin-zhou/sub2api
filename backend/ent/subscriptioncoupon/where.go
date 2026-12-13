@@ -119,6 +119,11 @@ func UsedAt(v time.Time) predicate.SubscriptionCoupon {
 	return predicate.SubscriptionCoupon(sql.FieldEQ(FieldUsedAt, v))
 }
 
+// VoidReason applies equality check predicate on the "void_reason" field. It's identical to VoidReasonEQ.
+func VoidReason(v string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldEQ(FieldVoidReason, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.SubscriptionCoupon {
 	return predicate.SubscriptionCoupon(sql.FieldEQ(FieldCreatedAt, v))
@@ -772,6 +777,71 @@ func UsedAtIsNil() predicate.SubscriptionCoupon {
 // UsedAtNotNil applies the NotNil predicate on the "used_at" field.
 func UsedAtNotNil() predicate.SubscriptionCoupon {
 	return predicate.SubscriptionCoupon(sql.FieldNotNull(FieldUsedAt))
+}
+
+// VoidReasonEQ applies the EQ predicate on the "void_reason" field.
+func VoidReasonEQ(v string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldEQ(FieldVoidReason, v))
+}
+
+// VoidReasonNEQ applies the NEQ predicate on the "void_reason" field.
+func VoidReasonNEQ(v string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldNEQ(FieldVoidReason, v))
+}
+
+// VoidReasonIn applies the In predicate on the "void_reason" field.
+func VoidReasonIn(vs ...string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldIn(FieldVoidReason, vs...))
+}
+
+// VoidReasonNotIn applies the NotIn predicate on the "void_reason" field.
+func VoidReasonNotIn(vs ...string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldNotIn(FieldVoidReason, vs...))
+}
+
+// VoidReasonGT applies the GT predicate on the "void_reason" field.
+func VoidReasonGT(v string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldGT(FieldVoidReason, v))
+}
+
+// VoidReasonGTE applies the GTE predicate on the "void_reason" field.
+func VoidReasonGTE(v string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldGTE(FieldVoidReason, v))
+}
+
+// VoidReasonLT applies the LT predicate on the "void_reason" field.
+func VoidReasonLT(v string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldLT(FieldVoidReason, v))
+}
+
+// VoidReasonLTE applies the LTE predicate on the "void_reason" field.
+func VoidReasonLTE(v string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldLTE(FieldVoidReason, v))
+}
+
+// VoidReasonContains applies the Contains predicate on the "void_reason" field.
+func VoidReasonContains(v string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldContains(FieldVoidReason, v))
+}
+
+// VoidReasonHasPrefix applies the HasPrefix predicate on the "void_reason" field.
+func VoidReasonHasPrefix(v string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldHasPrefix(FieldVoidReason, v))
+}
+
+// VoidReasonHasSuffix applies the HasSuffix predicate on the "void_reason" field.
+func VoidReasonHasSuffix(v string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldHasSuffix(FieldVoidReason, v))
+}
+
+// VoidReasonEqualFold applies the EqualFold predicate on the "void_reason" field.
+func VoidReasonEqualFold(v string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldEqualFold(FieldVoidReason, v))
+}
+
+// VoidReasonContainsFold applies the ContainsFold predicate on the "void_reason" field.
+func VoidReasonContainsFold(v string) predicate.SubscriptionCoupon {
+	return predicate.SubscriptionCoupon(sql.FieldContainsFold(FieldVoidReason, v))
 }
 
 // And groups predicates with the AND operator between them.

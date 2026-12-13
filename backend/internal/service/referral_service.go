@@ -333,7 +333,7 @@ func (s *ReferralService) VoidReward(ctx context.Context, id int64, reason strin
 func (s *ReferralService) VoidCoupon(ctx context.Context, id int64, reason string) error {
 	n, err := s.entClient.SubscriptionCoupon.Update().
 		Where(subscriptioncoupon.IDEQ(id), subscriptioncoupon.StatusEQ(SubscriptionCouponStatusAvailable)).
-		SetStatus(SubscriptionCouponStatusVoid).Save(ctx)
+		SetStatus(SubscriptionCouponStatusVoid).SetVoidReason(reason).Save(ctx)
 	if err != nil {
 		return err
 	}

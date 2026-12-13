@@ -2042,6 +2042,10 @@ func init() {
 	subscriptioncouponDescDiscountCurrency := subscriptioncouponFields[8].Descriptor()
 	// subscriptioncoupon.DiscountCurrencyValidator is a validator for the "discount_currency" field. It is called by the builders before save.
 	subscriptioncoupon.DiscountCurrencyValidator = subscriptioncouponDescDiscountCurrency.Validators[0].(func(string) error)
+	// subscriptioncouponDescVoidReason is the schema descriptor for void_reason field.
+	subscriptioncouponDescVoidReason := subscriptioncouponFields[11].Descriptor()
+	// subscriptioncoupon.DefaultVoidReason holds the default value on creation for the void_reason field.
+	subscriptioncoupon.DefaultVoidReason = subscriptioncouponDescVoidReason.Default.(string)
 	subscriptionplanFields := schema.SubscriptionPlan{}.Fields()
 	_ = subscriptionplanFields
 	// subscriptionplanDescName is the schema descriptor for name field.

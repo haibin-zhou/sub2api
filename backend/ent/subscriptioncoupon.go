@@ -42,7 +42,9 @@ type SubscriptionCoupon struct {
 	// ReservedAt holds the value of the "reserved_at" field.
 	ReservedAt *time.Time `json:"reserved_at,omitempty"`
 	// UsedAt holds the value of the "used_at" field.
-	UsedAt       *time.Time `json:"used_at,omitempty"`
+	UsedAt *time.Time `json:"used_at,omitempty"`
+	// VoidReason holds the value of the "void_reason" field.
+	VoidReason   string `json:"void_reason,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -55,7 +57,7 @@ func (*SubscriptionCoupon) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullFloat64)
 		case subscriptioncoupon.FieldID, subscriptioncoupon.FieldUserID, subscriptioncoupon.FieldSourceRefID, subscriptioncoupon.FieldOrderID:
 			values[i] = new(sql.NullInt64)
-		case subscriptioncoupon.FieldSource, subscriptioncoupon.FieldStatus, subscriptioncoupon.FieldDiscountCurrency:
+		case subscriptioncoupon.FieldSource, subscriptioncoupon.FieldStatus, subscriptioncoupon.FieldDiscountCurrency, subscriptioncoupon.FieldVoidReason:
 			values[i] = new(sql.NullString)
 		case subscriptioncoupon.FieldCreatedAt, subscriptioncoupon.FieldUpdatedAt, subscriptioncoupon.FieldExpiresAt, subscriptioncoupon.FieldReservedAt, subscriptioncoupon.FieldUsedAt:
 			values[i] = new(sql.NullTime)
@@ -164,6 +166,12 @@ func (_m *SubscriptionCoupon) assignValues(columns []string, values []any) error
 				_m.UsedAt = new(time.Time)
 				*_m.UsedAt = value.Time
 			}
+		case subscriptioncoupon.FieldVoidReason:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field void_reason", values[i])
+			} else if value.Valid {
+				_m.VoidReason = value.String
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -250,6 +258,9 @@ func (_m *SubscriptionCoupon) String() string {
 		builder.WriteString("used_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("void_reason=")
+	builder.WriteString(_m.VoidReason)
 	builder.WriteByte(')')
 	return builder.String()
 }

@@ -45783,6 +45783,7 @@ type SubscriptionCouponMutation struct {
 	discount_currency  *string
 	reserved_at        *time.Time
 	used_at            *time.Time
+	void_reason        *string
 	clearedFields      map[string]struct{}
 	done               bool
 	oldValue           func(context.Context) (*SubscriptionCoupon, error)
@@ -46536,6 +46537,42 @@ func (m *SubscriptionCouponMutation) ResetUsedAt() {
 	delete(m.clearedFields, subscriptioncoupon.FieldUsedAt)
 }
 
+// SetVoidReason sets the "void_reason" field.
+func (m *SubscriptionCouponMutation) SetVoidReason(s string) {
+	m.void_reason = &s
+}
+
+// VoidReason returns the value of the "void_reason" field in the mutation.
+func (m *SubscriptionCouponMutation) VoidReason() (r string, exists bool) {
+	v := m.void_reason
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVoidReason returns the old "void_reason" field's value of the SubscriptionCoupon entity.
+// If the SubscriptionCoupon object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SubscriptionCouponMutation) OldVoidReason(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVoidReason is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVoidReason requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVoidReason: %w", err)
+	}
+	return oldValue.VoidReason, nil
+}
+
+// ResetVoidReason resets all changes to the "void_reason" field.
+func (m *SubscriptionCouponMutation) ResetVoidReason() {
+	m.void_reason = nil
+}
+
 // Where appends a list predicates to the SubscriptionCouponMutation builder.
 func (m *SubscriptionCouponMutation) Where(ps ...predicate.SubscriptionCoupon) {
 	m.predicates = append(m.predicates, ps...)
@@ -46570,7 +46607,7 @@ func (m *SubscriptionCouponMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *SubscriptionCouponMutation) Fields() []string {
-	fields := make([]string, 0, 13)
+	fields := make([]string, 0, 14)
 	if m.created_at != nil {
 		fields = append(fields, subscriptioncoupon.FieldCreatedAt)
 	}
@@ -46610,6 +46647,9 @@ func (m *SubscriptionCouponMutation) Fields() []string {
 	if m.used_at != nil {
 		fields = append(fields, subscriptioncoupon.FieldUsedAt)
 	}
+	if m.void_reason != nil {
+		fields = append(fields, subscriptioncoupon.FieldVoidReason)
+	}
 	return fields
 }
 
@@ -46644,6 +46684,8 @@ func (m *SubscriptionCouponMutation) Field(name string) (ent.Value, bool) {
 		return m.ReservedAt()
 	case subscriptioncoupon.FieldUsedAt:
 		return m.UsedAt()
+	case subscriptioncoupon.FieldVoidReason:
+		return m.VoidReason()
 	}
 	return nil, false
 }
@@ -46679,6 +46721,8 @@ func (m *SubscriptionCouponMutation) OldField(ctx context.Context, name string) 
 		return m.OldReservedAt(ctx)
 	case subscriptioncoupon.FieldUsedAt:
 		return m.OldUsedAt(ctx)
+	case subscriptioncoupon.FieldVoidReason:
+		return m.OldVoidReason(ctx)
 	}
 	return nil, fmt.Errorf("unknown SubscriptionCoupon field %s", name)
 }
@@ -46778,6 +46822,13 @@ func (m *SubscriptionCouponMutation) SetField(name string, value ent.Value) erro
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetUsedAt(v)
+		return nil
+	case subscriptioncoupon.FieldVoidReason:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVoidReason(v)
 		return nil
 	}
 	return fmt.Errorf("unknown SubscriptionCoupon field %s", name)
@@ -46968,6 +47019,9 @@ func (m *SubscriptionCouponMutation) ResetField(name string) error {
 		return nil
 	case subscriptioncoupon.FieldUsedAt:
 		m.ResetUsedAt()
+		return nil
+	case subscriptioncoupon.FieldVoidReason:
+		m.ResetVoidReason()
 		return nil
 	}
 	return fmt.Errorf("unknown SubscriptionCoupon field %s", name)

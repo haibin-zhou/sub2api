@@ -41,6 +41,7 @@ func TestSubscriptionCouponSchema_Defaults(t *testing.T) {
 	require.Nil(t, c.OrderID)
 	require.Nil(t, c.DiscountAmount)
 	require.Nil(t, c.ReservedAt)
+	require.Equal(t, "", c.VoidReason)
 }
 
 func TestPaymentOrder_DiscountAmountDefaultsZero(t *testing.T) {

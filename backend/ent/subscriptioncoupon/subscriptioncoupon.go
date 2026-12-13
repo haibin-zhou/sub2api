@@ -39,6 +39,8 @@ const (
 	FieldReservedAt = "reserved_at"
 	// FieldUsedAt holds the string denoting the used_at field in the database.
 	FieldUsedAt = "used_at"
+	// FieldVoidReason holds the string denoting the void_reason field in the database.
+	FieldVoidReason = "void_reason"
 	// Table holds the table name of the subscriptioncoupon in the database.
 	Table = "subscription_coupons"
 )
@@ -59,6 +61,7 @@ var Columns = []string{
 	FieldDiscountCurrency,
 	FieldReservedAt,
 	FieldUsedAt,
+	FieldVoidReason,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -88,6 +91,8 @@ var (
 	StatusValidator func(string) error
 	// DiscountCurrencyValidator is a validator for the "discount_currency" field. It is called by the builders before save.
 	DiscountCurrencyValidator func(string) error
+	// DefaultVoidReason holds the default value on creation for the "void_reason" field.
+	DefaultVoidReason string
 )
 
 // OrderOption defines the ordering options for the SubscriptionCoupon queries.
@@ -161,4 +166,9 @@ func ByReservedAt(opts ...sql.OrderTermOption) OrderOption {
 // ByUsedAt orders the results by the used_at field.
 func ByUsedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldUsedAt, opts...).ToFunc()
+}
+
+// ByVoidReason orders the results by the void_reason field.
+func ByVoidReason(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldVoidReason, opts...).ToFunc()
 }

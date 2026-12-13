@@ -35,6 +35,7 @@ func (SubscriptionCoupon) Fields() []ent.Field {
 		field.String("discount_currency").MaxLen(8).Optional().Nillable(),
 		field.Time("reserved_at").Optional().Nillable().SchemaType(ts),
 		field.Time("used_at").Optional().Nillable().SchemaType(ts),
+		field.String("void_reason").SchemaType(map[string]string{dialect.Postgres: "text"}).Default(""),
 	}
 }
 

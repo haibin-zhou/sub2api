@@ -259,6 +259,20 @@ func (_u *SubscriptionCouponUpdate) ClearUsedAt() *SubscriptionCouponUpdate {
 	return _u
 }
 
+// SetVoidReason sets the "void_reason" field.
+func (_u *SubscriptionCouponUpdate) SetVoidReason(v string) *SubscriptionCouponUpdate {
+	_u.mutation.SetVoidReason(v)
+	return _u
+}
+
+// SetNillableVoidReason sets the "void_reason" field if the given value is not nil.
+func (_u *SubscriptionCouponUpdate) SetNillableVoidReason(v *string) *SubscriptionCouponUpdate {
+	if v != nil {
+		_u.SetVoidReason(*v)
+	}
+	return _u
+}
+
 // Mutation returns the SubscriptionCouponMutation object of the builder.
 func (_u *SubscriptionCouponUpdate) Mutation() *SubscriptionCouponMutation {
 	return _u.mutation
@@ -400,6 +414,9 @@ func (_u *SubscriptionCouponUpdate) sqlSave(ctx context.Context) (_node int, err
 	}
 	if _u.mutation.UsedAtCleared() {
 		_spec.ClearField(subscriptioncoupon.FieldUsedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.VoidReason(); ok {
+		_spec.SetField(subscriptioncoupon.FieldVoidReason, field.TypeString, value)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -652,6 +669,20 @@ func (_u *SubscriptionCouponUpdateOne) ClearUsedAt() *SubscriptionCouponUpdateOn
 	return _u
 }
 
+// SetVoidReason sets the "void_reason" field.
+func (_u *SubscriptionCouponUpdateOne) SetVoidReason(v string) *SubscriptionCouponUpdateOne {
+	_u.mutation.SetVoidReason(v)
+	return _u
+}
+
+// SetNillableVoidReason sets the "void_reason" field if the given value is not nil.
+func (_u *SubscriptionCouponUpdateOne) SetNillableVoidReason(v *string) *SubscriptionCouponUpdateOne {
+	if v != nil {
+		_u.SetVoidReason(*v)
+	}
+	return _u
+}
+
 // Mutation returns the SubscriptionCouponMutation object of the builder.
 func (_u *SubscriptionCouponUpdateOne) Mutation() *SubscriptionCouponMutation {
 	return _u.mutation
@@ -823,6 +854,9 @@ func (_u *SubscriptionCouponUpdateOne) sqlSave(ctx context.Context) (_node *Subs
 	}
 	if _u.mutation.UsedAtCleared() {
 		_spec.ClearField(subscriptioncoupon.FieldUsedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.VoidReason(); ok {
+		_spec.SetField(subscriptioncoupon.FieldVoidReason, field.TypeString, value)
 	}
 	_node = &SubscriptionCoupon{config: _u.config}
 	_spec.Assign = _node.assignValues

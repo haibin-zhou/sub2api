@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS subscription_coupons (
   discount_currency  VARCHAR(8),
   reserved_at        TIMESTAMPTZ,
   used_at            TIMESTAMPTZ,
+  void_reason        TEXT NOT NULL DEFAULT '',
   created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

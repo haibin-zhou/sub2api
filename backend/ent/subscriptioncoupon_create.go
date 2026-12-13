@@ -180,6 +180,20 @@ func (_c *SubscriptionCouponCreate) SetNillableUsedAt(v *time.Time) *Subscriptio
 	return _c
 }
 
+// SetVoidReason sets the "void_reason" field.
+func (_c *SubscriptionCouponCreate) SetVoidReason(v string) *SubscriptionCouponCreate {
+	_c.mutation.SetVoidReason(v)
+	return _c
+}
+
+// SetNillableVoidReason sets the "void_reason" field if the given value is not nil.
+func (_c *SubscriptionCouponCreate) SetNillableVoidReason(v *string) *SubscriptionCouponCreate {
+	if v != nil {
+		_c.SetVoidReason(*v)
+	}
+	return _c
+}
+
 // Mutation returns the SubscriptionCouponMutation object of the builder.
 func (_c *SubscriptionCouponCreate) Mutation() *SubscriptionCouponMutation {
 	return _c.mutation
@@ -231,6 +245,10 @@ func (_c *SubscriptionCouponCreate) defaults() {
 		v := subscriptioncoupon.DefaultStatus
 		_c.mutation.SetStatus(v)
 	}
+	if _, ok := _c.mutation.VoidReason(); !ok {
+		v := subscriptioncoupon.DefaultVoidReason
+		_c.mutation.SetVoidReason(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -270,6 +288,9 @@ func (_c *SubscriptionCouponCreate) check() error {
 		if err := subscriptioncoupon.DiscountCurrencyValidator(v); err != nil {
 			return &ValidationError{Name: "discount_currency", err: fmt.Errorf(`ent: validator failed for field "SubscriptionCoupon.discount_currency": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.VoidReason(); !ok {
+		return &ValidationError{Name: "void_reason", err: errors.New(`ent: missing required field "SubscriptionCoupon.void_reason"`)}
 	}
 	return nil
 }
@@ -349,6 +370,10 @@ func (_c *SubscriptionCouponCreate) createSpec() (*SubscriptionCoupon, *sqlgraph
 	if value, ok := _c.mutation.UsedAt(); ok {
 		_spec.SetField(subscriptioncoupon.FieldUsedAt, field.TypeTime, value)
 		_node.UsedAt = &value
+	}
+	if value, ok := _c.mutation.VoidReason(); ok {
+		_spec.SetField(subscriptioncoupon.FieldVoidReason, field.TypeString, value)
+		_node.VoidReason = value
 	}
 	return _node, _spec
 }
@@ -609,6 +634,18 @@ func (u *SubscriptionCouponUpsert) UpdateUsedAt() *SubscriptionCouponUpsert {
 // ClearUsedAt clears the value of the "used_at" field.
 func (u *SubscriptionCouponUpsert) ClearUsedAt() *SubscriptionCouponUpsert {
 	u.SetNull(subscriptioncoupon.FieldUsedAt)
+	return u
+}
+
+// SetVoidReason sets the "void_reason" field.
+func (u *SubscriptionCouponUpsert) SetVoidReason(v string) *SubscriptionCouponUpsert {
+	u.Set(subscriptioncoupon.FieldVoidReason, v)
+	return u
+}
+
+// UpdateVoidReason sets the "void_reason" field to the value that was provided on create.
+func (u *SubscriptionCouponUpsert) UpdateVoidReason() *SubscriptionCouponUpsert {
+	u.SetExcluded(subscriptioncoupon.FieldVoidReason)
 	return u
 }
 
@@ -899,6 +936,20 @@ func (u *SubscriptionCouponUpsertOne) UpdateUsedAt() *SubscriptionCouponUpsertOn
 func (u *SubscriptionCouponUpsertOne) ClearUsedAt() *SubscriptionCouponUpsertOne {
 	return u.Update(func(s *SubscriptionCouponUpsert) {
 		s.ClearUsedAt()
+	})
+}
+
+// SetVoidReason sets the "void_reason" field.
+func (u *SubscriptionCouponUpsertOne) SetVoidReason(v string) *SubscriptionCouponUpsertOne {
+	return u.Update(func(s *SubscriptionCouponUpsert) {
+		s.SetVoidReason(v)
+	})
+}
+
+// UpdateVoidReason sets the "void_reason" field to the value that was provided on create.
+func (u *SubscriptionCouponUpsertOne) UpdateVoidReason() *SubscriptionCouponUpsertOne {
+	return u.Update(func(s *SubscriptionCouponUpsert) {
+		s.UpdateVoidReason()
 	})
 }
 
@@ -1355,6 +1406,20 @@ func (u *SubscriptionCouponUpsertBulk) UpdateUsedAt() *SubscriptionCouponUpsertB
 func (u *SubscriptionCouponUpsertBulk) ClearUsedAt() *SubscriptionCouponUpsertBulk {
 	return u.Update(func(s *SubscriptionCouponUpsert) {
 		s.ClearUsedAt()
+	})
+}
+
+// SetVoidReason sets the "void_reason" field.
+func (u *SubscriptionCouponUpsertBulk) SetVoidReason(v string) *SubscriptionCouponUpsertBulk {
+	return u.Update(func(s *SubscriptionCouponUpsert) {
+		s.SetVoidReason(v)
+	})
+}
+
+// UpdateVoidReason sets the "void_reason" field to the value that was provided on create.
+func (u *SubscriptionCouponUpsertBulk) UpdateVoidReason() *SubscriptionCouponUpsertBulk {
+	return u.Update(func(s *SubscriptionCouponUpsert) {
+		s.UpdateVoidReason()
 	})
 }
 

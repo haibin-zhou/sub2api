@@ -115,6 +115,7 @@ type SubscriptionCouponAdminView struct {
 	DiscountCurrency *string    `json:"discount_currency"`
 	ReservedAt       *time.Time `json:"reserved_at"`
 	UsedAt           *time.Time `json:"used_at"`
+	VoidReason       string     `json:"void_reason"`
 	CreatedAt        time.Time  `json:"created_at"`
 }
 
@@ -445,7 +446,7 @@ func (s *ReferralService) AdminListCoupons(ctx context.Context, f SubscriptionCo
 		out = append(out, SubscriptionCouponAdminView{ID: c.ID, UserID: c.UserID, UserEmail: emails[c.UserID], Source: c.Source,
 			SourceRefID: c.SourceRefID, FaceUSD: c.FaceUsd, Status: c.Status, ExpiresAt: c.ExpiresAt, OrderID: c.OrderID,
 			DiscountAmount: c.DiscountAmount, DiscountCurrency: c.DiscountCurrency, ReservedAt: c.ReservedAt, UsedAt: c.UsedAt,
-			CreatedAt: c.CreatedAt})
+			VoidReason: c.VoidReason, CreatedAt: c.CreatedAt})
 	}
 	return out, total, nil
 }
