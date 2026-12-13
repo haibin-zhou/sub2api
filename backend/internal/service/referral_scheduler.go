@@ -104,4 +104,7 @@ func (s *ReferralScheduler) tick(ctx context.Context) {
 	} else if n > 0 {
 		slog.Info("referral coupons expired", "count", n)
 	}
+	if _, err := s.svc.SweepStuckCoupons(ctx, now); err != nil {
+		slog.Error("referral sweep stuck coupons failed", "error", err)
+	}
 }

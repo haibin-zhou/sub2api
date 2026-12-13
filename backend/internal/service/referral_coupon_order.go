@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strconv"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/paymentauditlog"
+	"github.com/Wei-Shaw/sub2api/ent/paymentorder"
+	"github.com/Wei-Shaw/sub2api/ent/predicate"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptioncoupon"
 	"github.com/Wei-Shaw/sub2api/internal/payment"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
@@ -29,6 +32,9 @@ const (
 	auditCouponReused = "COUPON_REUSED"
 
 	couponDiscountDigits = 2
+
+	// couponSweepGrace 兜底清扫只处理预占超过该时长的券，避免与进行中的取消/救回/完成竞争。
+	couponSweepGrace = 5 * time.Minute
 )
 
 // orderCouponSelection 建单前已校验通过的券（属本人、可用、未过期、张数不超上限）。
@@ -104,8 +110,11 @@ func (s *PaymentService) loadOrderCoupons(ctx context.Context, req CreateOrderRe
 	for _, c := range rows {
 		byID[c.ID] = c
 	}
-	coupons := make([]*dbent.SubscriptionCoupon, 0, len(req.CouponIDs))
-	for _, id := range req.CouponIDs {
+	// 按 id 升序：建单事务内按固定顺序加行锁，避免两单交叉持券时 Postgres 死锁；抵扣分摊也与传入顺序无关。
+	ids := append([]int64(nil), req.CouponIDs...)
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	coupons := make([]*dbent.SubscriptionCoupon, 0, len(ids))
+	for _, id := range ids {
 		c, ok := byID[id]
 		if !ok {
 			return nil, couponError(CouponErrInvalid, "coupon is not available").
@@ -186,6 +195,26 @@ func priceCreateOrder(limitAmount, feeRate float64, currency, orderType string, 
 	return payStr, pay, quote, nil
 }
 
+// priceCreateOrderProvisional 选实例前的暂定计价（按方法币种）。用券时若方法币种不支持券或抵扣不成立，
+// 暂定价不计抵扣、不报错——是否可用券只按最终实例币种判定（priceCreateOrderFinal）。
+// 注：暂定价（未抵扣）用于实例的金额区间筛选，最终实付可能更低；不因此重新选实例。
+func priceCreateOrderProvisional(limitAmount, feeRate float64, currency, orderType string, usdToCNYRate float64, sel *orderCouponSelection) (string, float64, *orderCouponQuote, error) {
+	payStr, pay, quote, err := priceCreateOrder(limitAmount, feeRate, currency, orderType, usdToCNYRate, sel)
+	if err != nil && sel != nil && infraerrors.Reason(err) == CouponErrNotApplicable {
+		return priceCreateOrder(limitAmount, feeRate, currency, orderType, usdToCNYRate, nil)
+	}
+	return payStr, pay, quote, err
+}
+
+// priceCreateOrderFinal 按最终实例币种定价：无券且币种未变时沿用暂定结果（与原逻辑一致）；
+// 币种变化或用券时按最终币种重算，用券的币种适用性与抵扣在此校验。
+func priceCreateOrderFinal(limitAmount, feeRate float64, methodCurrency, selectedCurrency, orderType string, usdToCNYRate float64, sel *orderCouponSelection, payStr string, pay float64, quote *orderCouponQuote) (string, float64, *orderCouponQuote, error) {
+	if selectedCurrency == methodCurrency && (sel == nil || len(sel.coupons) == 0) {
+		return payStr, pay, quote, nil
+	}
+	return priceCreateOrder(limitAmount, feeRate, selectedCurrency, orderType, usdToCNYRate, sel)
+}
+
 // reserveOrderCoupons 在建单事务内逐张条件预占（available 且未过期）；任一张失败返回错误，由调用方回滚整个事务。
 func (s *PaymentService) reserveOrderCoupons(ctx context.Context, tx *dbent.Tx, order *dbent.PaymentOrder, quote *orderCouponQuote) error {
 	if quote == nil || len(quote.coupons) == 0 {
@@ -240,31 +269,50 @@ func (s *PaymentService) releaseOrderCoupons(ctx context.Context, o *dbent.Payme
 	if o == nil || o.DiscountAmount <= 0 {
 		return
 	}
-	now := s.couponNow()
-	release := func(status string, expired bool) int {
-		q := s.entClient.SubscriptionCoupon.Update().Where(
-			subscriptioncoupon.OrderIDEQ(o.ID),
+	available, expired, err := releaseReservedCoupons(ctx, s.entClient, o.ID, s.couponNow())
+	if err != nil {
+		slog.Error("release order coupons failed", "order_id", o.ID, "error", err)
+	}
+	if expired+available > 0 {
+		slog.Info("order coupons released", "order_id", o.ID, "available", available, "expired", expired)
+	}
+}
+
+// releaseReservedCoupons 把订单 reserved 的券释放：expires_at ≤ now → expired，其余 → available；清空订单与抵扣字段。
+// extra 追加条件（清扫时限定 reserved_at）。
+func releaseReservedCoupons(ctx context.Context, client *dbent.Client, orderID int64, now time.Time, extra ...predicate.SubscriptionCoupon) (available, expired int, err error) {
+	release := func(status string, onlyExpired bool) (int, error) {
+		preds := append([]predicate.SubscriptionCoupon{
+			subscriptioncoupon.OrderIDEQ(orderID),
 			subscriptioncoupon.StatusEQ(SubscriptionCouponStatusReserved),
-		)
-		if expired {
-			q = q.Where(subscriptioncoupon.ExpiresAtLTE(now))
+		}, extra...)
+		if onlyExpired {
+			preds = append(preds, subscriptioncoupon.ExpiresAtLTE(now))
 		}
-		n, err := q.SetStatus(status).
+		return client.SubscriptionCoupon.Update().Where(preds...).
+			SetStatus(status).
 			ClearOrderID().
 			ClearDiscountAmount().
 			ClearDiscountCurrency().
 			ClearReservedAt().
 			Save(ctx)
-		if err != nil {
-			slog.Error("release order coupons failed", "order_id", o.ID, "status", status, "error", err)
-		}
-		return n
 	}
-	expired := release(SubscriptionCouponStatusExpired, true)
-	available := release(SubscriptionCouponStatusAvailable, false)
-	if expired+available > 0 {
-		slog.Info("order coupons released", "order_id", o.ID, "available", available, "expired", expired)
+	if expired, err = release(SubscriptionCouponStatusExpired, true); err != nil {
+		return 0, 0, err
 	}
+	if available, err = release(SubscriptionCouponStatusAvailable, false); err != nil {
+		return 0, expired, err
+	}
+	return available, expired, nil
+}
+
+// markReservedCouponsUsed 订单 reserved 的券 → used（预占期间到期的也照常核销）。
+func markReservedCouponsUsed(ctx context.Context, client *dbent.Client, orderID int64, now time.Time, extra ...predicate.SubscriptionCoupon) (int, error) {
+	preds := append([]predicate.SubscriptionCoupon{
+		subscriptioncoupon.OrderIDEQ(orderID),
+		subscriptioncoupon.StatusEQ(SubscriptionCouponStatusReserved),
+	}, extra...)
+	return client.SubscriptionCoupon.Update().Where(preds...).SetStatus(SubscriptionCouponStatusUsed).SetUsedAt(now).Save(ctx)
 }
 
 // consumeOrderCoupons 订单完成后核销：本单 reserved 的券 → used（预占期间到期的也照常核销）。
@@ -273,11 +321,7 @@ func (s *PaymentService) consumeOrderCoupons(ctx context.Context, o *dbent.Payme
 	if o == nil || o.DiscountAmount <= 0 {
 		return
 	}
-	now := s.couponNow()
-	if _, err := s.entClient.SubscriptionCoupon.Update().Where(
-		subscriptioncoupon.OrderIDEQ(o.ID),
-		subscriptioncoupon.StatusEQ(SubscriptionCouponStatusReserved),
-	).SetStatus(SubscriptionCouponStatusUsed).SetUsedAt(now).Save(ctx); err != nil {
+	if _, err := markReservedCouponsUsed(ctx, s.entClient, o.ID, s.couponNow()); err != nil {
 		slog.Error("consume order coupons failed", "order_id", o.ID, "error", err)
 		return
 	}
@@ -378,4 +422,70 @@ func formatCouponIDs(ids []int64) string {
 		out += strconv.FormatInt(id, 10)
 	}
 	return out
+}
+
+// CouponSweepResult 兜底清扫结果。
+type CouponSweepResult struct {
+	Released int `json:"released"`
+	Expired  int `json:"expired"`
+	Used     int `json:"used"`
+}
+
+// SweepStuckCoupons 兜底处理卡在 reserved 的券（释放/核销挂点失败时）。只处理 reserved_at 早于 now−grace 的券：
+//   - 订单 CANCELLED / EXPIRED，或 FAILED 且未付款（paid_at 为空）→ 释放（过期则 expired）；
+//   - 订单 COMPLETED 或完成后的退款类状态 → used；
+//   - 其他（PENDING、PAID、RECHARGING、已付款的 FAILED 等待重试）不动。
+//
+// 每次更新都以 order_id + status=reserved 为条件，可重复执行。由裂变调度器每轮调用（不受开关影响）。
+func (s *ReferralService) SweepStuckCoupons(ctx context.Context, now time.Time) (CouponSweepResult, error) {
+	var res CouponSweepResult
+	cutoff := now.Add(-couponSweepGrace)
+	stuck, err := s.entClient.SubscriptionCoupon.Query().Where(
+		subscriptioncoupon.StatusEQ(SubscriptionCouponStatusReserved),
+		subscriptioncoupon.OrderIDNotNil(),
+		subscriptioncoupon.ReservedAtLT(cutoff),
+	).All(ctx)
+	if err != nil {
+		return res, fmt.Errorf("query stuck coupons: %w", err)
+	}
+	if len(stuck) == 0 {
+		return res, nil
+	}
+	seen := map[int64]bool{}
+	var orderIDs []int64
+	for _, c := range stuck {
+		if !seen[*c.OrderID] {
+			seen[*c.OrderID] = true
+			orderIDs = append(orderIDs, *c.OrderID)
+		}
+	}
+	orders, err := s.entClient.PaymentOrder.Query().Where(paymentorder.IDIn(orderIDs...)).All(ctx)
+	if err != nil {
+		return res, fmt.Errorf("query orders of stuck coupons: %w", err)
+	}
+	grace := subscriptioncoupon.ReservedAtLT(cutoff)
+	for _, o := range orders {
+		switch {
+		case o.Status == OrderStatusCancelled || o.Status == OrderStatusExpired ||
+			(o.Status == OrderStatusFailed && o.PaidAt == nil):
+			available, expired, err := releaseReservedCoupons(ctx, s.entClient, o.ID, now, grace)
+			if err != nil {
+				slog.Error("sweep: release coupons failed", "order_id", o.ID, "error", err)
+				continue
+			}
+			res.Released += available
+			res.Expired += expired
+		case o.Status == OrderStatusCompleted || psIsRefundStatus(o.Status):
+			n, err := markReservedCouponsUsed(ctx, s.entClient, o.ID, now, grace)
+			if err != nil {
+				slog.Error("sweep: mark coupons used failed", "order_id", o.ID, "error", err)
+				continue
+			}
+			res.Used += n
+		}
+	}
+	if res.Released+res.Expired+res.Used > 0 {
+		slog.Warn("referral: swept stuck reserved coupons", "released", res.Released, "expired", res.Expired, "used", res.Used)
+	}
+	return res, nil
 }

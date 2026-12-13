@@ -550,7 +550,7 @@ type PublicOrderResult struct {
 	OutTradeNo          string     `json:"out_trade_no"`
 	Amount              float64    `json:"amount"`
 	PayAmount           float64    `json:"pay_amount"`
-	DiscountAmount      float64    `json:"discount_amount"`
+	DiscountAmount      float64    `json:"discount_amount"` // 订阅减免券总抵扣，订单网关币种（同 currency/pay_amount），非美元；无券为 0
 	FeeRate             float64    `json:"fee_rate"`
 	BonusAmount         float64    `json:"bonus_amount"`
 	Currency            string     `json:"currency"`
@@ -697,7 +697,7 @@ type PaymentOrderResult struct {
 	UserID              int64      `json:"user_id"`
 	Amount              float64    `json:"amount"`
 	PayAmount           float64    `json:"pay_amount"`
-	DiscountAmount      float64    `json:"discount_amount"`
+	DiscountAmount      float64    `json:"discount_amount"` // 订阅减免券总抵扣，订单网关币种（同 currency/pay_amount），非美元；无券为 0
 	FeeRate             float64    `json:"fee_rate"`
 	BonusAmount         float64    `json:"bonus_amount"`
 	Currency            string     `json:"currency"`

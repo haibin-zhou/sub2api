@@ -462,3 +462,153 @@ func TestBuildWeChatPaymentOAuthStartURL_CarriesCouponIDs(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, u, "coupon_ids")
 }
+
+// ---- Fix round 1 ----
+
+func TestLoadOrderCoupons_SortsIDsAscending(t *testing.T) {
+	f := newCouponOrderFixture(t)
+	a, b, c := f.avail(), f.avail(), f.avail()
+	sel, err := f.ps.loadOrderCoupons(f.ctx, f.req(c.ID, a.ID, b.ID))
+	require.NoError(t, err)
+	require.Equal(t, []int64{a.ID, b.ID, c.ID}, []int64{sel.coupons[0].ID, sel.coupons[1].ID, sel.coupons[2].ID})
+
+	o := f.createOrder(c.ID, a.ID, b.ID)
+	require.InDelta(t, 117.30, o.DiscountAmount, 1e-9)
+	for _, cp := range []*dbent.SubscriptionCoupon{a, b, c} {
+		require.Equal(t, o.ID, *f.get(cp).OrderID)
+	}
+}
+
+func TestCreateOrderPricing_ProvisionalCurrencyUnsupportedFinalHKDApplies(t *testing.T) {
+	sel := &orderCouponSelection{coupons: faces(1), settings: parseReferralSettings(nil)}
+	// 方法币种回落为 CNY 且未配置订阅汇率：暂定价不用券、不报错，供选实例用。
+	s, pay, quote, err := priceCreateOrderProvisional(350, 0, "CNY", payment.OrderTypeSubscription, 0, sel)
+	require.NoError(t, err)
+	require.Nil(t, quote)
+	require.Equal(t, "350.00", s)
+	require.InDelta(t, 350, pay, 1e-9)
+
+	// 最终实例为 HKD：按 HKD 计算并校验抵扣。
+	s, pay, quote, err = priceCreateOrderFinal(350, 0, "CNY", "HKD", payment.OrderTypeSubscription, 0, sel, s, pay, quote)
+	require.NoError(t, err)
+	require.NotNil(t, quote)
+	require.Equal(t, "HKD", quote.currency)
+	require.Equal(t, "310.90", s)
+	require.InDelta(t, 310.90, pay, 1e-9)
+
+	// 最终币种仍为不支持的 CNY：此时才拒绝。
+	ps, pp, pq, err := priceCreateOrderProvisional(350, 0, "CNY", payment.OrderTypeSubscription, 0, sel)
+	require.NoError(t, err)
+	_, _, _, err = priceCreateOrderFinal(350, 0, "CNY", "CNY", payment.OrderTypeSubscription, 0, sel, ps, pp, pq)
+	requireAppErrReason(t, err, "COUPON_NOT_APPLICABLE")
+}
+
+func TestCreateOrderPricing_NoCouponsUnchanged(t *testing.T) {
+	ws, w, _ := calculateCreateOrderPayAmountForOrderType(9.99, 2.5, "CNY", payment.OrderTypeSubscription, 7.15)
+	s, pay, q, err := priceCreateOrderProvisional(9.99, 2.5, "CNY", payment.OrderTypeSubscription, 7.15, nil)
+	require.NoError(t, err)
+	require.Nil(t, q)
+	require.Equal(t, ws, s)
+	require.Equal(t, w, pay)
+	// 币种相同、无券：沿用暂定结果
+	s2, pay2, q2, err := priceCreateOrderFinal(9.99, 2.5, "CNY", "CNY", payment.OrderTypeSubscription, 7.15, nil, s, pay, q)
+	require.NoError(t, err)
+	require.Equal(t, s, s2)
+	require.Equal(t, pay, pay2)
+	require.Nil(t, q2)
+	// 币种不同、无券：与原逻辑一样按所选币种重算
+	ws, w, _ = calculateCreateOrderPayAmountForOrderType(9.99, 2.5, "USD", payment.OrderTypeSubscription, 7.15)
+	s3, pay3, _, err := priceCreateOrderFinal(9.99, 2.5, "CNY", "USD", payment.OrderTypeSubscription, 7.15, nil, s, pay, q)
+	require.NoError(t, err)
+	require.Equal(t, ws, s3)
+	require.Equal(t, w, pay3)
+}
+
+func TestFulfillmentMarkFailed_LeavesCouponsReserved(t *testing.T) {
+	f := newCouponOrderFixture(t)
+	a := f.avail()
+	o := f.createOrder(a.ID)
+	f.c.PaymentOrder.UpdateOneID(o.ID).SetStatus(OrderStatusPaid).SetPaidAt(f.now).SetPlanID(99).
+		SetSubscriptionGroupID(7).SetSubscriptionDays(30).ExecX(f.ctx)
+	f.ps.groupRepo = &subscriptionGroupRepoStub{group: &Group{ID: 7, Status: "disabled", SubscriptionType: SubscriptionTypeSubscription}}
+
+	require.Error(t, f.ps.ExecuteSubscriptionFulfillment(f.ctx, o.ID))
+	require.Equal(t, OrderStatusFailed, f.c.PaymentOrder.GetX(f.ctx, o.ID).Status)
+	got := f.get(a)
+	require.Equal(t, SubscriptionCouponStatusReserved, got.Status, "已付款订单履约失败可重试，券不释放")
+	require.Equal(t, o.ID, *got.OrderID)
+}
+
+// stuckOrder 建一张带券订单并把订单置为 status，券的 reserved_at 回拨到 grace 之前。
+func (f *couponOrderFixture) stuckOrder(status string, paid bool, coupons ...*dbent.SubscriptionCoupon) *dbent.PaymentOrder {
+	ids := make([]int64, len(coupons))
+	for i, c := range coupons {
+		ids[i] = c.ID
+	}
+	o := f.createOrder(ids...)
+	upd := f.c.PaymentOrder.UpdateOneID(o.ID).SetStatus(status)
+	if paid {
+		upd = upd.SetPaidAt(f.now.Add(-time.Hour))
+	}
+	upd.ExecX(f.ctx)
+	f.c.SubscriptionCoupon.Update().Where(subscriptioncoupon.OrderIDEQ(o.ID)).SetReservedAt(f.now.Add(-10 * time.Minute)).ExecX(f.ctx)
+	return o
+}
+
+func TestSweepStuckCoupons(t *testing.T) {
+	f := newCouponOrderFixture(t)
+	cancelled, expiredOrder, failedUnpaid := f.avail(), f.avail(), f.avail()
+	overdue := f.coupon(f.buyer, SubscriptionCouponStatusAvailable, f.now.Add(time.Minute))
+	failedPaid, pending, completed, refunded := f.avail(), f.avail(), f.avail(), f.avail()
+	fresh := f.avail()
+
+	f.stuckOrder(OrderStatusCancelled, false, cancelled, overdue)
+	f.stuckOrder(OrderStatusExpired, false, expiredOrder)
+	f.stuckOrder(OrderStatusFailed, false, failedUnpaid)
+	failedPaidOrder := f.stuckOrder(OrderStatusFailed, true, failedPaid)
+	f.stuckOrder(OrderStatusPending, false, pending)
+	completedOrder := f.stuckOrder(OrderStatusCompleted, true, completed)
+	refundedOrder := f.stuckOrder(OrderStatusRefunded, true, refunded)
+	// 刚预占（grace 内）的券即使订单已取消也不动，避免与进行中的状态迁移竞争
+	freshOrder := f.createOrder(fresh.ID)
+	f.c.PaymentOrder.UpdateOneID(freshOrder.ID).SetStatus(OrderStatusCancelled).ExecX(f.ctx)
+	f.c.SubscriptionCoupon.UpdateOneID(fresh.ID).SetReservedAt(f.now.Add(-time.Minute)).ExecX(f.ctx)
+
+	f.now = f.now.Add(2 * time.Minute) // overdue 已过期
+	res, err := f.rs.SweepStuckCoupons(f.ctx, f.now)
+	require.NoError(t, err)
+	require.Equal(t, CouponSweepResult{Released: 3, Expired: 1, Used: 2}, res)
+
+	for _, c := range []*dbent.SubscriptionCoupon{cancelled, expiredOrder, failedUnpaid} {
+		got := f.get(c)
+		require.Equal(t, SubscriptionCouponStatusAvailable, got.Status)
+		require.Nil(t, got.OrderID)
+	}
+	require.Equal(t, SubscriptionCouponStatusExpired, f.get(overdue).Status)
+	require.Equal(t, SubscriptionCouponStatusReserved, f.get(failedPaid).Status, "已付款的 FAILED 订单不释放")
+	require.Equal(t, failedPaidOrder.ID, *f.get(failedPaid).OrderID)
+	require.Equal(t, SubscriptionCouponStatusReserved, f.get(pending).Status)
+	require.Equal(t, SubscriptionCouponStatusReserved, f.get(fresh).Status)
+	for c, oid := range map[*dbent.SubscriptionCoupon]int64{completed: completedOrder.ID, refunded: refundedOrder.ID} {
+		got := f.get(c)
+		require.Equal(t, SubscriptionCouponStatusUsed, got.Status)
+		require.Equal(t, oid, *got.OrderID)
+		require.NotNil(t, got.UsedAt)
+	}
+
+	// 幂等
+	res, err = f.rs.SweepStuckCoupons(f.ctx, f.now)
+	require.NoError(t, err)
+	require.Equal(t, CouponSweepResult{}, res)
+}
+
+func TestReferralScheduler_TickSweepsStuckCouponsEvenWhenDisabled(t *testing.T) {
+	f := newCouponOrderFixture(t)
+	a := f.avail()
+	f.stuckOrder(OrderStatusCancelled, false, a)
+	f.setting.values[SettingKeyReferralEnabled] = "false"
+	s := NewReferralScheduler(f.rs, nil, nil, time.Minute)
+	s.now = func() time.Time { return f.now }
+	s.tick(f.ctx)
+	require.Equal(t, SubscriptionCouponStatusAvailable, f.get(a).Status)
+}

@@ -85,7 +85,7 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 		bonusAmount = quote.Bonus
 		orderAmount = quote.Credited
 	}
-	payAmountStr, payAmount, couponQuote, err := priceCreateOrder(limitAmount, feeRate, methodCurrency, req.OrderType, cfg.SubscriptionUSDToCNYRate, couponSel)
+	payAmountStr, payAmount, couponQuote, err := priceCreateOrderProvisional(limitAmount, feeRate, methodCurrency, req.OrderType, cfg.SubscriptionUSDToCNYRate, couponSel)
 	if err != nil {
 		return nil, err
 	}
@@ -100,11 +100,9 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 	if sel != nil {
 		selectedCurrency = paymentProviderConfigCurrency(sel.ProviderKey, sel.Config)
 	}
-	if selectedCurrency != methodCurrency {
-		payAmountStr, payAmount, couponQuote, err = priceCreateOrder(limitAmount, feeRate, selectedCurrency, req.OrderType, cfg.SubscriptionUSDToCNYRate, couponSel)
-		if err != nil {
-			return nil, err
-		}
+	payAmountStr, payAmount, couponQuote, err = priceCreateOrderFinal(limitAmount, feeRate, methodCurrency, selectedCurrency, req.OrderType, cfg.SubscriptionUSDToCNYRate, couponSel, payAmountStr, payAmount, couponQuote)
+	if err != nil {
+		return nil, err
 	}
 	req.couponQuote = couponQuote
 	if err := validateSelectedCreateOrderAmountCurrency(payAmountStr, sel); err != nil {
