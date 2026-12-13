@@ -369,6 +369,18 @@ func (f RedeemCodeFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, 
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.RedeemCodeMutation", m)
 }
 
+// The ReferralRewardFunc type is an adapter to allow the use of ordinary
+// function as ReferralReward mutator.
+type ReferralRewardFunc func(context.Context, *ent.ReferralRewardMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ReferralRewardFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ReferralRewardMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ReferralRewardMutation", m)
+}
+
 // The SecuritySecretFunc type is an adapter to allow the use of ordinary
 // function as SecuritySecret mutator.
 type SecuritySecretFunc func(context.Context, *ent.SecuritySecretMutation) (ent.Value, error)
@@ -391,6 +403,18 @@ func (f SettingFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, err
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SettingMutation", m)
+}
+
+// The SubscriptionCouponFunc type is an adapter to allow the use of ordinary
+// function as SubscriptionCoupon mutator.
+type SubscriptionCouponFunc func(context.Context, *ent.SubscriptionCouponMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SubscriptionCouponFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SubscriptionCouponMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SubscriptionCouponMutation", m)
 }
 
 // The SubscriptionPlanFunc type is an adapter to allow the use of ordinary

@@ -45,8 +45,10 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/promocodeusage"
 	"github.com/Wei-Shaw/sub2api/ent/proxy"
 	"github.com/Wei-Shaw/sub2api/ent/redeemcode"
+	"github.com/Wei-Shaw/sub2api/ent/referralreward"
 	"github.com/Wei-Shaw/sub2api/ent/securitysecret"
 	"github.com/Wei-Shaw/sub2api/ent/setting"
+	"github.com/Wei-Shaw/sub2api/ent/subscriptioncoupon"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptionplan"
 	"github.com/Wei-Shaw/sub2api/ent/tlsfingerprintprofile"
 	"github.com/Wei-Shaw/sub2api/ent/usagecleanuptask"
@@ -126,10 +128,14 @@ type Client struct {
 	Proxy *ProxyClient
 	// RedeemCode is the client for interacting with the RedeemCode builders.
 	RedeemCode *RedeemCodeClient
+	// ReferralReward is the client for interacting with the ReferralReward builders.
+	ReferralReward *ReferralRewardClient
 	// SecuritySecret is the client for interacting with the SecuritySecret builders.
 	SecuritySecret *SecuritySecretClient
 	// Setting is the client for interacting with the Setting builders.
 	Setting *SettingClient
+	// SubscriptionCoupon is the client for interacting with the SubscriptionCoupon builders.
+	SubscriptionCoupon *SubscriptionCouponClient
 	// SubscriptionPlan is the client for interacting with the SubscriptionPlan builders.
 	SubscriptionPlan *SubscriptionPlanClient
 	// TLSFingerprintProfile is the client for interacting with the TLSFingerprintProfile builders.
@@ -191,8 +197,10 @@ func (c *Client) init() {
 	c.PromoCodeUsage = NewPromoCodeUsageClient(c.config)
 	c.Proxy = NewProxyClient(c.config)
 	c.RedeemCode = NewRedeemCodeClient(c.config)
+	c.ReferralReward = NewReferralRewardClient(c.config)
 	c.SecuritySecret = NewSecuritySecretClient(c.config)
 	c.Setting = NewSettingClient(c.config)
+	c.SubscriptionCoupon = NewSubscriptionCouponClient(c.config)
 	c.SubscriptionPlan = NewSubscriptionPlanClient(c.config)
 	c.TLSFingerprintProfile = NewTLSFingerprintProfileClient(c.config)
 	c.UsageCleanupTask = NewUsageCleanupTaskClient(c.config)
@@ -325,8 +333,10 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		PromoCodeUsage:                NewPromoCodeUsageClient(cfg),
 		Proxy:                         NewProxyClient(cfg),
 		RedeemCode:                    NewRedeemCodeClient(cfg),
+		ReferralReward:                NewReferralRewardClient(cfg),
 		SecuritySecret:                NewSecuritySecretClient(cfg),
 		Setting:                       NewSettingClient(cfg),
+		SubscriptionCoupon:            NewSubscriptionCouponClient(cfg),
 		SubscriptionPlan:              NewSubscriptionPlanClient(cfg),
 		TLSFingerprintProfile:         NewTLSFingerprintProfileClient(cfg),
 		UsageCleanupTask:              NewUsageCleanupTaskClient(cfg),
@@ -386,8 +396,10 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		PromoCodeUsage:                NewPromoCodeUsageClient(cfg),
 		Proxy:                         NewProxyClient(cfg),
 		RedeemCode:                    NewRedeemCodeClient(cfg),
+		ReferralReward:                NewReferralRewardClient(cfg),
 		SecuritySecret:                NewSecuritySecretClient(cfg),
 		Setting:                       NewSettingClient(cfg),
+		SubscriptionCoupon:            NewSubscriptionCouponClient(cfg),
 		SubscriptionPlan:              NewSubscriptionPlanClient(cfg),
 		TLSFingerprintProfile:         NewTLSFingerprintProfileClient(cfg),
 		UsageCleanupTask:              NewUsageCleanupTaskClient(cfg),
@@ -435,10 +447,11 @@ func (c *Client) Use(hooks ...Hook) {
 		c.DistributorStatement, c.ErrorPassthroughRule, c.Group, c.IdempotencyRecord,
 		c.IdentityAdoptionDecision, c.PaymentAuditLog, c.PaymentOrder,
 		c.PaymentProviderInstance, c.PendingAuthSession, c.PromoCode, c.PromoCodeUsage,
-		c.Proxy, c.RedeemCode, c.SecuritySecret, c.Setting, c.SubscriptionPlan,
-		c.TLSFingerprintProfile, c.UsageCleanupTask, c.UsageLog, c.User,
-		c.UserAllowedGroup, c.UserAttributeDefinition, c.UserAttributeValue,
-		c.UserPlatformQuota, c.UserSubscription,
+		c.Proxy, c.RedeemCode, c.ReferralReward, c.SecuritySecret, c.Setting,
+		c.SubscriptionCoupon, c.SubscriptionPlan, c.TLSFingerprintProfile,
+		c.UsageCleanupTask, c.UsageLog, c.User, c.UserAllowedGroup,
+		c.UserAttributeDefinition, c.UserAttributeValue, c.UserPlatformQuota,
+		c.UserSubscription,
 	} {
 		n.Use(hooks...)
 	}
@@ -456,10 +469,11 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.DistributorStatement, c.ErrorPassthroughRule, c.Group, c.IdempotencyRecord,
 		c.IdentityAdoptionDecision, c.PaymentAuditLog, c.PaymentOrder,
 		c.PaymentProviderInstance, c.PendingAuthSession, c.PromoCode, c.PromoCodeUsage,
-		c.Proxy, c.RedeemCode, c.SecuritySecret, c.Setting, c.SubscriptionPlan,
-		c.TLSFingerprintProfile, c.UsageCleanupTask, c.UsageLog, c.User,
-		c.UserAllowedGroup, c.UserAttributeDefinition, c.UserAttributeValue,
-		c.UserPlatformQuota, c.UserSubscription,
+		c.Proxy, c.RedeemCode, c.ReferralReward, c.SecuritySecret, c.Setting,
+		c.SubscriptionCoupon, c.SubscriptionPlan, c.TLSFingerprintProfile,
+		c.UsageCleanupTask, c.UsageLog, c.User, c.UserAllowedGroup,
+		c.UserAttributeDefinition, c.UserAttributeValue, c.UserPlatformQuota,
+		c.UserSubscription,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -528,10 +542,14 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Proxy.mutate(ctx, m)
 	case *RedeemCodeMutation:
 		return c.RedeemCode.mutate(ctx, m)
+	case *ReferralRewardMutation:
+		return c.ReferralReward.mutate(ctx, m)
 	case *SecuritySecretMutation:
 		return c.SecuritySecret.mutate(ctx, m)
 	case *SettingMutation:
 		return c.Setting.mutate(ctx, m)
+	case *SubscriptionCouponMutation:
+		return c.SubscriptionCoupon.mutate(ctx, m)
 	case *SubscriptionPlanMutation:
 		return c.SubscriptionPlan.mutate(ctx, m)
 	case *TLSFingerprintProfileMutation:
@@ -5244,6 +5262,139 @@ func (c *RedeemCodeClient) mutate(ctx context.Context, m *RedeemCodeMutation) (V
 	}
 }
 
+// ReferralRewardClient is a client for the ReferralReward schema.
+type ReferralRewardClient struct {
+	config
+}
+
+// NewReferralRewardClient returns a client for the ReferralReward from the given config.
+func NewReferralRewardClient(c config) *ReferralRewardClient {
+	return &ReferralRewardClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `referralreward.Hooks(f(g(h())))`.
+func (c *ReferralRewardClient) Use(hooks ...Hook) {
+	c.hooks.ReferralReward = append(c.hooks.ReferralReward, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `referralreward.Intercept(f(g(h())))`.
+func (c *ReferralRewardClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ReferralReward = append(c.inters.ReferralReward, interceptors...)
+}
+
+// Create returns a builder for creating a ReferralReward entity.
+func (c *ReferralRewardClient) Create() *ReferralRewardCreate {
+	mutation := newReferralRewardMutation(c.config, OpCreate)
+	return &ReferralRewardCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ReferralReward entities.
+func (c *ReferralRewardClient) CreateBulk(builders ...*ReferralRewardCreate) *ReferralRewardCreateBulk {
+	return &ReferralRewardCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ReferralRewardClient) MapCreateBulk(slice any, setFunc func(*ReferralRewardCreate, int)) *ReferralRewardCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ReferralRewardCreateBulk{err: fmt.Errorf("calling to ReferralRewardClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ReferralRewardCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ReferralRewardCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ReferralReward.
+func (c *ReferralRewardClient) Update() *ReferralRewardUpdate {
+	mutation := newReferralRewardMutation(c.config, OpUpdate)
+	return &ReferralRewardUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ReferralRewardClient) UpdateOne(_m *ReferralReward) *ReferralRewardUpdateOne {
+	mutation := newReferralRewardMutation(c.config, OpUpdateOne, withReferralReward(_m))
+	return &ReferralRewardUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ReferralRewardClient) UpdateOneID(id int64) *ReferralRewardUpdateOne {
+	mutation := newReferralRewardMutation(c.config, OpUpdateOne, withReferralRewardID(id))
+	return &ReferralRewardUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ReferralReward.
+func (c *ReferralRewardClient) Delete() *ReferralRewardDelete {
+	mutation := newReferralRewardMutation(c.config, OpDelete)
+	return &ReferralRewardDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ReferralRewardClient) DeleteOne(_m *ReferralReward) *ReferralRewardDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ReferralRewardClient) DeleteOneID(id int64) *ReferralRewardDeleteOne {
+	builder := c.Delete().Where(referralreward.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ReferralRewardDeleteOne{builder}
+}
+
+// Query returns a query builder for ReferralReward.
+func (c *ReferralRewardClient) Query() *ReferralRewardQuery {
+	return &ReferralRewardQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeReferralReward},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ReferralReward entity by its id.
+func (c *ReferralRewardClient) Get(ctx context.Context, id int64) (*ReferralReward, error) {
+	return c.Query().Where(referralreward.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ReferralRewardClient) GetX(ctx context.Context, id int64) *ReferralReward {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *ReferralRewardClient) Hooks() []Hook {
+	return c.hooks.ReferralReward
+}
+
+// Interceptors returns the client interceptors.
+func (c *ReferralRewardClient) Interceptors() []Interceptor {
+	return c.inters.ReferralReward
+}
+
+func (c *ReferralRewardClient) mutate(ctx context.Context, m *ReferralRewardMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ReferralRewardCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ReferralRewardUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ReferralRewardUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ReferralRewardDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ReferralReward mutation op: %q", m.Op())
+	}
+}
+
 // SecuritySecretClient is a client for the SecuritySecret schema.
 type SecuritySecretClient struct {
 	config
@@ -5507,6 +5658,139 @@ func (c *SettingClient) mutate(ctx context.Context, m *SettingMutation) (Value, 
 		return (&SettingDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Setting mutation op: %q", m.Op())
+	}
+}
+
+// SubscriptionCouponClient is a client for the SubscriptionCoupon schema.
+type SubscriptionCouponClient struct {
+	config
+}
+
+// NewSubscriptionCouponClient returns a client for the SubscriptionCoupon from the given config.
+func NewSubscriptionCouponClient(c config) *SubscriptionCouponClient {
+	return &SubscriptionCouponClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `subscriptioncoupon.Hooks(f(g(h())))`.
+func (c *SubscriptionCouponClient) Use(hooks ...Hook) {
+	c.hooks.SubscriptionCoupon = append(c.hooks.SubscriptionCoupon, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `subscriptioncoupon.Intercept(f(g(h())))`.
+func (c *SubscriptionCouponClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SubscriptionCoupon = append(c.inters.SubscriptionCoupon, interceptors...)
+}
+
+// Create returns a builder for creating a SubscriptionCoupon entity.
+func (c *SubscriptionCouponClient) Create() *SubscriptionCouponCreate {
+	mutation := newSubscriptionCouponMutation(c.config, OpCreate)
+	return &SubscriptionCouponCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SubscriptionCoupon entities.
+func (c *SubscriptionCouponClient) CreateBulk(builders ...*SubscriptionCouponCreate) *SubscriptionCouponCreateBulk {
+	return &SubscriptionCouponCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SubscriptionCouponClient) MapCreateBulk(slice any, setFunc func(*SubscriptionCouponCreate, int)) *SubscriptionCouponCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SubscriptionCouponCreateBulk{err: fmt.Errorf("calling to SubscriptionCouponClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SubscriptionCouponCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SubscriptionCouponCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SubscriptionCoupon.
+func (c *SubscriptionCouponClient) Update() *SubscriptionCouponUpdate {
+	mutation := newSubscriptionCouponMutation(c.config, OpUpdate)
+	return &SubscriptionCouponUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SubscriptionCouponClient) UpdateOne(_m *SubscriptionCoupon) *SubscriptionCouponUpdateOne {
+	mutation := newSubscriptionCouponMutation(c.config, OpUpdateOne, withSubscriptionCoupon(_m))
+	return &SubscriptionCouponUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SubscriptionCouponClient) UpdateOneID(id int64) *SubscriptionCouponUpdateOne {
+	mutation := newSubscriptionCouponMutation(c.config, OpUpdateOne, withSubscriptionCouponID(id))
+	return &SubscriptionCouponUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SubscriptionCoupon.
+func (c *SubscriptionCouponClient) Delete() *SubscriptionCouponDelete {
+	mutation := newSubscriptionCouponMutation(c.config, OpDelete)
+	return &SubscriptionCouponDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SubscriptionCouponClient) DeleteOne(_m *SubscriptionCoupon) *SubscriptionCouponDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SubscriptionCouponClient) DeleteOneID(id int64) *SubscriptionCouponDeleteOne {
+	builder := c.Delete().Where(subscriptioncoupon.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SubscriptionCouponDeleteOne{builder}
+}
+
+// Query returns a query builder for SubscriptionCoupon.
+func (c *SubscriptionCouponClient) Query() *SubscriptionCouponQuery {
+	return &SubscriptionCouponQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSubscriptionCoupon},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SubscriptionCoupon entity by its id.
+func (c *SubscriptionCouponClient) Get(ctx context.Context, id int64) (*SubscriptionCoupon, error) {
+	return c.Query().Where(subscriptioncoupon.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SubscriptionCouponClient) GetX(ctx context.Context, id int64) *SubscriptionCoupon {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SubscriptionCouponClient) Hooks() []Hook {
+	return c.hooks.SubscriptionCoupon
+}
+
+// Interceptors returns the client interceptors.
+func (c *SubscriptionCouponClient) Interceptors() []Interceptor {
+	return c.inters.SubscriptionCoupon
+}
+
+func (c *SubscriptionCouponClient) mutate(ctx context.Context, m *SubscriptionCouponMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SubscriptionCouponCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SubscriptionCouponUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SubscriptionCouponUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SubscriptionCouponDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SubscriptionCoupon mutation op: %q", m.Op())
 	}
 }
 
@@ -7273,9 +7557,10 @@ type (
 		DistributorCommission, DistributorStatement, ErrorPassthroughRule, Group,
 		IdempotencyRecord, IdentityAdoptionDecision, PaymentAuditLog, PaymentOrder,
 		PaymentProviderInstance, PendingAuthSession, PromoCode, PromoCodeUsage, Proxy,
-		RedeemCode, SecuritySecret, Setting, SubscriptionPlan, TLSFingerprintProfile,
-		UsageCleanupTask, UsageLog, User, UserAllowedGroup, UserAttributeDefinition,
-		UserAttributeValue, UserPlatformQuota, UserSubscription []ent.Hook
+		RedeemCode, ReferralReward, SecuritySecret, Setting, SubscriptionCoupon,
+		SubscriptionPlan, TLSFingerprintProfile, UsageCleanupTask, UsageLog, User,
+		UserAllowedGroup, UserAttributeDefinition, UserAttributeValue,
+		UserPlatformQuota, UserSubscription []ent.Hook
 	}
 	inters struct {
 		APIKey, Account, AccountGroup, Announcement, AnnouncementRead, AuthIdentity,
@@ -7285,9 +7570,10 @@ type (
 		DistributorCommission, DistributorStatement, ErrorPassthroughRule, Group,
 		IdempotencyRecord, IdentityAdoptionDecision, PaymentAuditLog, PaymentOrder,
 		PaymentProviderInstance, PendingAuthSession, PromoCode, PromoCodeUsage, Proxy,
-		RedeemCode, SecuritySecret, Setting, SubscriptionPlan, TLSFingerprintProfile,
-		UsageCleanupTask, UsageLog, User, UserAllowedGroup, UserAttributeDefinition,
-		UserAttributeValue, UserPlatformQuota, UserSubscription []ent.Interceptor
+		RedeemCode, ReferralReward, SecuritySecret, Setting, SubscriptionCoupon,
+		SubscriptionPlan, TLSFingerprintProfile, UsageCleanupTask, UsageLog, User,
+		UserAllowedGroup, UserAttributeDefinition, UserAttributeValue,
+		UserPlatformQuota, UserSubscription []ent.Interceptor
 	}
 )
 

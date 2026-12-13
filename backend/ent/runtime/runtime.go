@@ -35,9 +35,11 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/promocodeusage"
 	"github.com/Wei-Shaw/sub2api/ent/proxy"
 	"github.com/Wei-Shaw/sub2api/ent/redeemcode"
+	"github.com/Wei-Shaw/sub2api/ent/referralreward"
 	"github.com/Wei-Shaw/sub2api/ent/schema"
 	"github.com/Wei-Shaw/sub2api/ent/securitysecret"
 	"github.com/Wei-Shaw/sub2api/ent/setting"
+	"github.com/Wei-Shaw/sub2api/ent/subscriptioncoupon"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptionplan"
 	"github.com/Wei-Shaw/sub2api/ent/tlsfingerprintprofile"
 	"github.com/Wei-Shaw/sub2api/ent/usagecleanuptask"
@@ -1479,70 +1481,74 @@ func init() {
 	paymentorderDescBonusAmount := paymentorderFields[7].Descriptor()
 	// paymentorder.DefaultBonusAmount holds the default value on creation for the bonus_amount field.
 	paymentorder.DefaultBonusAmount = paymentorderDescBonusAmount.Default.(float64)
+	// paymentorderDescDiscountAmount is the schema descriptor for discount_amount field.
+	paymentorderDescDiscountAmount := paymentorderFields[8].Descriptor()
+	// paymentorder.DefaultDiscountAmount holds the default value on creation for the discount_amount field.
+	paymentorder.DefaultDiscountAmount = paymentorderDescDiscountAmount.Default.(float64)
 	// paymentorderDescRechargeCode is the schema descriptor for recharge_code field.
-	paymentorderDescRechargeCode := paymentorderFields[8].Descriptor()
+	paymentorderDescRechargeCode := paymentorderFields[9].Descriptor()
 	// paymentorder.RechargeCodeValidator is a validator for the "recharge_code" field. It is called by the builders before save.
 	paymentorder.RechargeCodeValidator = paymentorderDescRechargeCode.Validators[0].(func(string) error)
 	// paymentorderDescOutTradeNo is the schema descriptor for out_trade_no field.
-	paymentorderDescOutTradeNo := paymentorderFields[9].Descriptor()
+	paymentorderDescOutTradeNo := paymentorderFields[10].Descriptor()
 	// paymentorder.DefaultOutTradeNo holds the default value on creation for the out_trade_no field.
 	paymentorder.DefaultOutTradeNo = paymentorderDescOutTradeNo.Default.(string)
 	// paymentorder.OutTradeNoValidator is a validator for the "out_trade_no" field. It is called by the builders before save.
 	paymentorder.OutTradeNoValidator = paymentorderDescOutTradeNo.Validators[0].(func(string) error)
 	// paymentorderDescPaymentType is the schema descriptor for payment_type field.
-	paymentorderDescPaymentType := paymentorderFields[10].Descriptor()
+	paymentorderDescPaymentType := paymentorderFields[11].Descriptor()
 	// paymentorder.PaymentTypeValidator is a validator for the "payment_type" field. It is called by the builders before save.
 	paymentorder.PaymentTypeValidator = paymentorderDescPaymentType.Validators[0].(func(string) error)
 	// paymentorderDescPaymentTradeNo is the schema descriptor for payment_trade_no field.
-	paymentorderDescPaymentTradeNo := paymentorderFields[11].Descriptor()
+	paymentorderDescPaymentTradeNo := paymentorderFields[12].Descriptor()
 	// paymentorder.PaymentTradeNoValidator is a validator for the "payment_trade_no" field. It is called by the builders before save.
 	paymentorder.PaymentTradeNoValidator = paymentorderDescPaymentTradeNo.Validators[0].(func(string) error)
 	// paymentorderDescOrderType is the schema descriptor for order_type field.
-	paymentorderDescOrderType := paymentorderFields[15].Descriptor()
+	paymentorderDescOrderType := paymentorderFields[16].Descriptor()
 	// paymentorder.DefaultOrderType holds the default value on creation for the order_type field.
 	paymentorder.DefaultOrderType = paymentorderDescOrderType.Default.(string)
 	// paymentorder.OrderTypeValidator is a validator for the "order_type" field. It is called by the builders before save.
 	paymentorder.OrderTypeValidator = paymentorderDescOrderType.Validators[0].(func(string) error)
 	// paymentorderDescProviderInstanceID is the schema descriptor for provider_instance_id field.
-	paymentorderDescProviderInstanceID := paymentorderFields[19].Descriptor()
+	paymentorderDescProviderInstanceID := paymentorderFields[20].Descriptor()
 	// paymentorder.ProviderInstanceIDValidator is a validator for the "provider_instance_id" field. It is called by the builders before save.
 	paymentorder.ProviderInstanceIDValidator = paymentorderDescProviderInstanceID.Validators[0].(func(string) error)
 	// paymentorderDescProviderKey is the schema descriptor for provider_key field.
-	paymentorderDescProviderKey := paymentorderFields[20].Descriptor()
+	paymentorderDescProviderKey := paymentorderFields[21].Descriptor()
 	// paymentorder.ProviderKeyValidator is a validator for the "provider_key" field. It is called by the builders before save.
 	paymentorder.ProviderKeyValidator = paymentorderDescProviderKey.Validators[0].(func(string) error)
 	// paymentorderDescStatus is the schema descriptor for status field.
-	paymentorderDescStatus := paymentorderFields[22].Descriptor()
+	paymentorderDescStatus := paymentorderFields[23].Descriptor()
 	// paymentorder.DefaultStatus holds the default value on creation for the status field.
 	paymentorder.DefaultStatus = paymentorderDescStatus.Default.(string)
 	// paymentorder.StatusValidator is a validator for the "status" field. It is called by the builders before save.
 	paymentorder.StatusValidator = paymentorderDescStatus.Validators[0].(func(string) error)
 	// paymentorderDescRefundAmount is the schema descriptor for refund_amount field.
-	paymentorderDescRefundAmount := paymentorderFields[23].Descriptor()
+	paymentorderDescRefundAmount := paymentorderFields[24].Descriptor()
 	// paymentorder.DefaultRefundAmount holds the default value on creation for the refund_amount field.
 	paymentorder.DefaultRefundAmount = paymentorderDescRefundAmount.Default.(float64)
 	// paymentorderDescForceRefund is the schema descriptor for force_refund field.
-	paymentorderDescForceRefund := paymentorderFields[26].Descriptor()
+	paymentorderDescForceRefund := paymentorderFields[27].Descriptor()
 	// paymentorder.DefaultForceRefund holds the default value on creation for the force_refund field.
 	paymentorder.DefaultForceRefund = paymentorderDescForceRefund.Default.(bool)
 	// paymentorderDescRefundRequestedBy is the schema descriptor for refund_requested_by field.
-	paymentorderDescRefundRequestedBy := paymentorderFields[29].Descriptor()
+	paymentorderDescRefundRequestedBy := paymentorderFields[30].Descriptor()
 	// paymentorder.RefundRequestedByValidator is a validator for the "refund_requested_by" field. It is called by the builders before save.
 	paymentorder.RefundRequestedByValidator = paymentorderDescRefundRequestedBy.Validators[0].(func(string) error)
 	// paymentorderDescClientIP is the schema descriptor for client_ip field.
-	paymentorderDescClientIP := paymentorderFields[35].Descriptor()
+	paymentorderDescClientIP := paymentorderFields[36].Descriptor()
 	// paymentorder.ClientIPValidator is a validator for the "client_ip" field. It is called by the builders before save.
 	paymentorder.ClientIPValidator = paymentorderDescClientIP.Validators[0].(func(string) error)
 	// paymentorderDescSrcHost is the schema descriptor for src_host field.
-	paymentorderDescSrcHost := paymentorderFields[36].Descriptor()
+	paymentorderDescSrcHost := paymentorderFields[37].Descriptor()
 	// paymentorder.SrcHostValidator is a validator for the "src_host" field. It is called by the builders before save.
 	paymentorder.SrcHostValidator = paymentorderDescSrcHost.Validators[0].(func(string) error)
 	// paymentorderDescCreatedAt is the schema descriptor for created_at field.
-	paymentorderDescCreatedAt := paymentorderFields[38].Descriptor()
+	paymentorderDescCreatedAt := paymentorderFields[39].Descriptor()
 	// paymentorder.DefaultCreatedAt holds the default value on creation for the created_at field.
 	paymentorder.DefaultCreatedAt = paymentorderDescCreatedAt.Default.(func() time.Time)
 	// paymentorderDescUpdatedAt is the schema descriptor for updated_at field.
-	paymentorderDescUpdatedAt := paymentorderFields[39].Descriptor()
+	paymentorderDescUpdatedAt := paymentorderFields[40].Descriptor()
 	// paymentorder.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	paymentorder.DefaultUpdatedAt = paymentorderDescUpdatedAt.Default.(func() time.Time)
 	// paymentorder.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
@@ -1917,6 +1923,31 @@ func init() {
 	redeemcodeDescValidityDays := redeemcodeFields[10].Descriptor()
 	// redeemcode.DefaultValidityDays holds the default value on creation for the validity_days field.
 	redeemcode.DefaultValidityDays = redeemcodeDescValidityDays.Default.(int)
+	referralrewardMixin := schema.ReferralReward{}.Mixin()
+	referralrewardMixinFields0 := referralrewardMixin[0].Fields()
+	_ = referralrewardMixinFields0
+	referralrewardFields := schema.ReferralReward{}.Fields()
+	_ = referralrewardFields
+	// referralrewardDescCreatedAt is the schema descriptor for created_at field.
+	referralrewardDescCreatedAt := referralrewardMixinFields0[0].Descriptor()
+	// referralreward.DefaultCreatedAt holds the default value on creation for the created_at field.
+	referralreward.DefaultCreatedAt = referralrewardDescCreatedAt.Default.(func() time.Time)
+	// referralrewardDescUpdatedAt is the schema descriptor for updated_at field.
+	referralrewardDescUpdatedAt := referralrewardMixinFields0[1].Descriptor()
+	// referralreward.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	referralreward.DefaultUpdatedAt = referralrewardDescUpdatedAt.Default.(func() time.Time)
+	// referralreward.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	referralreward.UpdateDefaultUpdatedAt = referralrewardDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// referralrewardDescStatus is the schema descriptor for status field.
+	referralrewardDescStatus := referralrewardFields[5].Descriptor()
+	// referralreward.DefaultStatus holds the default value on creation for the status field.
+	referralreward.DefaultStatus = referralrewardDescStatus.Default.(string)
+	// referralreward.StatusValidator is a validator for the "status" field. It is called by the builders before save.
+	referralreward.StatusValidator = referralrewardDescStatus.Validators[0].(func(string) error)
+	// referralrewardDescVoidReason is the schema descriptor for void_reason field.
+	referralrewardDescVoidReason := referralrewardFields[6].Descriptor()
+	// referralreward.DefaultVoidReason holds the default value on creation for the void_reason field.
+	referralreward.DefaultVoidReason = referralrewardDescVoidReason.Default.(string)
 	securitysecretMixin := schema.SecuritySecret{}.Mixin()
 	securitysecretMixinFields0 := securitysecretMixin[0].Fields()
 	_ = securitysecretMixinFields0
@@ -1980,6 +2011,37 @@ func init() {
 	setting.DefaultUpdatedAt = settingDescUpdatedAt.Default.(func() time.Time)
 	// setting.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
 	setting.UpdateDefaultUpdatedAt = settingDescUpdatedAt.UpdateDefault.(func() time.Time)
+	subscriptioncouponMixin := schema.SubscriptionCoupon{}.Mixin()
+	subscriptioncouponMixinFields0 := subscriptioncouponMixin[0].Fields()
+	_ = subscriptioncouponMixinFields0
+	subscriptioncouponFields := schema.SubscriptionCoupon{}.Fields()
+	_ = subscriptioncouponFields
+	// subscriptioncouponDescCreatedAt is the schema descriptor for created_at field.
+	subscriptioncouponDescCreatedAt := subscriptioncouponMixinFields0[0].Descriptor()
+	// subscriptioncoupon.DefaultCreatedAt holds the default value on creation for the created_at field.
+	subscriptioncoupon.DefaultCreatedAt = subscriptioncouponDescCreatedAt.Default.(func() time.Time)
+	// subscriptioncouponDescUpdatedAt is the schema descriptor for updated_at field.
+	subscriptioncouponDescUpdatedAt := subscriptioncouponMixinFields0[1].Descriptor()
+	// subscriptioncoupon.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	subscriptioncoupon.DefaultUpdatedAt = subscriptioncouponDescUpdatedAt.Default.(func() time.Time)
+	// subscriptioncoupon.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	subscriptioncoupon.UpdateDefaultUpdatedAt = subscriptioncouponDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// subscriptioncouponDescSource is the schema descriptor for source field.
+	subscriptioncouponDescSource := subscriptioncouponFields[1].Descriptor()
+	// subscriptioncoupon.DefaultSource holds the default value on creation for the source field.
+	subscriptioncoupon.DefaultSource = subscriptioncouponDescSource.Default.(string)
+	// subscriptioncoupon.SourceValidator is a validator for the "source" field. It is called by the builders before save.
+	subscriptioncoupon.SourceValidator = subscriptioncouponDescSource.Validators[0].(func(string) error)
+	// subscriptioncouponDescStatus is the schema descriptor for status field.
+	subscriptioncouponDescStatus := subscriptioncouponFields[4].Descriptor()
+	// subscriptioncoupon.DefaultStatus holds the default value on creation for the status field.
+	subscriptioncoupon.DefaultStatus = subscriptioncouponDescStatus.Default.(string)
+	// subscriptioncoupon.StatusValidator is a validator for the "status" field. It is called by the builders before save.
+	subscriptioncoupon.StatusValidator = subscriptioncouponDescStatus.Validators[0].(func(string) error)
+	// subscriptioncouponDescDiscountCurrency is the schema descriptor for discount_currency field.
+	subscriptioncouponDescDiscountCurrency := subscriptioncouponFields[8].Descriptor()
+	// subscriptioncoupon.DiscountCurrencyValidator is a validator for the "discount_currency" field. It is called by the builders before save.
+	subscriptioncoupon.DiscountCurrencyValidator = subscriptioncouponDescDiscountCurrency.Validators[0].(func(string) error)
 	subscriptionplanFields := schema.SubscriptionPlan{}.Fields()
 	_ = subscriptionplanFields
 	// subscriptionplanDescName is the schema descriptor for name field.
