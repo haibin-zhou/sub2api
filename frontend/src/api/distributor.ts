@@ -38,7 +38,8 @@ export interface DistributorCommission {
 export interface StatementAdjustment {
   amount_usd: number
   reason: string
-  by: number
+  /** Admin-only; omitted from distributor-facing responses. */
+  by?: number
   at: string
 }
 

@@ -18,8 +18,8 @@
           <button class="btn btn-secondary" data-testid="export-btn" :disabled="exporting" @click="exportCsv">
             {{ t('admin.distribution.statements.exportCsv') }}
           </button>
-          <input v-model="settleDate" type="date" class="input w-40" data-testid="settle-date" />
-          <button class="btn btn-primary" data-testid="run-settlement-btn" :disabled="running" @click="runSettlement">
+          <input v-model="settleDate" type="date" class="input w-40" data-testid="settle-date" :title="t('admin.distribution.statements.settleDateHint')" />
+          <button class="btn btn-primary" data-testid="run-settlement-btn" :disabled="running" @click="openSettlement">
             {{ t('admin.distribution.statements.runSettlement') }}
           </button>
         </div>
@@ -70,7 +70,7 @@
                       <button class="btn btn-secondary mr-1 px-2 py-1 text-xs" data-testid="adjust-btn" @click="openAdjust(s)">
                         {{ t('admin.distribution.statements.addAdjustment') }}
                       </button>
-                      <button class="btn btn-primary px-2 py-1 text-xs" data-testid="confirm-btn" @click="openConfirm(s)">
+                      <button class="btn btn-primary px-2 py-1 text-xs" data-testid="confirm-btn" :disabled="!!confirming[s.id]" @click="openConfirm(s)">
                         {{ t('admin.distribution.statements.confirm') }}
                       </button>
                     </template>
@@ -155,6 +155,30 @@
       @confirm="doConfirm"
       @cancel="confirmShow = false"
     />
+
+    <ConfirmDialog
+      :show="settleShow"
+      :title="t('admin.distribution.statements.runSettlement')"
+      :message="settleMessage"
+      @confirm="runSettlement"
+      @cancel="settleShow = false"
+    />
+
+    <BaseDialog :show="batchResultShow" :title="t('admin.distribution.statements.batchResultTitle')" @close="batchResultShow = false">
+      <div class="space-y-3 text-sm" data-testid="batch-result">
+        <p>{{ batchResultSummary }}</p>
+        <ul v-if="batchFailures.length" class="space-y-1">
+          <li v-for="f in batchFailures" :key="f.id" class="text-red-600 dark:text-red-400" data-testid="batch-failure">
+            #{{ f.id }} {{ f.label }}：{{ f.text }}
+          </li>
+        </ul>
+      </div>
+      <template #footer>
+        <div class="flex justify-end">
+          <button class="btn btn-primary" data-testid="batch-result-close" @click="batchResultShow = false">{{ t('common.close') }}</button>
+        </div>
+      </template>
+    </BaseDialog>
   </AppLayout>
 </template>
 
@@ -163,14 +187,14 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { distributorsAdminAPI, type StatementStatus, type StatementView } from '@/api/admin/distributors'
-import { extractApiErrorMessage } from '@/utils/apiError'
+import { extractApiErrorCode, extractApiErrorMessage } from '@/utils/apiError'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import Icon from '@/components/icons/Icon.vue'
-import { formatDate, formatDateTime, todayString, usd } from './utils'
+import { distributorErrorText, formatDate, formatDateTime, usd } from './utils'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -311,29 +335,53 @@ function openBatchConfirm() {
   confirmShow.value = true
 }
 
+const confirming = reactive<Record<number, boolean>>({})
+const batchResultShow = ref(false)
+const batchResultSummary = ref('')
+const batchFailures = ref<{ id: number; label: string; text: string }[]>([])
+
+function errorText(err: unknown, fallback: string): string {
+  return distributorErrorText(t, extractApiErrorCode(err), extractApiErrorMessage(err, ''), fallback)
+}
+
 async function doConfirm() {
   confirmShow.value = false
   try {
     if (confirmMode.value === 'single' && confirmTarget.value) {
       const id = confirmTarget.value.id
-      const updated = await distributorsAdminAPI.confirmStatement(id)
-      if (details[id]) details[id] = updated
-      appStore.showSuccess(t('admin.distribution.statements.confirmed'))
+      if (confirming[id]) return
+      confirming[id] = true
+      try {
+        const updated = await distributorsAdminAPI.confirmStatement(id)
+        if (details[id]) details[id] = updated
+        appStore.showSuccess(t('admin.distribution.statements.confirmedAmount', { amount: usd(updated.total_usd) }))
+      } finally {
+        confirming[id] = false
+      }
     } else {
-      const res = await distributorsAdminAPI.confirmBatch(batchIds.value)
+      const ids = batchIds.value
+      const res = await distributorsAdminAPI.confirmBatch(ids)
       const params = { succeeded: res.succeeded, failed: res.failed }
+      const byId = new Map(items.value.map((s) => [s.id, s]))
+      batchResultSummary.value = t('admin.distribution.statements.batchSummary', params)
+      batchFailures.value = res.results
+        .filter((r) => !r.success)
+        .map((r) => {
+          const s = byId.get(r.id)
+          return {
+            id: r.id,
+            label: s ? `${s.distributor_email} ${s.period}` : '',
+            text: distributorErrorText(t, r.reason, r.message, t('admin.distribution.saveFailed')),
+          }
+        })
       if (res.failed > 0) {
-        const detail = res.results
-          .filter((r) => !r.success)
-          .map((r) => `#${r.id} ${r.message || r.reason || ''}`.trim())
-          .join('；')
-        appStore.showWarning(`${t('admin.distribution.statements.batchSummary', params)} ${detail}`.trim())
+        batchResultShow.value = true
       } else {
-        appStore.showSuccess(t('admin.distribution.statements.batchSummary', params))
+        appStore.showSuccess(batchResultSummary.value)
       }
     }
   } catch (err) {
-    appStore.showError(extractApiErrorMessage(err, t('admin.distribution.saveFailed')))
+    appStore.showError(errorText(err, t('admin.distribution.saveFailed')))
   }
   await reload()
 }
@@ -362,9 +410,23 @@ async function exportCsv() {
   }
 }
 
-const settleDate = ref(todayString())
+// 空 = 今天（北京时间），由后端决定；不发送 settle_date。
+const settleDate = ref('')
 const running = ref(false)
+const settleShow = ref(false)
+const settleMessage = computed(() =>
+  t('admin.distribution.statements.runSettlementConfirm', {
+    date: settleDate.value || t('admin.distribution.statements.todayBeijing'),
+  })
+)
+
+function openSettlement() {
+  if (running.value) return
+  settleShow.value = true
+}
+
 async function runSettlement() {
+  settleShow.value = false
   running.value = true
   try {
     const res = await distributorsAdminAPI.runSettlement(settleDate.value || undefined)
@@ -381,7 +443,7 @@ async function runSettlement() {
     }
     await reload()
   } catch (err) {
-    appStore.showError(extractApiErrorMessage(err, t('admin.distribution.statements.settlementFailed')))
+    appStore.showError(errorText(err, t('admin.distribution.statements.settlementFailed')))
   } finally {
     running.value = false
   }

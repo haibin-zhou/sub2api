@@ -33,11 +33,15 @@ describe('distributor store', () => {
     expect(store.loaded).toBe(true)
   })
 
-  it('api error -> treated as non-distributor', async () => {
-    getOverview.mockRejectedValue(new Error('boom'))
+  it('F6: api error -> treated as non-distributor but stays unloaded so load() can retry', async () => {
+    getOverview.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ is_distributor: true })
     const store = useDistributorStore()
     await store.load()
     expect(store.isDistributor).toBe(false)
+    expect(store.loaded).toBe(false)
+    await store.load()
+    expect(getOverview).toHaveBeenCalledTimes(2)
+    expect(store.isDistributor).toBe(true)
     expect(store.loaded).toBe(true)
   })
 

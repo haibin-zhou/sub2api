@@ -97,9 +97,10 @@ describe('StatementsView', () => {
     await w.get('[data-testid="confirm-ok"]').trigger('click')
     await flushPromises()
     expect(api.confirmBatch).toHaveBeenCalledWith([1, 3])
-    expect(showWarning).toHaveBeenCalledTimes(1)
-    expect(showWarning.mock.calls[0][0]).toContain('"succeeded":1')
-    expect(showWarning.mock.calls[0][0]).toContain('"failed":1')
+    expect(w.get('[data-testid="batch-result"]').text()).toContain('"succeeded":1')
+    expect(w.get('[data-testid="batch-result"]').text()).toContain('"failed":1')
+    expect(w.findAll('[data-testid="batch-failure"]')).toHaveLength(1)
+    expect(w.get('[data-testid="batch-failure"]').text()).toContain('admin.distribution.errors.DISTRIBUTOR_STATEMENT_NOT_UNPAID')
   })
 
   it('adjustment requires a reason, accepts negative amounts', async () => {
@@ -132,18 +133,83 @@ describe('StatementsView', () => {
     expect(detail.text()).toContain('手续费')
   })
 
-  it('manual settlement defaults to today, warns on partial failure but still shows counts', async () => {
+  it('F2: manual settlement date is empty by default (today Beijing) and asks for confirmation', async () => {
     api.runSettlement.mockResolvedValue({ period: '2026-12', settle_date: '2026-12-13', statements: 2, billed: 4, voided: 1, partial_failure: true, error: 'boom' })
     const w = mount(StatementsView, { global: { stubs } })
     await flushPromises()
-    const input = w.get('[data-testid="settle-date"]')
-    expect((input.element as HTMLInputElement).value).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    await input.setValue('2026-12-13')
+    expect((w.get('[data-testid="settle-date"]').element as HTMLInputElement).value).toBe('')
     await w.get('[data-testid="run-settlement-btn"]').trigger('click')
     await flushPromises()
-    expect(api.runSettlement).toHaveBeenCalledWith('2026-12-13')
+    expect(api.runSettlement).not.toHaveBeenCalled()
+    expect(w.get('[data-testid="confirm-message"]').text()).toContain('admin.distribution.statements.todayBeijing')
+    await w.get('[data-testid="confirm-ok"]').trigger('click')
+    await flushPromises()
+    expect(api.runSettlement).toHaveBeenCalledTimes(1)
+    expect(api.runSettlement.mock.calls[0][0]).toBeUndefined()
     expect(showWarning).toHaveBeenCalledTimes(1)
     expect(showWarning.mock.calls[0][0]).toContain('boom')
     expect(showWarning.mock.calls[0][0]).toContain('"billed":4')
+  })
+
+  it('F2: manual settlement with an explicit date names it in the confirmation', async () => {
+    api.runSettlement.mockResolvedValue({ period: '2026-12', settle_date: '2026-12-10', statements: 0, billed: 0, voided: 0, partial_failure: false })
+    const w = mount(StatementsView, { global: { stubs } })
+    await flushPromises()
+    await w.get('[data-testid="settle-date"]').setValue('2026-12-10')
+    await w.get('[data-testid="run-settlement-btn"]').trigger('click')
+    expect(w.get('[data-testid="confirm-message"]').text()).toContain('2026-12-10')
+    expect(api.runSettlement).not.toHaveBeenCalled()
+    await w.get('[data-testid="confirm-ok"]').trigger('click')
+    await flushPromises()
+    expect(api.runSettlement).toHaveBeenCalledWith('2026-12-10')
+    expect(showSuccess).toHaveBeenCalled()
+  })
+
+  it('F3: batch confirm lists failed statements with mapped reasons in a result dialog', async () => {
+    api.confirmBatch.mockResolvedValue({
+      results: [
+        { id: 1, success: false, reason: 'DISTRIBUTOR_STATEMENT_EMPTY', message: 'empty' },
+        { id: 3, success: false, reason: 'SOMETHING_ELSE', message: 'raw backend msg' },
+      ],
+      succeeded: 0,
+      failed: 2,
+    })
+    const w = mount(StatementsView, { global: { stubs } })
+    await flushPromises()
+    for (const b of w.findAll('[data-testid="select-row"]')) await b.setValue(true)
+    await w.get('[data-testid="batch-confirm-btn"]').trigger('click')
+    await w.get('[data-testid="confirm-ok"]').trigger('click')
+    await flushPromises()
+    const rows = w.findAll('[data-testid="batch-failure"]')
+    expect(rows).toHaveLength(2)
+    expect(rows[0].text()).toContain('d1@x.com')
+    expect(rows[0].text()).toContain('admin.distribution.errors.DISTRIBUTOR_STATEMENT_EMPTY')
+    expect(rows[1].text()).toContain('d3@x.com')
+    expect(rows[1].text()).toContain('raw backend msg')
+  })
+
+  it('F3: single confirm disables the row button in flight and reports the credited total', async () => {
+    let resolve!: (v: unknown) => void
+    api.confirmStatement.mockReturnValue(new Promise((r) => { resolve = r }))
+    const w = mount(StatementsView, { global: { stubs } })
+    await flushPromises()
+    await w.findAll('[data-testid="confirm-btn"]')[0].trigger('click')
+    await w.get('[data-testid="confirm-ok"]').trigger('click')
+    await flushPromises()
+    expect((w.findAll('[data-testid="confirm-btn"]')[0].element as HTMLButtonElement).disabled).toBe(true)
+    resolve({ ...mk(1, 'paid'), adjustment_usd: -1, total_usd: 14 })
+    await flushPromises()
+    expect(showSuccess).toHaveBeenCalledTimes(1)
+    expect(showSuccess.mock.calls[0][0]).toContain('$14.00')
+  })
+
+  it('F3: single confirm failure maps the error code', async () => {
+    api.confirmStatement.mockRejectedValue({ status: 409, reason: 'DISTRIBUTOR_USER_DELETED', message: 'gone' })
+    const w = mount(StatementsView, { global: { stubs } })
+    await flushPromises()
+    await w.findAll('[data-testid="confirm-btn"]')[0].trigger('click')
+    await w.get('[data-testid="confirm-ok"]').trigger('click')
+    await flushPromises()
+    expect(showError).toHaveBeenCalledWith('admin.distribution.errors.DISTRIBUTOR_USER_DELETED')
   })
 })

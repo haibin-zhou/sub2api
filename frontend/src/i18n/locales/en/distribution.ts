@@ -19,6 +19,8 @@ export default {
       commissions: 'Commissions',
       noCommissions: 'No commission records',
       loadFailed: 'Failed to load',
+      commissionsLoadFailed: 'Failed to load commission records',
+      retry: 'Retry',
       period: 'Period',
       count: 'Count',
       amount: 'Amount',

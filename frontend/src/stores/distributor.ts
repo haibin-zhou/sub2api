@@ -1,6 +1,7 @@
 /**
  * Distributor store: whether the current user is a certified distributor.
- * Drives the sidebar entry; failures are treated as "not a distributor".
+ * Drives the sidebar entry; failures are treated as "not a distributor" and
+ * leave `loaded` false so a later load() retries.
  */
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -18,15 +19,18 @@ export const useDistributorStore = defineStore('distributor', () => {
     const gen = generation
     inflight = (async () => {
       let result = false
+      let ok = false
       try {
         const overview = await distributorAPI.getOverview()
         result = !!overview?.is_distributor
+        ok = true
       } catch {
         result = false
       }
       if (gen !== generation) return // reset() happened meanwhile
       isDistributor.value = result
-      loaded.value = true
+      // 失败时保持 loaded=false，后续 load() 可重试。
+      loaded.value = ok
     })().finally(() => {
       inflight = null
     })

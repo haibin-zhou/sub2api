@@ -46,7 +46,7 @@ describe('CommissionsView', () => {
   beforeEach(() => {
     for (const m of [listCommissions, listDistributors, voidCommission, getSettings, getPlans, showError, showSuccess]) m.mockReset()
     listDistributors.mockResolvedValue({ items: [], total: 0 })
-    listCommissions.mockResolvedValue({ items: [mk(1, 'pending'), mk(2, 'settled'), mk(3, 'void')], total: 3, page: 1, page_size: 20, pages: 1 })
+    listCommissions.mockResolvedValue({ items: [mk(1, 'pending'), mk(2, 'settled'), mk(3, 'void'), mk(4, 'billed')], total: 4, page: 1, page_size: 20, pages: 1 })
     getSettings.mockResolvedValue({ enabled: true, default_low_usd: 5, default_high_usd: 10, eligible_days: 30, plan_tiers: { '2': 'low' }, holidays: [], extra_workdays: [] })
     getPlans.mockResolvedValue({ data: [
       { id: 2, name: 'Pro', for_sale: true },
@@ -55,11 +55,12 @@ describe('CommissionsView', () => {
     ] })
   })
 
-  it('only pending rows have a void button; void rows show the reason', async () => {
+  it('F4: pending and billed rows have a void button; void rows show the reason', async () => {
     const w = mount(CommissionsView, { global: { stubs } })
     await flushPromises()
     const rows = w.findAll('[data-testid="commission-row"]')
-    expect(rows).toHaveLength(3)
+    expect(rows).toHaveLength(4)
+    expect(rows[3].find('[data-testid="void-btn"]').exists()).toBe(true)
     expect(rows[0].find('[data-testid="void-btn"]').exists()).toBe(true)
     expect(rows[1].find('[data-testid="void-btn"]').exists()).toBe(false)
     expect(rows[2].find('[data-testid="void-btn"]').exists()).toBe(false)
@@ -67,10 +68,11 @@ describe('CommissionsView', () => {
     expect(rows[0].text()).toContain('$5.00')
   })
 
-  it('warns about for-sale plans without a tier mapping', async () => {
+  it('F4: informs (not warns) that for-sale plans without a tier earn no commission', async () => {
     const w = mount(CommissionsView, { global: { stubs } })
     await flushPromises()
     const warn = w.get('[data-testid="unmapped-warning"]')
+    expect(warn.text()).toContain('admin.distribution.commissions.unmappedInfo')
     expect(warn.text()).toContain('Max')
     expect(warn.text()).not.toContain('Pro')
     expect(warn.text()).not.toContain('Old')
@@ -104,5 +106,17 @@ describe('CommissionsView', () => {
     await w.get('[data-testid="filter-status"]').setValue('pending')
     await flushPromises()
     expect(listCommissions).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'pending', page: 1 }))
+  })
+
+  it('F4: voiding a billed commission maps NOT_VOIDABLE errors', async () => {
+    voidCommission.mockRejectedValue({ status: 409, reason: 'DISTRIBUTOR_COMMISSION_NOT_VOIDABLE', message: 'no' })
+    const w = mount(CommissionsView, { global: { stubs } })
+    await flushPromises()
+    await w.findAll('[data-testid="commission-row"]')[3].get('[data-testid="void-btn"]').trigger('click')
+    await w.get('[data-testid="void-reason"]').setValue('退款')
+    await w.get('[data-testid="void-submit"]').trigger('click')
+    await flushPromises()
+    expect(voidCommission).toHaveBeenCalledWith(4, '退款')
+    expect(showError).toHaveBeenCalledWith('admin.distribution.errors.DISTRIBUTOR_COMMISSION_NOT_VOIDABLE')
   })
 })

@@ -117,7 +117,11 @@
 
         <div class="card overflow-hidden">
           <div class="border-b border-gray-100 px-5 py-3 font-medium dark:border-dark-700">{{ t('distribution.center.commissions') }}</div>
-          <div v-if="commissions.length === 0" class="p-6 text-center text-sm text-gray-500">{{ t('distribution.center.noCommissions') }}</div>
+          <div v-if="commissionsError" class="p-6 text-center text-sm text-red-600 dark:text-red-400" data-testid="commissions-error">
+            {{ t('distribution.center.commissionsLoadFailed') }}
+            <button type="button" class="btn btn-secondary ml-2 px-2 py-1 text-xs" @click="loadCommissions">{{ t('distribution.center.retry') }}</button>
+          </div>
+          <div v-else-if="commissions.length === 0" class="p-6 text-center text-sm text-gray-500">{{ t('distribution.center.noCommissions') }}</div>
           <table v-else class="w-full text-sm">
             <thead class="text-left text-gray-500 dark:text-gray-400">
               <tr>
@@ -137,7 +141,10 @@
                 <td class="px-4 py-2">{{ money(c.amount_usd) }}</td>
                 <td class="px-4 py-2">{{ formatDateOnly(c.order_completed_at) }}</td>
                 <td class="px-4 py-2">{{ formatDateOnly(c.eligible_at) }}</td>
-                <td class="px-4 py-2">{{ t(`distribution.center.commissionStatus.${c.status}`) }}</td>
+                <td class="px-4 py-2">
+                  {{ t(`distribution.center.commissionStatus.${c.status}`) }}
+                  <span v-if="c.status === 'void' && c.void_reason" class="text-xs text-gray-500" data-testid="void-reason">({{ c.void_reason }})</span>
+                </td>
                 <td class="px-4 py-2">
                   <template v-if="c.status === 'pending'">{{ t('distribution.center.pendingSettleHint') }}</template>
                   <template v-else-if="c.statement_period">{{ c.statement_period }}</template>
@@ -186,6 +193,7 @@ const loading = ref(true)
 const overview = ref<DistributorOverview | null>(null)
 const statements = ref<DistributorStatement[]>([])
 const commissions = ref<DistributorCommission[]>([])
+const commissionsError = ref(false)
 const pagination = reactive({ page: 1, page_size: 20, total: 0 })
 
 const expandedId = ref<number | null>(null)
@@ -210,7 +218,9 @@ async function loadCommissions() {
     const res = await distributorAPI.listCommissions({ page: pagination.page, page_size: pagination.page_size })
     commissions.value = res.items || []
     pagination.total = res.total
+    commissionsError.value = false
   } catch (err) {
+    commissionsError.value = true
     appStore.showError(extractApiErrorMessage(err, t('distribution.center.loadFailed')))
   }
 }

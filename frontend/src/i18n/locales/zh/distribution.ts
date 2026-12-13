@@ -19,6 +19,8 @@ export default {
       commissions: '佣金明细',
       noCommissions: '暂无佣金记录',
       loadFailed: '加载失败',
+      commissionsLoadFailed: '佣金记录加载失败',
+      retry: '重试',
       period: '期别',
       count: '笔数',
       amount: '金额',

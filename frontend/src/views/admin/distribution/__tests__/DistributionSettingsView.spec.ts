@@ -82,4 +82,53 @@ describe('DistributionSettingsView', () => {
     expect(body).toMatchObject({ enabled: true, default_low_usd: 5, default_high_usd: 10, eligible_days: 30 })
     expect(showSuccess).toHaveBeenCalled()
   })
+
+  it('F1: settings load failure shows error and disables save', async () => {
+    getSettings.mockRejectedValue(new Error('boom'))
+    const w = mount(DistributionSettingsView, { global: { stubs } })
+    await flushPromises()
+    expect(showError).toHaveBeenCalled()
+    expect(w.find('[data-testid="settings-error"]').exists()).toBe(true)
+    expect((w.get('[data-testid="save-btn"]').element as HTMLButtonElement).disabled).toBe(true)
+    await w.get('[data-testid="save-btn"]').trigger('click')
+    await flushPromises()
+    expect(saveSettings).not.toHaveBeenCalled()
+  })
+
+  it('F1: plans load failure keeps settings editable and omits plan_tiers on save', async () => {
+    getPlans.mockRejectedValue(new Error('plans down'))
+    const w = mount(DistributionSettingsView, { global: { stubs } })
+    await flushPromises()
+    expect(w.find('[data-testid="plans-error"]').exists()).toBe(true)
+    expect((w.get('[data-testid="default-low"]').element as HTMLInputElement).value).toBe('5')
+    expect((w.get('[data-testid="save-btn"]').element as HTMLButtonElement).disabled).toBe(false)
+    await w.get('[data-testid="save-btn"]').trigger('click')
+    await flushPromises()
+    expect(saveSettings).toHaveBeenCalledTimes(1)
+    expect('plan_tiers' in saveSettings.mock.calls[0][0]).toBe(false)
+  })
+
+  it('F1: empty numeric input is a validation error, not 0', async () => {
+    const w = mount(DistributionSettingsView, { global: { stubs } })
+    await flushPromises()
+    await w.get('[data-testid="default-low"]').setValue('')
+    await w.get('[data-testid="save-btn"]').trigger('click')
+    await flushPromises()
+    expect(saveSettings).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledWith('admin.distribution.settings.invalidAmount')
+  })
+
+  it('F1: eligible_days must be at least 1 (empty or 0 rejected)', async () => {
+    const w = mount(DistributionSettingsView, { global: { stubs } })
+    await flushPromises()
+    expect(w.get('[data-testid="eligible-days"]').attributes('min')).toBe('1')
+    for (const v of ['0', '']) {
+      showError.mockReset()
+      await w.get('[data-testid="eligible-days"]').setValue(v)
+      await w.get('[data-testid="save-btn"]').trigger('click')
+      await flushPromises()
+      expect(saveSettings).not.toHaveBeenCalled()
+      expect(showError).toHaveBeenCalledWith('admin.distribution.settings.invalidDays')
+    }
+  })
 })

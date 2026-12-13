@@ -101,4 +101,24 @@ describe('DistributorCenterView', () => {
     expect(detail).toContain('z***@m***.org')
     expect(detail).toContain('refund-adj')
   })
+
+  it('F6: commissions load failure shows an error state, not the empty state', async () => {
+    getOverview.mockResolvedValue(overview)
+    listCommissions.mockRejectedValue({ status: 500, message: 'down' })
+    const w = mount(DistributorCenterView, { global: { stubs } })
+    await flushPromises()
+    expect(w.find('[data-testid="commissions-error"]').exists()).toBe(true)
+    expect(w.text()).not.toContain('distribution.center.noCommissions')
+  })
+
+  it('F6: void commissions show their void reason', async () => {
+    getOverview.mockResolvedValue(overview)
+    listCommissions.mockResolvedValue(page([
+      { id: 3, invitee_email: 'b***@x***.com', plan_name: 'Pro', tier: 'low', amount_usd: 5,
+        order_completed_at: '2026-11-01T00:00:00Z', eligible_at: '2026-12-01T00:00:00Z', status: 'void', void_reason: '订单退款' },
+    ]))
+    const w = mount(DistributorCenterView, { global: { stubs } })
+    await flushPromises()
+    expect(w.text()).toContain('订单退款')
+  })
 })

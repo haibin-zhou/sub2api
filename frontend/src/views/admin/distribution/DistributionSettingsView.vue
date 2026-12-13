@@ -2,6 +2,9 @@
   <AppLayout>
     <div v-if="loading" class="flex items-center justify-center py-12"><LoadingSpinner /></div>
     <div v-else class="space-y-6">
+      <div v-if="settingsError" class="card p-5 text-sm text-red-600 dark:text-red-400" data-testid="settings-error">
+        {{ t('admin.distribution.settings.loadSettingsFailed') }}: {{ settingsError }}
+      </div>
       <div class="card space-y-4 p-5">
         <label class="flex items-center gap-3">
           <input v-model="form.enabled" type="checkbox" data-testid="enabled" />
@@ -18,7 +21,7 @@
           </div>
           <div>
             <label class="input-label">{{ t('admin.distribution.settings.eligibleDays') }}</label>
-            <input v-model="form.eligible_days" type="number" min="0" max="365" step="1" class="input" data-testid="eligible-days" />
+            <input v-model="form.eligible_days" type="number" min="1" max="365" step="1" class="input" data-testid="eligible-days" />
           </div>
         </div>
       </div>
@@ -26,7 +29,10 @@
       <div class="card overflow-hidden">
         <div class="px-5 pt-4 text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.distribution.settings.planTiers') }}</div>
         <p class="px-5 pb-2 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.distribution.settings.planTiersHint') }}</p>
-        <table class="w-full text-sm">
+        <p v-if="plansError" class="px-5 pb-3 text-sm text-red-600 dark:text-red-400" data-testid="plans-error">
+          {{ t('admin.distribution.settings.loadPlansFailed') }}: {{ plansError }}
+        </p>
+        <table v-else class="w-full text-sm">
           <thead class="bg-gray-50 text-left text-xs text-gray-500 dark:bg-dark-700 dark:text-gray-400">
             <tr>
               <th class="px-5 py-2 font-medium">{{ t('admin.distribution.settings.plan') }}</th>
@@ -63,7 +69,7 @@
       </div>
 
       <div class="flex justify-end">
-        <button class="btn btn-primary" data-testid="save-btn" :disabled="saving" @click="save">{{ t('common.save') }}</button>
+        <button class="btn btn-primary" data-testid="save-btn" :disabled="saving || !settingsLoaded" @click="save">{{ t('common.save') }}</button>
       </div>
     </div>
   </AppLayout>
@@ -88,15 +94,19 @@ const appStore = useAppStore()
 
 const loading = ref(true)
 const saving = ref(false)
+const settingsLoaded = ref(false)
+const plansLoaded = ref(false)
+const settingsError = ref('')
+const plansError = ref('')
 const plans = ref<SubscriptionPlan[]>([])
 const tiers = reactive<Record<number, TierChoice>>({})
 const holidaysText = ref('')
 const extraWorkdaysText = ref('')
 const form = reactive({
   enabled: false,
-  default_low_usd: 0 as number | string,
-  default_high_usd: 0 as number | string,
-  eligible_days: 0 as number | string,
+  default_low_usd: '' as number | string,
+  default_high_usd: '' as number | string,
+  eligible_days: '' as number | string,
 })
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -122,20 +132,39 @@ function apply(s: DistributionSettings) {
   for (const p of plans.value) tiers[p.id] = s.plan_tiers?.[String(p.id)] ?? 'none'
 }
 
+/** 数值输入：空串/非数字 → NaN（视为校验失败，而不是 0）。 */
+function toNumber(raw: number | string): number {
+  if (typeof raw === 'number') return raw
+  if (String(raw).trim() === '') return NaN
+  return Number(raw)
+}
+
 async function load() {
   loading.value = true
-  try {
-    const [s, p] = await Promise.all([distributorsAdminAPI.getSettings(), adminPaymentAPI.getPlans()])
-    plans.value = p.data || []
-    apply(s)
-  } catch (err) {
-    appStore.showError(extractApiErrorMessage(err, t('admin.distribution.loadFailed')))
-  } finally {
-    loading.value = false
+  settingsError.value = ''
+  plansError.value = ''
+  // 设置与套餐分开加载：设置失败 → 禁止保存；套餐失败 → 设置仍可编辑，但保存时不带 plan_tiers。
+  const [sRes, pRes] = await Promise.allSettled([distributorsAdminAPI.getSettings(), adminPaymentAPI.getPlans()])
+  if (pRes.status === 'fulfilled') {
+    plans.value = pRes.value.data || []
+    plansLoaded.value = true
+  } else {
+    plansLoaded.value = false
+    plansError.value = extractApiErrorMessage(pRes.reason, t('admin.distribution.loadFailed'))
   }
+  if (sRes.status === 'fulfilled') {
+    apply(sRes.value)
+    settingsLoaded.value = true
+  } else {
+    settingsLoaded.value = false
+    settingsError.value = extractApiErrorMessage(sRes.reason, t('admin.distribution.loadFailed'))
+    appStore.showError(settingsError.value)
+  }
+  loading.value = false
 }
 
 async function save() {
+  if (!settingsLoaded.value) return
   const holidays = parseDates(holidaysText.value)
   const extra = parseDates(extraWorkdaysText.value)
   const bad = [...holidays, ...extra].filter((d) => !isValidDate(d))
@@ -143,33 +172,37 @@ async function save() {
     appStore.showError(t('admin.distribution.settings.invalidDates', { dates: bad.join(', ') }))
     return
   }
-  const low = Number(form.default_low_usd)
-  const high = Number(form.default_high_usd)
-  const days = Number(form.eligible_days)
+  const low = toNumber(form.default_low_usd)
+  const high = toNumber(form.default_high_usd)
+  const days = toNumber(form.eligible_days)
   if (!Number.isFinite(low) || low < 0 || low > 1000 || !Number.isFinite(high) || high < 0 || high > 1000) {
     appStore.showError(t('admin.distribution.settings.invalidAmount'))
     return
   }
-  if (!Number.isInteger(days) || days < 0 || days > 365) {
+  if (!Number.isInteger(days) || days < 1 || days > 365) {
     appStore.showError(t('admin.distribution.settings.invalidDays'))
     return
   }
-  const planTiers: Record<string, CommissionTier> = {}
-  for (const p of plans.value) {
-    const v = tiers[p.id]
-    if (v === 'low' || v === 'high') planTiers[String(p.id)] = v
+  const body: Partial<DistributionSettings> = {
+    enabled: form.enabled,
+    default_low_usd: low,
+    default_high_usd: high,
+    eligible_days: days,
+    holidays: Array.from(new Set(holidays)).sort(),
+    extra_workdays: Array.from(new Set(extra)).sort(),
+  }
+  // 套餐未加载成功时不发送 plan_tiers，局部 PUT 会保留服务端现值。
+  if (plansLoaded.value) {
+    const planTiers: Record<string, CommissionTier> = {}
+    for (const p of plans.value) {
+      const v = tiers[p.id]
+      if (v === 'low' || v === 'high') planTiers[String(p.id)] = v
+    }
+    body.plan_tiers = planTiers
   }
   saving.value = true
   try {
-    const saved = await distributorsAdminAPI.saveSettings({
-      enabled: form.enabled,
-      default_low_usd: low,
-      default_high_usd: high,
-      eligible_days: days,
-      plan_tiers: planTiers,
-      holidays: Array.from(new Set(holidays)).sort(),
-      extra_workdays: Array.from(new Set(extra)).sort(),
-    })
+    const saved = await distributorsAdminAPI.saveSettings(body)
     apply(saved)
     appStore.showSuccess(t('admin.distribution.saved'))
   } catch (err) {

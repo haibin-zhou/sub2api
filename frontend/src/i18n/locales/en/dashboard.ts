@@ -799,6 +799,7 @@ export default {
     balanceAddedAffiliate: 'Balance Added (Affiliate Transfer)',
     balanceAddedDistributor: 'Distributor commission',
     balanceAddedAdmin: 'Balance Added (Admin)',
+    distributorCommission: 'Distributor commission',
     balanceDeductedAdmin: 'Balance Deducted (Admin)',
     concurrencyAddedRedeem: 'Concurrency Added (Redeem)',
     concurrencyAddedAdmin: 'Concurrency Added (Admin)',

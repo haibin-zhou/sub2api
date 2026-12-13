@@ -3,10 +3,10 @@
     <div class="space-y-6">
       <div
         v-if="unmappedPlans.length"
-        class="rounded-lg border border-yellow-300 bg-yellow-50 px-4 py-3 text-sm text-yellow-800 dark:border-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-200"
+        class="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-200"
         data-testid="unmapped-warning"
       >
-        {{ t('admin.distribution.commissions.unmappedWarning', { plans: unmappedPlans.map((p) => p.name).join('、') }) }}
+        {{ t('admin.distribution.commissions.unmappedInfo', { plans: unmappedPlans.map((p) => p.name).join('、') }) }}
       </div>
 
       <div class="flex flex-wrap items-center gap-3">
@@ -59,7 +59,7 @@
                 </td>
                 <td class="px-4 py-3">{{ c.statement_period || '-' }}</td>
                 <td class="px-4 py-3">
-                  <button v-if="c.status === 'pending'" class="btn btn-secondary px-2 py-1 text-xs" data-testid="void-btn" @click="openVoid(c)">
+                  <button v-if="c.status === 'pending' || c.status === 'billed'" class="btn btn-secondary px-2 py-1 text-xs" data-testid="void-btn" @click="openVoid(c)">
                     {{ t('admin.distribution.commissions.void') }}
                   </button>
                 </td>
@@ -106,13 +106,13 @@ import {
 } from '@/api/admin/distributors'
 import { adminPaymentAPI } from '@/api/admin/payment'
 import type { SubscriptionPlan } from '@/types/payment'
-import { extractApiErrorMessage } from '@/utils/apiError'
+import { extractApiErrorCode, extractApiErrorMessage } from '@/utils/apiError'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import Icon from '@/components/icons/Icon.vue'
-import { formatDate, formatDateTime, usd } from './utils'
+import { distributorErrorText, formatDate, formatDateTime, usd } from './utils'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -201,7 +201,9 @@ async function submitVoid() {
     voidShow.value = false
     await reload()
   } catch (err) {
-    appStore.showError(extractApiErrorMessage(err, t('admin.distribution.saveFailed')))
+    appStore.showError(
+      distributorErrorText(t, extractApiErrorCode(err), extractApiErrorMessage(err, ''), t('admin.distribution.saveFailed'))
+    )
   } finally {
     voiding.value = false
   }

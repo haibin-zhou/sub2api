@@ -238,4 +238,19 @@ describe('RedeemView refresh after redemption', () => {
     expect(showWarning).not.toHaveBeenCalled()
     wrapper.unmount()
   })
+
+  it('F5: renders distributor commission credits as balance entries', async () => {
+    getHistory.mockResolvedValue({ total: 1, items: [{
+      id: 9, code: 'DISTCODE1234', type: 'distributor', value: 10, used_at: '2026-12-13T00:00:00Z', notes: '分销佣金 2026-12 账单#1',
+    }] })
+    const wrapper = mount(RedeemView, {
+      global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Icon: { props: ['name'], template: '<i :data-icon="name" />' } } },
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('redeem.distributorCommission')
+    expect(wrapper.text()).toContain('+$10.00')
+    expect(wrapper.text()).not.toContain('10 redeem.requests')
+    expect(wrapper.find('[data-icon="dollar"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
 })
