@@ -25,6 +25,11 @@ func (f *fakeAffiliateRepo) EnsureUserAffiliate(_ context.Context, uid int64) (*
 	if inv, ok := f.inviter[uid]; ok {
 		s.InviterID = &inv
 	}
+	for _, inv := range f.inviter {
+		if inv == uid {
+			s.AffCount++
+		}
+	}
 	return s, nil
 }
 func (f *fakeAffiliateRepo) BindInviter(_ context.Context, uid, inviter int64) (bool, error) {
