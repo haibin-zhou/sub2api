@@ -106,7 +106,12 @@ func (s *ReferralService) paidSubscriptionQuery(userID int64) *dbent.PaymentOrde
 		paymentorder.UserIDEQ(userID), paymentorder.OrderTypeEQ(payment.OrderTypeSubscription), paymentorder.PaidAtNotNil())
 }
 
-// IsEligibleInviter 裂变开启、非生效分销商、有过已付款订阅订单。只读，不写任何数据。
+// qualifyingSubscriptionQuery 能作为邀请人资格的订阅单：已付款且未全额退款（部分退款仍算）。
+func (s *ReferralService) qualifyingSubscriptionQuery(userID int64) *dbent.PaymentOrderQuery {
+	return s.paidSubscriptionQuery(userID).Where(paymentorder.StatusNEQ(OrderStatusRefunded))
+}
+
+// IsEligibleInviter 裂变开启、非生效分销商、有过已付款且未全额退款的订阅订单。只读，不写任何数据。
 func (s *ReferralService) IsEligibleInviter(ctx context.Context, userID int64) (bool, error) {
 	if s == nil || userID <= 0 {
 		return false, nil
@@ -121,7 +126,7 @@ func (s *ReferralService) IsEligibleInviter(ctx context.Context, userID int64) (
 	if dist, err := s.isActiveDistributor(ctx, userID); err != nil || dist {
 		return false, err
 	}
-	return s.paidSubscriptionQuery(userID).Exist(ctx)
+	return s.qualifyingSubscriptionQuery(userID).Exist(ctx)
 }
 
 // RecordRewardForOrder 订阅订单完成后为邀请人记一条 pending 奖励（spec 三.3）；不满足条件返回 (nil, nil)。幂等。
@@ -169,8 +174,8 @@ func (s *ReferralService) RecordRewardForOrder(ctx context.Context, orderID int6
 	if ok, err := s.entClient.User.Query().Where(user.IDEQ(inviterID)).Exist(ctx); err != nil || !ok { // 邀请人已删除
 		return nil, err
 	}
-	// 邀请人须在本单完成前已有已付款订阅单
-	if ok, err := s.paidSubscriptionQuery(inviterID).Where(paymentorder.PaidAtLT(*o.CompletedAt)).Exist(ctx); err != nil || !ok {
+	// 邀请人须在本单完成前已有已付款（未全额退款）订阅单
+	if ok, err := s.qualifyingSubscriptionQuery(inviterID).Where(paymentorder.PaidAtLT(*o.CompletedAt)).Exist(ctx); err != nil || !ok {
 		return nil, err
 	}
 	r, err := s.entClient.ReferralReward.Create().SetInviterID(inviterID).SetInviteeID(o.UserID).SetOrderID(o.ID).
@@ -212,7 +217,7 @@ func (s *ReferralService) BackfillRecent(ctx context.Context, since time.Time) (
 }
 
 // IssueDueRewards 处理 pending 奖励（spec 三.4）：订单已退款（含部分退款）→ 作废；退款处理中 → 保持；
-// 满期且订单仍为完成态 → 同一事务建券并置 issued。每条奖励独立处理，单条失败不阻断其余。
+// 满期且订单不处于退款类状态（COMPLETED / REFUND_FAILED 等，同分销结算）→ 同一事务建券并置 issued。每条奖励独立处理，单条失败不阻断其余。
 // 开关关闭时仍执行：开启期间获得的奖励照常兑现。
 func (s *ReferralService) IssueDueRewards(ctx context.Context, now time.Time) (*ReferralIssueResult, error) {
 	res := &ReferralIssueResult{}
@@ -241,7 +246,7 @@ func (s *ReferralService) IssueDueRewards(ctx context.Context, now time.Time) (*
 				errs = append(errs, err)
 			}
 			res.Voided += n
-		case o.Status == OrderStatusCompleted && !r.EligibleAt.After(now):
+		case !r.EligibleAt.After(now): // 其余状态（COMPLETED / REFUND_FAILED 等）订单成立，同分销结算
 			ok, err := s.issueOne(ctx, r, st, now)
 			if err != nil {
 				slog.Error("referral: issue coupon failed", "reward_id", r.ID, "error", err)

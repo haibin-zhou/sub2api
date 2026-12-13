@@ -78,8 +78,8 @@ func parseReferralSettings(v map[string]string) ReferralSettings {
 }
 
 func validateReferralSettings(st ReferralSettings) error {
-	if math.IsNaN(st.CouponFaceUSD) || st.CouponFaceUSD < 0 || st.CouponFaceUSD > 100 {
-		return fmt.Errorf("coupon_face_usd must be within 0-100")
+	if math.IsNaN(st.CouponFaceUSD) || st.CouponFaceUSD <= 0 || st.CouponFaceUSD > 100 {
+		return fmt.Errorf("coupon_face_usd must be > 0 and <= 100")
 	}
 	if st.CouponValidDays < 1 || st.CouponValidDays > 365 {
 		return fmt.Errorf("coupon_valid_days must be within 1-365")

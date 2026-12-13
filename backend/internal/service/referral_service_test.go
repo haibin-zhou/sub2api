@@ -79,8 +79,30 @@ func TestReferralIsEligibleInviter(t *testing.T) {
 	require.False(t, check(dist), "生效分销商走分销")
 	require.True(t, check(suspended), "暂停的分销商按普通老用户")
 
+	refunded := f.newUser()
+	f.order(refunded, 1, OrderStatusRefunded, f.now.Add(-time.Hour))
+	require.False(t, check(refunded), "唯一订阅单已全额退款不算订阅过")
+	partial := f.newUser()
+	f.order(partial, 1, OrderStatusPartiallyRefunded, f.now.Add(-time.Hour))
+	require.True(t, check(partial), "部分退款仍算订阅过")
+
 	f.setting.values[SettingKeyReferralEnabled] = "false"
 	require.False(t, check(paid), "开关关闭")
+}
+
+func TestRecordReward_InviterOnlyRefundedOrderDoesNotQualify(t *testing.T) {
+	f := newRefFixture(t)
+	inviter, invitee := f.newUser(), f.newUser()
+	f.order(inviter, 1, OrderStatusRefunded, f.now.Add(-48*time.Hour))
+	f.aff.inviter[invitee.ID] = inviter.ID
+	require.Nil(t, f.record(f.order(invitee, 1, OrderStatusCompleted, f.now)))
+}
+
+func TestRecordReward_InviteeEarlierRefundedOrderMeansNotFirst(t *testing.T) {
+	f := newRefFixture(t)
+	_, invitee := f.pair()
+	f.order(invitee, 1, OrderStatusRefunded, f.now.Add(-time.Hour))
+	require.Nil(t, f.record(f.order(invitee, 1, OrderStatusCompleted, f.now)), "此前付过款的订阅单即使已退款，本单也不是首单")
 }
 
 // ---- 记奖励 ----
@@ -267,6 +289,7 @@ func TestIssueDueRewards_RefundStatuses(t *testing.T) {
 		OrderStatusRefundRequested:   ReferralRewardStatusPending,
 		OrderStatusRefunding:         ReferralRewardStatusPending,
 		OrderStatusRefundPending:     ReferralRewardStatusPending,
+		OrderStatusRefundFailed:      ReferralRewardStatusIssued, // 退款失败，订单成立
 	}
 	rewards := map[string]*dbent.ReferralReward{}
 	for st := range cases {
@@ -277,7 +300,7 @@ func TestIssueDueRewards_RefundStatuses(t *testing.T) {
 	res, err := f.rs.IssueDueRewards(f.ctx, f.now.AddDate(0, 0, 31)) // 已满期
 	require.NoError(t, err)
 	require.Equal(t, 2, res.Voided)
-	require.Zero(t, res.Issued)
+	require.Equal(t, 1, res.Issued)
 	for st, want := range cases {
 		got := f.reload(rewards[st])
 		require.Equal(t, want, got.Status, st)
@@ -285,7 +308,7 @@ func TestIssueDueRewards_RefundStatuses(t *testing.T) {
 			require.Equal(t, "refunded", got.VoidReason)
 		}
 	}
-	require.Zero(t, f.c.SubscriptionCoupon.Query().CountX(f.ctx))
+	require.Equal(t, 1, f.c.SubscriptionCoupon.Query().CountX(f.ctx))
 
 	// 未满期的已退款奖励同样作废
 	r, o := f.pendingReward()
@@ -307,6 +330,20 @@ func TestIssueDueRewards_IssuedCouponNotClawedBackOnLaterRefund(t *testing.T) {
 	got := f.reload(r)
 	require.Equal(t, ReferralRewardStatusIssued, got.Status)
 	require.Equal(t, SubscriptionCouponStatusAvailable, f.c.SubscriptionCoupon.GetX(f.ctx, *got.CouponID).Status)
+}
+
+// 扫描后、发券前奖励被并发作废：issueOne 条件更新影响 0 行 → 回滚，不建券，奖励保持 void。
+func TestIssueOne_RollsBackWhenRewardNoLongerPending(t *testing.T) {
+	f := newRefFixture(t)
+	stale, _ := f.pendingReward()
+	require.NoError(t, f.rs.VoidReward(f.ctx, stale.ID, "manual"))
+	ok, err := f.rs.issueOne(f.ctx, stale, f.rs.LoadSettings(f.ctx), stale.EligibleAt)
+	require.NoError(t, err)
+	require.False(t, ok)
+	require.Zero(t, f.c.SubscriptionCoupon.Query().CountX(f.ctx), "事务回滚，不留孤儿券")
+	got := f.reload(stale)
+	require.Equal(t, ReferralRewardStatusVoid, got.Status)
+	require.Nil(t, got.CouponID)
 }
 
 func TestIssueDueRewards_SkipsVoidedReward(t *testing.T) {

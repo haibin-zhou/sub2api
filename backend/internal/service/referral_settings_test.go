@@ -32,6 +32,8 @@ func TestValidateReferralSettings(t *testing.T) {
 	ok := parseReferralSettings(nil)
 	mut := func(f func(*ReferralSettings)) error { s := ok; f(&s); return validateReferralSettings(s) }
 	require.Error(t, mut(func(s *ReferralSettings) { s.CouponFaceUSD = -1 }))
+	require.Error(t, mut(func(s *ReferralSettings) { s.CouponFaceUSD = 0 }), "面额必须 > 0")
+	require.NoError(t, mut(func(s *ReferralSettings) { s.CouponFaceUSD = 0.01 }))
 	require.Error(t, mut(func(s *ReferralSettings) { s.CouponFaceUSD = 100.01 }))
 	require.NoError(t, mut(func(s *ReferralSettings) { s.CouponFaceUSD = 100 }))
 	require.Error(t, mut(func(s *ReferralSettings) { s.CouponValidDays = 0 }))
