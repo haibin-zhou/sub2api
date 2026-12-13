@@ -61,11 +61,11 @@ export function formatPaymentAmount(amount: number, currency?: string | null, lo
   }
 }
 
-// Goreach：港币套餐旁附美元参考价，给用户一个费用体感（350 HKD ≈ 45 USD，取整，仅展示不参与结算）
-const HKD_TO_USD_REFERENCE_RATE = 45 / 350
+// Goreach：港币套餐旁附美元参考价，给用户一个费用体感（1 USD = 7.82 HKD，取整，仅展示不参与结算）
+const HKD_PER_USD_REFERENCE_RATE = 7.82
 
 export function usdReferenceText(amount: number, currency?: string | null): string {
   if (String(currency || '').trim().toUpperCase() !== 'HKD') return ''
   if (!Number.isFinite(amount) || amount <= 0) return ''
-  return `US$${Math.round(amount * HKD_TO_USD_REFERENCE_RATE)}`
+  return `US$${Math.round(amount / HKD_PER_USD_REFERENCE_RATE)}`
 }

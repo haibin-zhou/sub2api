@@ -82,3 +82,29 @@ export const GOREACH_REFUND_NOTE = '按月订阅，可随时取消。退款按�
 
 export const GOREACH_POLICY_NOTE =
   '本方案依赖上游厂商的地区与账号政策，此类变化不受服务方控制，由此导致的可用性变化无法承诺补偿。'
+
+// ---- 订阅价格卡片（首页价格区与购买页订阅区共用 GoreachPlanCard） ----
+
+/** 档位用量说明（卡片标题右侧） */
+export const GOREACH_TIER_USAGE: Record<'Standard' | 'Premium', string> = {
+  Standard: '约 1.25× Pro 用量',
+  Premium: '约 6.25× Pro 用量',
+}
+
+/** 卡片底部的档位说明 */
+export const GOREACH_TIER_NOTES: Record<'Standard' | 'Premium', string> = {
+  Standard: '适合日常单项目、常规调用频次。多席位价格为单席位 × 席位数，每席均为独立官方账号。',
+  Premium: '适合高频调用、多项目并行；优先开通，优先异常协助排查。',
+}
+
+/** 普通版 / 质保版的版本块文案 */
+export const GOREACH_VERSION_COPY = {
+  normal: { label: '普通版本', desc: '标准席位交付及基础使用协助，不含额外退款或补席质保。' },
+  warranty: { label: '有质保版本', desc: '30 天服务周期，符合质保条件的异常可选择退款或重新补席（详见「售后服务」）。' },
+} as const
+
+export const GOREACH_WARRANTY_BADGE = '推荐 · 有质保'
+export const GOREACH_PLAN_PERIOD = 'Anthropic · / 30天'
+export const GOREACH_SINGLE_SEAT_NOTE = '单账号独立官方席位'
+export const GOREACH_PLAN_CTA = '立即开通'
+export const GOREACH_SEAT_RENEWAL_CTA = '续费我的席位'

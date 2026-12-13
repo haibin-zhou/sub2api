@@ -234,8 +234,11 @@
                   </ul>
                 </div>
                 <GoreachSubscriptionPitch section="intro" />
-                <div :class="planGridClass">
-                  <SubscriptionPlanCard v-for="plan in checkout.plans" :key="plan.id" :plan="plan" :active-subscriptions="activeSubscriptions" :seat-renewal="!!singleSeatFor(plan)" @select="selectPlan" />
+                <div v-if="planMatrix.cards.length > 0" class="grid grid-cols-1 items-start gap-5 lg:grid-cols-2" data-testid="goreach-plan-grid">
+                  <GoreachPlanCard v-for="card in planMatrix.cards" :key="card.tier" :card="card" :renewal-plan-ids="renewalPlanIdsOf(card)" @select="selectPlan" />
+                </div>
+                <div v-if="planMatrix.unmatched.length > 0" :class="planGridClass">
+                  <SubscriptionPlanCard v-for="plan in planMatrix.unmatched" :key="plan.id" :plan="plan" :active-subscriptions="activeSubscriptions" :seat-renewal="!!singleSeatFor(plan)" @select="selectPlan" />
                 </div>
               </template>
               <!-- Active subscriptions (compact, below plan list) -->
@@ -340,6 +343,8 @@ import {
 import { platformAccentBarClass, platformBadgeLightClass, platformBadgeClass, platformTextClass, platformLabel } from '@/utils/platformColors'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
 import GoreachSubscriptionPitch from '@/components/payment/GoreachSubscriptionPitch.vue'
+import GoreachPlanCard from '@/components/payment/GoreachPlanCard.vue'
+import { buildPlanMatrix, type TierCardModel } from '@/components/payment/planMatrix'
 import { listSeats, planValidityDays, renewedExpiry, seatsForPlan, type SeatEntry } from '@/components/payment/seatTier'
 import PaymentStatusPanel from '@/components/payment/PaymentStatusPanel.vue'
 import Icon from '@/components/icons/Icon.vue'
@@ -399,6 +404,13 @@ function formatSeatDate(value: string | null | undefined): string {
 function singleSeatFor(plan: SubscriptionPlan): SeatEntry | null {
   const matched = seatsForPlan(seats.value, plan)
   return matched.length === 1 ? matched[0] : null
+}
+// 订阅区：按「档位 × 席位 × 版本」归并为价格卡，不符合命名约定的套餐仍用旧卡片兜底
+const planMatrix = computed(() => buildPlanMatrix(checkout.value.plans))
+/** 卡片内选中这些套餐即为续费用户已有的专属席位（与 selectPlan 的 singleSeatFor 判定一致） */
+function renewalPlanIdsOf(card: TierCardModel<SubscriptionPlan>): number[] {
+  const plans = [...Object.values(card.normal), ...Object.values(card.warranty)]
+  return plans.filter((plan) => !!singleSeatFor(plan)).map((plan) => plan.id)
 }
 function renewSeat(seat: SeatEntry) {
   selectedPlan.value = seat.plan
@@ -633,7 +645,7 @@ const rechargeBonusMode = computed(() => normalizeRechargeBonusMode(checkout.val
 
 // Adaptive grid: center single card, 2-col for 2 plans, 3-col for 3+
 const planGridClass = computed(() => {
-  const n = checkout.value.plans.length
+  const n = planMatrix.value.unmatched.length
   if (n <= 2) return 'grid grid-cols-1 gap-5 sm:grid-cols-2'
   return 'grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3'
 })

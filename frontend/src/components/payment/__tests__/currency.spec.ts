@@ -31,11 +31,13 @@ describe('currencySymbol', () => {
 })
 
 describe('usdReferenceText', () => {
-  it('converts HKD prices at 350 HKD = 45 USD, rounded to whole dollars', () => {
-    expect(usdReferenceText(350, 'HKD')).toBe('US$45')
+  it('converts HKD prices at 1 USD = 7.82 HKD, rounded to whole dollars', () => {
+    const cases: Array<[number, string]> = [
+      [350, 'US$45'], [499, 'US$64'], [700, 'US$90'], [998, 'US$128'],
+      [1050, 'US$134'], [1400, 'US$179'], [1497, 'US$191'], [1799, 'US$230'],
+    ]
+    for (const [hkd, usd] of cases) expect(usdReferenceText(hkd, 'HKD')).toBe(usd)
     expect(usdReferenceText(700, 'hkd')).toBe('US$90')
-    expect(usdReferenceText(1400, 'HKD')).toBe('US$180')
-    expect(usdReferenceText(500, 'HKD')).toBe('US$64')
   })
 
   it('returns empty text for non-HKD or invalid amounts', () => {

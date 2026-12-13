@@ -5,6 +5,7 @@ import { PAYMENT_RECOVERY_STORAGE_KEY } from '@/components/payment/paymentFlow'
 import { formatPaymentAmount } from '@/components/payment/currency'
 import AmountInput from '@/components/payment/AmountInput.vue'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
+import GoreachPlanCard from '@/components/payment/GoreachPlanCard.vue'
 import en from '@/i18n/locales/en'
 import zh from '@/i18n/locales/zh'
 import type { CheckoutInfoResponse, MethodLimit, SubscriptionPlan } from '@/types/payment'
@@ -915,7 +916,7 @@ describe('PaymentView Goreach seat renewal', () => {
     group: { id: 11, name: 'Standard:alice@x.com', platform: 'anthropic' },
   }
 
-  async function mountSeatView(extraQuery: Record<string, string> = {}, subs: unknown[] = [seatSub]) {
+  async function mountSeatView(extraQuery: Record<string, string> = {}, subs: unknown[] = [seatSub], extraPlans: Array<Partial<SubscriptionPlan>> = []) {
     vi.useRealTimers()
     subscriptionState.activeSubscriptions = subs
     routeState.path = '/purchase'
@@ -927,6 +928,7 @@ describe('PaymentView Goreach seat renewal', () => {
     const plans = [
       { ...base, id: 1, group_id: 5, name: 'Standard', group_name: 'Standard', group_platform: 'anthropic' },
       { ...base, id: 2, group_id: 6, name: 'Premium', group_name: 'Premium', group_platform: 'anthropic' },
+      ...extraPlans.map((p) => ({ ...base, group_platform: 'anthropic', ...p })),
     ]
     getCheckoutInfo.mockReset().mockResolvedValue(checkoutInfoFixture({ plans }))
     window.localStorage.clear()
@@ -945,8 +947,54 @@ describe('PaymentView Goreach seat renewal', () => {
   it('lists seats and marks the matching tier plan card as renewal', async () => {
     const wrapper = await mountSeatView()
     expect(wrapper.get('[data-testid="my-seats"]').text()).toContain('Standard')
-    const cards = wrapper.findAllComponents(SubscriptionPlanCard)
-    expect(cards.map((c) => c.props('seatRenewal'))).toEqual([true, false])
+    const cards = wrapper.findAllComponents(GoreachPlanCard)
+    expect(cards.map((c) => c.props('card').tier)).toEqual(['Standard', 'Premium'])
+    expect(cards.map((c) => c.props('renewalPlanIds'))).toEqual([[1], []])
+  })
+
+  it('renders tier cards from the plan matrix and keeps unmatched plans on the legacy card', async () => {
+    const wrapper = await mountSeatView({}, [seatSub], [
+      { id: 3, group_id: 5, name: 'Standard 质保', group_name: 'Standard', price: 499 },
+      { id: 4, group_id: 5, name: 'Standard x 2', group_name: 'Standard', price: 700 },
+      { id: 9, group_id: 8, name: '老用户专享', group_name: 'Legacy', price: 100 },
+    ])
+    const cards = wrapper.findAllComponents(GoreachPlanCard)
+    expect(cards).toHaveLength(2)
+    const std = cards[0].props('card')
+    expect(std.seatOptions).toEqual([1, 2])
+    expect(std.normal[1].id).toBe(1)
+    expect(std.warranty[1].id).toBe(3)
+    expect(std.normal[2].id).toBe(4)
+    expect([...cards[0].props('renewalPlanIds')].sort()).toEqual([1, 3, 4])
+    const legacy = wrapper.findAllComponents(SubscriptionPlanCard)
+    expect(legacy.map((c) => c.props('plan').id)).toEqual([9])
+  })
+
+  it('selecting a plan from a tier card keeps seat renewal and orders that plan id', async () => {
+    const wrapper = await mountSeatView({}, [seatSub], [
+      { id: 3, group_id: 5, name: 'Standard 质保', group_name: 'Standard', price: 499 },
+    ])
+    const std = wrapper.findAllComponents(GoreachPlanCard)[0]
+    std.vm.$emit('select', std.props('card').warranty[1])
+    await flushPromises()
+    expect(wrapper.get('[data-testid="renew-target"]').text()).toContain('续费到：Standard 席位')
+    const pay = wrapper.findAll('button').find((b) => b.classes().includes('py-3'))
+    await pay!.trigger('click')
+    await flushPromises()
+    expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ plan_id: 3, order_type: 'subscription', renew_subscription_id: 101 }))
+  })
+
+  it('selecting a plan from a tier without seats creates a new subscription', async () => {
+    const wrapper = await mountSeatView()
+    const prem = wrapper.findAllComponents(GoreachPlanCard)[1]
+    prem.vm.$emit('select', prem.props('card').normal[1])
+    await flushPromises()
+    expect(wrapper.find('[data-testid="renew-target"]').exists()).toBe(false)
+    const pay = wrapper.findAll('button').find((b) => b.classes().includes('py-3'))
+    await pay!.trigger('click')
+    await flushPromises()
+    expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ plan_id: 2 }))
+    expect(createOrder).toHaveBeenCalledWith(expect.not.objectContaining({ renew_subscription_id: expect.anything() }))
   })
 
   it('renews the chosen seat and sends renew_subscription_id', async () => {
