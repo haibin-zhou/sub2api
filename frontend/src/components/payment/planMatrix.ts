@@ -1,6 +1,6 @@
 // Goreach 套餐矩阵：把后台按「档位 × 席位数 × 版本」命名的套餐归并为每档一张价格卡。
 // 名称约定（大小写不敏感，x/× 与空格可变）：Standard、Standard x 2、Premium、Standard 质保、Standard x 2 质保……
-// 不符合约定的在售套餐原样放进 unmatched，由旧卡片兜底显示。
+// 不符合约定的在售套餐、以及同一格位落选的重复套餐，原样放进 unmatched，由旧卡片兜底显示。
 import { GOREACH_TIER_USAGE } from '@/components/home/goreachContent'
 
 export type PlanTier = 'Standard' | 'Premium'
@@ -63,13 +63,11 @@ function preferred<P extends PlanLike>(current: P | undefined, candidate: P): P 
 
 export function buildPlanMatrix<P extends PlanLike>(plans: P[]): PlanMatrix<P> {
   const byTier = new Map<PlanTier, TierCardModel<P>>()
-  const unmatched: P[] = []
+  const parsedOf = new Map<P, ParsedPlanName | null>()
   for (const plan of plans) {
     const parsed = parsePlanName(plan.name)
-    if (!parsed) {
-      unmatched.push(plan)
-      continue
-    }
+    parsedOf.set(plan, parsed)
+    if (!parsed) continue
     let card = byTier.get(parsed.tier)
     if (!card) {
       card = { tier: parsed.tier, usageNote: GOREACH_TIER_USAGE[parsed.tier], seatOptions: [], normal: {}, warranty: {} }
@@ -79,6 +77,13 @@ export function buildPlanMatrix<P extends PlanLike>(plans: P[]): PlanMatrix<P> {
     slot[parsed.seats] = preferred(slot[parsed.seats], plan)
     if (!card.seatOptions.includes(parsed.seats)) card.seatOptions.push(parsed.seats)
   }
+  // 不符合命名约定的套餐、以及同一格位落选的重复套餐，都按输入顺序进 unmatched（旧卡片兜底，不丢在售套餐）
+  const unmatched = plans.filter((plan) => {
+    const parsed = parsedOf.get(plan)
+    if (!parsed) return true
+    const card = byTier.get(parsed.tier)!
+    return (parsed.warranty ? card.warranty : card.normal)[parsed.seats] !== plan
+  })
   const cards: TierCardModel<P>[] = []
   for (const tier of TIER_ORDER) {
     const card = byTier.get(tier)

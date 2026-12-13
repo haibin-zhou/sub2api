@@ -84,8 +84,8 @@ describe('buildPlanMatrix', () => {
     ])
     expect(m.cards[0].normal[1].id).toBe(11)
     expect(m.cards[1].normal[1].id).toBe(14)
-    // 被取舍掉的重复套餐不出现在 unmatched
-    expect(m.unmatched).toEqual([])
+    // 落选的重复套餐按输入顺序进入 unmatched，由旧卡片兜底显示，不得丢失
+    expect(m.unmatched.map((p) => p.id)).toEqual([12, 13, 15])
   })
 
   it('omits tiers without plans and handles an empty list', () => {

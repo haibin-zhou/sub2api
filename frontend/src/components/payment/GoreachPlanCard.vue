@@ -5,15 +5,14 @@
       <span data-testid="plan-usage">{{ card.usageNote }}</span>
     </div>
 
-    <div class="seats" :role="seatSwitchable ? 'radiogroup' : undefined" aria-label="席位数量">
+    <div class="seats" role="group" aria-label="席位数量">
       <span>席位数量</span>
       <template v-if="seatSwitchable">
         <button
           v-for="n in card.seatOptions"
           :key="n"
           type="button"
-          role="radio"
-          :aria-checked="n === seats"
+          :aria-pressed="n === seats"
           :class="['seat-pill', { on: n === seats }]"
           :data-testid="`seat-pill-${n}`"
           @click="chooseSeats(n)"
@@ -22,41 +21,39 @@
       <span v-else class="seat-pill on" :data-testid="`seat-pill-${seats}`">{{ seats }} 席位</span>
     </div>
 
-    <div
+    <!-- 版本块是原生按钮：键盘可达，Enter/Space 由浏览器处理；内部只用 span 以保持合法的按钮内容 -->
+    <button
       v-for="v in VERSIONS"
       :key="v"
+      type="button"
       :class="['ver', { pick: version === v, off: !planAt(v, seats) }]"
       :data-testid="`ver-${v}`"
-      role="radio"
-      :aria-checked="version === v"
-      :aria-disabled="!planAt(v, seats)"
-      :tabindex="planAt(v, seats) ? 0 : -1"
+      :aria-pressed="version === v"
+      :disabled="!planAt(v, seats)"
       @click="chooseVersion(v)"
-      @keydown.enter.prevent="chooseVersion(v)"
-      @keydown.space.prevent="chooseVersion(v)"
     >
       <span v-if="v === 'warranty'" class="ver-rec">{{ GOREACH_WARRANTY_BADGE }}</span>
-      <div class="ver-tag">{{ GOREACH_VERSION_COPY[v].label }}</div>
+      <span class="ver-tag">{{ GOREACH_VERSION_COPY[v].label }}</span>
       <template v-if="planAt(v, seats)">
-        <div class="ver-pr">
+        <span class="ver-pr">
           <span class="cur">{{ symbolOf(planAt(v, seats)!) }}</span>
           <b class="num">{{ amountText(planAt(v, seats)!.price) }}</b>
           <span v-if="planAt(v, seats)!.currency" class="unit">{{ planAt(v, seats)!.currency }}</span>
           <span v-if="usdOf(planAt(v, seats)!)" class="usd">≈ {{ usdOf(planAt(v, seats)!) }}</span>
-        </div>
-        <div class="ver-fx">{{ GOREACH_PLAN_PERIOD }}</div>
+        </span>
+        <span class="ver-fx">{{ GOREACH_PLAN_PERIOD }}</span>
       </template>
-      <div v-else class="ver-pr ver-none">{{ seats }} 席位暂无此版本</div>
-      <div class="ver-seat">
+      <span v-else class="ver-pr ver-none">{{ seats }} 席位暂无此版本</span>
+      <span class="ver-seat">
         <template v-if="card.seatOptions.length <= 1">{{ seats }} 席位 · {{ GOREACH_SINGLE_SEAT_NOTE }}</template>
         <template v-else>
           <template v-for="(entry, i) in seatPrices(v)" :key="entry.seats">
             <template v-if="i > 0"> · </template>{{ entry.seats }} 席位 <b>{{ entry.text }}</b>
           </template>
         </template>
-      </div>
-      <div class="ver-desc">{{ GOREACH_VERSION_COPY[v].desc }}</div>
-    </div>
+      </span>
+      <span class="ver-desc">{{ GOREACH_VERSION_COPY[v].desc }}</span>
+    </button>
 
     <p class="plan-note" data-testid="plan-note">{{ GOREACH_TIER_NOTES[card.tier] }}</p>
     <button
@@ -107,7 +104,8 @@ function defaultVersion(n: number): Version {
 const seats = ref(props.card.seatOptions[0] ?? 1)
 const version = ref<Version>(defaultVersion(seats.value))
 
-// 卡片数据刷新（如重新拉取套餐）后，若当前席位已不存在则回到默认
+// 卡片数据刷新（如重新拉取套餐）后，若当前席位已不存在则回到默认。
+// 这里不用 deep：依赖上游 buildPlanMatrix 的 computed 每次重算都返回新的 card 对象（引用变化即触发）。
 watch(
   () => props.card,
   (card) => {
@@ -258,6 +256,11 @@ button.seat-pill:hover:not(.on) {
 
 .ver {
   position: relative;
+  display: block;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
   border: 1px solid var(--gp-bd);
   border-radius: 11px;
   padding: 16px 18px;
@@ -342,6 +345,7 @@ button.seat-pill:hover:not(.on) {
 }
 .ver-fx,
 .ver-seat {
+  display: block;
   font-size: 11.5px;
   color: var(--gp-mu);
   margin: 6px 0 0;
@@ -351,6 +355,7 @@ button.seat-pill:hover:not(.on) {
   font-weight: 600;
 }
 .ver-desc {
+  display: block;
   font-size: 12px;
   color: var(--gp-mu);
   line-height: 1.7;
