@@ -423,7 +423,7 @@ import { DEFAULT_PAYMENT_CURRENCY, formatPaymentAmount, normalizePaymentCurrency
 import { planValiditySuffix as validitySuffixOf } from '@/components/payment/validity'
 import type { PaymentMethodOption } from '@/components/payment/PaymentMethodSelector.vue'
 import { buildPaymentErrorToastMessage, describePaymentScenarioError } from './paymentUx'
-import { hasWechatResumeQuery, parseWechatResumeRoute, stripWechatResumeQuery } from './paymentWechatResume'
+import { hasWechatResumeQuery, parseWechatResumeRoute, saveWechatResumeCoupons, stripWechatResumeQuery, takeWechatResumeCoupons } from './paymentWechatResume'
 
 const i18n = useI18n()
 const { t } = i18n
@@ -500,6 +500,27 @@ interface CreateOrderOptions {
   paymentType?: string
   isResume?: boolean
   mobileQrFallbackAttempted?: boolean
+  /** 微信回跳续单时 OAuth 前所选的券（resume token 内的券前端不可见），仅用于 JSAPI 失败转扫码时重新下单 */
+  resumeCouponIds?: number[]
+}
+
+function sessionStorageOrUndefined(): Storage | undefined {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** 取消带券的待支付订单以释放券；失败（限流/网络等）返回 false，券保持预占直到订单过期后释放。 */
+async function cancelOrderForCoupons(orderId: number): Promise<boolean> {
+  if (!orderId) return false
+  try {
+    await paymentAPI.cancelOrder(orderId)
+    return true
+  } catch {
+    return false
+  }
 }
 
 interface WeixinJSBridgeLike {
@@ -1244,6 +1265,7 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
     })
 
     if (decision.kind === 'wechat_oauth' && decision.oauth?.authorize_url) {
+      saveWechatResumeCoupons(sessionStorageOrUndefined(), planId, orderType === 'subscription' ? options.couponIds : [])
       window.location.href = buildWechatOAuthAuthorizeUrl(decision.oauth.authorize_url, {
         paymentType: visibleMethod,
         orderType,
@@ -1275,14 +1297,27 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
       return
     }
     if (decision.kind === 'wechat_jsapi' && decision.jsapi) {
+      // 带券订单：JSAPI 取消/失败后先取消本单释放券，再按需转扫码（同一组券）；取消失败则扫码不带券并提示。
+      const orderCouponIds = options.couponIds?.length ? options.couponIds : (options.resumeCouponIds ?? [])
+      const orderHasCoupons = serverDiscount > 0 || orderCouponIds.length > 0
+      const releaseCouponsForFallback = async (): Promise<{ couponIds?: number[]; couponsDropped: boolean }> => {
+        if (!orderHasCoupons) return { couponIds: options.couponIds, couponsDropped: false }
+        const cancelled = await cancelOrderForCoupons(result.order_id)
+        if (cancelled && orderCouponIds.length > 0) return { couponIds: orderCouponIds, couponsDropped: false }
+        return { couponIds: [], couponsDropped: true }
+      }
       try {
         const jsapiResult = await invokeWechatJsapiPayment(decision.jsapi as Record<string, unknown>)
         const errMsg = String(jsapiResult.err_msg || '').toLowerCase()
         if (errMsg.includes('cancel')) {
+          if (orderHasCoupons) {
+            await cancelOrderForCoupons(result.order_id)
+          }
           appStore.showInfo(t('payment.qr.cancelled'))
           resetPayment()
         } else if (errMsg && !errMsg.includes('ok')) {
           resetPayment()
+          const fallbackCoupons = await releaseCouponsForFallback()
           const fallbackApplied = await attemptMobileQrFallback(
             { reason: 'WECHAT_JSAPI_FAILED', message: errMsg },
             {
@@ -1290,7 +1325,8 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
               orderType,
               planId,
               paymentType: visibleMethod,
-              couponIds: options.couponIds,
+              couponIds: fallbackCoupons.couponIds,
+              couponsDropped: fallbackCoupons.couponsDropped,
               attempted: options.mobileQrFallbackAttempted === true,
             },
           )
@@ -1304,12 +1340,14 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
         }
       } catch (err: unknown) {
         resetPayment()
+        const fallbackCoupons = await releaseCouponsForFallback()
         const fallbackApplied = await attemptMobileQrFallback(err, {
           orderAmount,
           orderType,
           planId,
           paymentType: visibleMethod,
-          couponIds: options.couponIds,
+          couponIds: fallbackCoupons.couponIds,
+          couponsDropped: fallbackCoupons.couponsDropped,
           attempted: options.mobileQrFallbackAttempted === true,
         })
         if (!fallbackApplied) {
@@ -1378,6 +1416,8 @@ interface MobileQrFallbackContext {
   planId?: number
   paymentType: string
   couponIds?: number[]
+  /** 原单的券未能释放，本次扫码不带券（成功后提示用户） */
+  couponsDropped?: boolean
   attempted: boolean
 }
 
@@ -1463,8 +1503,15 @@ async function attemptMobileQrFallback(err: unknown, context: MobileQrFallbackCo
     paymentPhase.value = 'paying'
     persistRecoverySnapshot(decision.recovery)
     appStore.showWarning(t('payment.errors.mobilePaymentFallbackToQr'))
+    if (context.couponsDropped) {
+      appStore.showWarning(t('referral.purchase.fallbackWithoutCoupons'))
+    }
     return true
-  } catch {
+  } catch (fallbackErr: unknown) {
+    // 原单已取消但网关未确认关单时，券仍预占在原单上（到期后释放）：改为不带券扫码并提示。
+    if (context.couponIds?.length && couponErrorMessage(fallbackErr)) {
+      return attemptMobileQrFallback(err, { ...context, couponIds: [], couponsDropped: true })
+    }
     return false
   }
 }
@@ -1507,6 +1554,9 @@ async function resumeWechatPaymentFromQuery() {
       wechatResumeToken: resume.wechatResumeToken,
       paymentType: resume.paymentType,
       isResume: true,
+      resumeCouponIds: resume.orderType === 'subscription'
+        ? takeWechatResumeCoupons(sessionStorageOrUndefined(), resume.planId)
+        : [],
     })
     return
   }

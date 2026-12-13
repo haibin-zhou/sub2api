@@ -69,6 +69,7 @@ export default {
       quoting: 'Calculating discount…',
       quoteFailed: 'Could not apply coupons; showing the regular price',
       orderDiscount: 'Coupons applied to this order: {amount} off',
+      fallbackWithoutCoupons: 'The coupons are still held by the previous order, so this QR payment does not use them. To use them, place a new order later once the previous order has been released',
       errors: {
         COUPON_INVALID: 'A selected coupon was already used or has expired. Coupons were refreshed — please check the amount and place the order again',
         COUPON_LIMIT_EXCEEDED: 'Up to {max} coupons per order. Coupons were refreshed — please check the amount and place the order again',

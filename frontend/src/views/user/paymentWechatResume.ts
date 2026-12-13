@@ -88,3 +88,40 @@ export function stripWechatResumeQuery(query: LocationQuery): LocationQueryRaw {
   delete nextQuery.plan_id
   return nextQuery
 }
+
+/**
+ * 微信 OAuth 跳转前记下本单所选减免券：回跳后用 resume token 下单（券在服务端 token 里，前端拿不到），
+ * JSAPI 失败转扫码时需用同一组券重新下单。仅本标签页有效（sessionStorage），读取即清除。
+ */
+export const WECHAT_RESUME_COUPONS_STORAGE_KEY = 'payment_wechat_resume_coupons'
+
+type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+export function saveWechatResumeCoupons(storage: StorageLike | undefined, planId: number | undefined, couponIds: number[] | undefined): void {
+  if (!storage) return
+  try {
+    if (!planId || !couponIds?.length) {
+      storage.removeItem(WECHAT_RESUME_COUPONS_STORAGE_KEY)
+      return
+    }
+    storage.setItem(WECHAT_RESUME_COUPONS_STORAGE_KEY, JSON.stringify({ planId, couponIds }))
+  } catch {
+    // storage 不可用时放弃：回退扫码将不带券（会提示用户）
+  }
+}
+
+export function takeWechatResumeCoupons(storage: StorageLike | undefined, planId: number | undefined): number[] {
+  if (!storage) return []
+  try {
+    const raw = storage.getItem(WECHAT_RESUME_COUPONS_STORAGE_KEY)
+    storage.removeItem(WECHAT_RESUME_COUPONS_STORAGE_KEY)
+    if (!raw || !planId) return []
+    const parsed = JSON.parse(raw) as { planId?: unknown; couponIds?: unknown }
+    if (parsed.planId !== planId || !Array.isArray(parsed.couponIds)) return []
+    return parsed.couponIds
+      .filter((id): id is number => Number.isInteger(id) && id > 0)
+      .sort((a, b) => a - b)
+  } catch {
+    return []
+  }
+}

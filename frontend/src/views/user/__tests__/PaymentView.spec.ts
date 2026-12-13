@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import PaymentView from '../PaymentView.vue'
+import { saveWechatResumeCoupons, takeWechatResumeCoupons, WECHAT_RESUME_COUPONS_STORAGE_KEY } from '../paymentWechatResume'
 import { PAYMENT_RECOVERY_STORAGE_KEY } from '@/components/payment/paymentFlow'
 import { formatPaymentAmount } from '@/components/payment/currency'
 import AmountInput from '@/components/payment/AmountInput.vue'
@@ -26,6 +27,7 @@ const showInfo = vi.hoisted(() => vi.fn())
 const showWarning = vi.hoisted(() => vi.fn())
 const getCheckoutInfo = vi.hoisted(() => vi.fn())
 const quoteSubscription = vi.hoisted(() => vi.fn())
+const cancelOrder = vi.hoisted(() => vi.fn())
 const listAvailableCoupons = vi.hoisted(() => vi.fn().mockResolvedValue({ items: [], max_coupons_per_order: 3 }))
 const bridgeInvoke = vi.hoisted(() => vi.fn())
 const translate = vi.hoisted(() => vi.fn((key: string) => key))
@@ -107,6 +109,7 @@ vi.mock('@/api/payment', () => ({
   paymentAPI: {
     getCheckoutInfo,
     quoteSubscription,
+    cancelOrder,
   },
 }))
 
@@ -846,6 +849,94 @@ describe('PaymentView WeChat JSAPI flow', () => {
   })
 })
 
+describe('PaymentView WeChat JSAPI with coupons', () => {
+  const discountedJsapiOrder = () => ({ ...jsapiOrderFixture('resume-token-coupon'), amount: 350, pay_amount: 236.19, discount_amount: 117.3, currency: 'HKD' })
+  const qrOrder = { order_id: 779, amount: 350, pay_amount: 236.19, fee_rate: 0, expires_at: '2099-01-01T00:10:00.000Z',
+    payment_type: 'wxpay', qr_code: 'weixin://wxpay/bizpayurl?pr=fallback-coupon', out_trade_no: 'sub2_qr_779' }
+
+  const mountResume = async () => {
+    shallowMount(PaymentView, { global: { stubs: { Teleport: true, Transition: false } } })
+    await flushPromises()
+    await flushPromises()
+    await flushPromises()
+  }
+
+  beforeEach(() => {
+    routeState.path = '/purchase'
+    routeState.query = { wechat_resume: '1', wechat_resume_token: 'resume-token-coupon', order_type: 'subscription', plan_id: '7' }
+    routerReplace.mockReset().mockResolvedValue(undefined)
+    routerPush.mockReset().mockResolvedValue(undefined)
+    routerResolve.mockClear()
+    createOrder.mockReset()
+    cancelOrder.mockReset().mockResolvedValue({ data: { status: 'CANCELLED' } })
+    showError.mockReset()
+    showInfo.mockReset()
+    showWarning.mockReset()
+    getCheckoutInfo.mockReset().mockResolvedValue(checkoutInfoWithPlansFixture({ plan: { id: 7, price: 350 } }))
+    bridgeInvoke.mockReset()
+    window.localStorage.clear()
+    window.sessionStorage.clear()
+    ;(window as Window & { WeixinJSBridge?: { invoke: typeof bridgeInvoke } }).WeixinJSBridge = { invoke: bridgeInvoke }
+  })
+
+  afterEach(() => {
+    window.sessionStorage.clear()
+  })
+
+  it('cancels the discounted order when the user cancels JSAPI so the coupons are released', async () => {
+    createOrder.mockResolvedValue(discountedJsapiOrder())
+    bridgeInvoke.mockImplementation((_a, _p, cb) => cb({ err_msg: 'get_brand_wcpay_request:cancel' }))
+    await mountResume()
+    expect(cancelOrder).toHaveBeenCalledWith(123)
+    expect(showInfo).toHaveBeenCalledWith('payment.qr.cancelled')
+  })
+
+  it('does not cancel an order without coupons on JSAPI cancel', async () => {
+    createOrder.mockResolvedValue(jsapiOrderFixture('resume-token-coupon'))
+    bridgeInvoke.mockImplementation((_a, _p, cb) => cb({ err_msg: 'get_brand_wcpay_request:cancel' }))
+    await mountResume()
+    expect(cancelOrder).not.toHaveBeenCalled()
+  })
+
+  it('on JSAPI failure cancels first, then falls back to QR with the same coupons', async () => {
+    saveWechatResumeCoupons(window.sessionStorage, 7, [11, 12])
+    createOrder.mockResolvedValueOnce(discountedJsapiOrder()).mockResolvedValueOnce(qrOrder)
+    bridgeInvoke.mockImplementation((_a, _p, cb) => cb({ err_msg: 'get_brand_wcpay_request:fail' }))
+    await mountResume()
+    expect(cancelOrder).toHaveBeenCalledWith(123)
+    expect(cancelOrder.mock.invocationCallOrder[0]).toBeLessThan(createOrder.mock.invocationCallOrder[1])
+    expect(createOrder).toHaveBeenNthCalledWith(2, expect.objectContaining({ is_mobile: false, plan_id: 7, coupon_ids: [11, 12] }))
+    expect(showWarning).toHaveBeenCalledWith('payment.errors.mobilePaymentFallbackToQr')
+    expect(showWarning).not.toHaveBeenCalledWith('referral.purchase.fallbackWithoutCoupons')
+    expect(window.sessionStorage.getItem(WECHAT_RESUME_COUPONS_STORAGE_KEY)).toBeNull()
+  })
+
+  it('when cancel fails, falls back to QR without coupons and explains', async () => {
+    saveWechatResumeCoupons(window.sessionStorage, 7, [11, 12])
+    cancelOrder.mockRejectedValue({ reason: 'CANCEL_RATE_LIMITED' })
+    createOrder.mockResolvedValueOnce(discountedJsapiOrder()).mockResolvedValueOnce(qrOrder)
+    bridgeInvoke.mockImplementation((_a, _p, cb) => cb({ err_msg: 'get_brand_wcpay_request:fail' }))
+    await mountResume()
+    expect(cancelOrder).toHaveBeenCalledWith(123)
+    expect(createOrder).toHaveBeenNthCalledWith(2, expect.not.objectContaining({ coupon_ids: expect.anything() }))
+    expect(showWarning).toHaveBeenCalledWith('referral.purchase.fallbackWithoutCoupons')
+  })
+
+  it('when the bridge throws, cancels and retries without coupons if the coupons are still held', async () => {
+    saveWechatResumeCoupons(window.sessionStorage, 7, [11])
+    createOrder
+      .mockResolvedValueOnce(discountedJsapiOrder())
+      .mockRejectedValueOnce({ reason: 'COUPON_INVALID', message: 'coupon has been used or expired' })
+      .mockResolvedValueOnce(qrOrder)
+    bridgeInvoke.mockImplementation(() => { throw { reason: 'WECHAT_JSAPI_FAILED', message: 'bridge error' } })
+    await mountResume()
+    expect(cancelOrder).toHaveBeenCalledWith(123)
+    expect(createOrder).toHaveBeenNthCalledWith(2, expect.objectContaining({ coupon_ids: [11] }))
+    expect(createOrder).toHaveBeenNthCalledWith(3, expect.not.objectContaining({ coupon_ids: expect.anything() }))
+    expect(showWarning).toHaveBeenCalledWith('referral.purchase.fallbackWithoutCoupons')
+  })
+})
+
 describe('PaymentView subscription feature flag', () => {
   afterEach(() => {
     appStoreState.setPublicSettings(undefined)
@@ -1134,6 +1225,24 @@ describe('PaymentView subscription coupons (quote-driven)', () => {
     await flushPromises()
     expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ plan_id: 7, order_type: 'subscription', coupon_ids: [11, 12, 13] }))
     expect(wrapper.get('[data-testid="order-discount"]').text()).toContain('referral.purchase.orderDiscount')
+  })
+
+  it('remembers the selected coupons across the WeChat OAuth redirect (for a QR fallback)', async () => {
+    const wrapper = await mountSubscriptionConfirm({ checkout: hkdCheckout, method: hkdMethod, plan: hkdPlan })
+    await settleQuote()
+    window.sessionStorage.clear()
+    createOrder.mockResolvedValue({ ...oauthOrderFixture(), order_id: 0 })
+    const originalLocation = window.location
+    const locationState = { href: 'http://localhost/purchase', origin: 'http://localhost' }
+    Object.defineProperty(window, 'location', { configurable: true, value: locationState })
+    try {
+      await payButton(wrapper).trigger('click')
+      await flushPromises()
+      expect(locationState.href).toContain('/api/v1/auth/oauth/wechat/payment/start?')
+      expect(takeWechatResumeCoupons(window.sessionStorage, 7)).toEqual([11, 12, 13])
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: originalLocation })
+    }
   })
 
   it('on quote error shows the message and falls back to no coupons', async () => {

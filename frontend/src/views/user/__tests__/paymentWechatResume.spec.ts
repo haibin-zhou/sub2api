@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseWechatResumeRoute, stripWechatResumeQuery } from '../paymentWechatResume'
+import { parseWechatResumeRoute, saveWechatResumeCoupons, stripWechatResumeQuery, takeWechatResumeCoupons } from '../paymentWechatResume'
 
 describe('parseWechatResumeRoute', () => {
   it('prefers the opaque resume token over legacy openid query params', () => {
@@ -53,5 +53,26 @@ describe('stripWechatResumeQuery', () => {
     })).toEqual({
       foo: 'bar',
     })
+  })
+})
+
+describe('wechat resume coupon handoff', () => {
+  it('stores coupon ids for a plan and hands them back once', () => {
+    const storage = window.sessionStorage
+    storage.clear()
+    saveWechatResumeCoupons(storage, 7, [12, 11])
+    expect(takeWechatResumeCoupons(storage, 8)).toEqual([])
+    saveWechatResumeCoupons(storage, 7, [12, 11])
+    expect(takeWechatResumeCoupons(storage, 7)).toEqual([11, 12])
+    expect(takeWechatResumeCoupons(storage, 7)).toEqual([])
+  })
+
+  it('clears the handoff when no coupons are selected and ignores corrupt data', () => {
+    const storage = window.sessionStorage
+    saveWechatResumeCoupons(storage, 7, [11])
+    saveWechatResumeCoupons(storage, 7, [])
+    expect(takeWechatResumeCoupons(storage, 7)).toEqual([])
+    storage.setItem('payment_wechat_resume_coupons', '{bad')
+    expect(takeWechatResumeCoupons(storage, 7)).toEqual([])
   })
 })

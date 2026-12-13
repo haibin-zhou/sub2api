@@ -69,6 +69,7 @@ export default {
       quoting: '正在计算优惠…',
       quoteFailed: '优惠计算失败，已按原价显示',
       orderDiscount: '本单已使用减免券抵扣 {amount}',
+      fallbackWithoutCoupons: '原订单的减免券暂未释放，本次扫码支付未使用减免券；如需用券，可稍后（原订单到期释放后）重新下单',
       errors: {
         COUPON_INVALID: '所选减免券已被使用或已过期，已为你刷新可用券，请确认金额后重新下单',
         COUPON_LIMIT_EXCEEDED: '每单最多使用 {max} 张减免券，已为你刷新，请确认金额后重新下单',
