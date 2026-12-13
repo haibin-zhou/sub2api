@@ -123,6 +123,12 @@ describe('GoreachLanding', () => {
       expect(wrapper.find('[contenteditable]').exists()).toBe(false)
       expect(wrapper.get('footer').text()).toContain('© 2026 Goreach')
     })
+
+    it('links 售后条款 in the footer to the in-page after-sales section', () => {
+      const link = wrapper.get('footer a[href="#service"]')
+      expect(link.text()).toBe('售后条款')
+      expect(wrapper.find('section#service').exists()).toBe(true)
+    })
   })
 
   describe('guest', () => {

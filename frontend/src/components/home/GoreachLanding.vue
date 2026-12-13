@@ -206,6 +206,7 @@
       <div class="wrap">
         <span>© 2026 Goreach</span>
         <span class="foot-links">
+          <a href="#service">售后条款</a>
           <router-link v-if="isAuthenticated" :to="dashboardPath">进入控制台</router-link>
           <template v-else>
             <router-link to="/login">登录</router-link><router-link to="/register">注册</router-link>
