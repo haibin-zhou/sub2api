@@ -23,6 +23,9 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/channelmonitorhistory"
 	"github.com/Wei-Shaw/sub2api/ent/channelmonitorrequesttemplate"
 	"github.com/Wei-Shaw/sub2api/ent/compositemodelroute"
+	"github.com/Wei-Shaw/sub2api/ent/distributor"
+	"github.com/Wei-Shaw/sub2api/ent/distributorcommission"
+	"github.com/Wei-Shaw/sub2api/ent/distributorstatement"
 	"github.com/Wei-Shaw/sub2api/ent/errorpassthroughrule"
 	"github.com/Wei-Shaw/sub2api/ent/group"
 	"github.com/Wei-Shaw/sub2api/ent/idempotencyrecord"
@@ -509,6 +512,87 @@ func (f TraverseCompositeModelRoute) Traverse(ctx context.Context, q ent.Query) 
 		return f(ctx, q)
 	}
 	return fmt.Errorf("unexpected query type %T. expect *ent.CompositeModelRouteQuery", q)
+}
+
+// The DistributorFunc type is an adapter to allow the use of ordinary function as a Querier.
+type DistributorFunc func(context.Context, *ent.DistributorQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f DistributorFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.DistributorQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.DistributorQuery", q)
+}
+
+// The TraverseDistributor type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseDistributor func(context.Context, *ent.DistributorQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseDistributor) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseDistributor) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.DistributorQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.DistributorQuery", q)
+}
+
+// The DistributorCommissionFunc type is an adapter to allow the use of ordinary function as a Querier.
+type DistributorCommissionFunc func(context.Context, *ent.DistributorCommissionQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f DistributorCommissionFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.DistributorCommissionQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.DistributorCommissionQuery", q)
+}
+
+// The TraverseDistributorCommission type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseDistributorCommission func(context.Context, *ent.DistributorCommissionQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseDistributorCommission) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseDistributorCommission) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.DistributorCommissionQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.DistributorCommissionQuery", q)
+}
+
+// The DistributorStatementFunc type is an adapter to allow the use of ordinary function as a Querier.
+type DistributorStatementFunc func(context.Context, *ent.DistributorStatementQuery) (ent.Value, error)
+
+// Query calls f(ctx, q).
+func (f DistributorStatementFunc) Query(ctx context.Context, q ent.Query) (ent.Value, error) {
+	if q, ok := q.(*ent.DistributorStatementQuery); ok {
+		return f(ctx, q)
+	}
+	return nil, fmt.Errorf("unexpected query type %T. expect *ent.DistributorStatementQuery", q)
+}
+
+// The TraverseDistributorStatement type is an adapter to allow the use of ordinary function as Traverser.
+type TraverseDistributorStatement func(context.Context, *ent.DistributorStatementQuery) error
+
+// Intercept is a dummy implementation of Intercept that returns the next Querier in the pipeline.
+func (f TraverseDistributorStatement) Intercept(next ent.Querier) ent.Querier {
+	return next
+}
+
+// Traverse calls f(ctx, q).
+func (f TraverseDistributorStatement) Traverse(ctx context.Context, q ent.Query) error {
+	if q, ok := q.(*ent.DistributorStatementQuery); ok {
+		return f(ctx, q)
+	}
+	return fmt.Errorf("unexpected query type %T. expect *ent.DistributorStatementQuery", q)
 }
 
 // The ErrorPassthroughRuleFunc type is an adapter to allow the use of ordinary function as a Querier.
@@ -1192,6 +1276,12 @@ func NewQuery(q ent.Query) (Query, error) {
 		return &query[*ent.ChannelMonitorRequestTemplateQuery, predicate.ChannelMonitorRequestTemplate, channelmonitorrequesttemplate.OrderOption]{typ: ent.TypeChannelMonitorRequestTemplate, tq: q}, nil
 	case *ent.CompositeModelRouteQuery:
 		return &query[*ent.CompositeModelRouteQuery, predicate.CompositeModelRoute, compositemodelroute.OrderOption]{typ: ent.TypeCompositeModelRoute, tq: q}, nil
+	case *ent.DistributorQuery:
+		return &query[*ent.DistributorQuery, predicate.Distributor, distributor.OrderOption]{typ: ent.TypeDistributor, tq: q}, nil
+	case *ent.DistributorCommissionQuery:
+		return &query[*ent.DistributorCommissionQuery, predicate.DistributorCommission, distributorcommission.OrderOption]{typ: ent.TypeDistributorCommission, tq: q}, nil
+	case *ent.DistributorStatementQuery:
+		return &query[*ent.DistributorStatementQuery, predicate.DistributorStatement, distributorstatement.OrderOption]{typ: ent.TypeDistributorStatement, tq: q}, nil
 	case *ent.ErrorPassthroughRuleQuery:
 		return &query[*ent.ErrorPassthroughRuleQuery, predicate.ErrorPassthroughRule, errorpassthroughrule.OrderOption]{typ: ent.TypeErrorPassthroughRule, tq: q}, nil
 	case *ent.GroupQuery:

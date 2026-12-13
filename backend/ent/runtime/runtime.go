@@ -20,6 +20,9 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/channelmonitorhistory"
 	"github.com/Wei-Shaw/sub2api/ent/channelmonitorrequesttemplate"
 	"github.com/Wei-Shaw/sub2api/ent/compositemodelroute"
+	"github.com/Wei-Shaw/sub2api/ent/distributor"
+	"github.com/Wei-Shaw/sub2api/ent/distributorcommission"
+	"github.com/Wei-Shaw/sub2api/ent/distributorstatement"
 	"github.com/Wei-Shaw/sub2api/ent/errorpassthroughrule"
 	"github.com/Wei-Shaw/sub2api/ent/group"
 	"github.com/Wei-Shaw/sub2api/ent/idempotencyrecord"
@@ -941,6 +944,125 @@ func init() {
 	compositemodelrouteDescEnabled := compositemodelrouteFields[7].Descriptor()
 	// compositemodelroute.DefaultEnabled holds the default value on creation for the enabled field.
 	compositemodelroute.DefaultEnabled = compositemodelrouteDescEnabled.Default.(bool)
+	distributorMixin := schema.Distributor{}.Mixin()
+	distributorMixinFields0 := distributorMixin[0].Fields()
+	_ = distributorMixinFields0
+	distributorFields := schema.Distributor{}.Fields()
+	_ = distributorFields
+	// distributorDescCreatedAt is the schema descriptor for created_at field.
+	distributorDescCreatedAt := distributorMixinFields0[0].Descriptor()
+	// distributor.DefaultCreatedAt holds the default value on creation for the created_at field.
+	distributor.DefaultCreatedAt = distributorDescCreatedAt.Default.(func() time.Time)
+	// distributorDescUpdatedAt is the schema descriptor for updated_at field.
+	distributorDescUpdatedAt := distributorMixinFields0[1].Descriptor()
+	// distributor.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	distributor.DefaultUpdatedAt = distributorDescUpdatedAt.Default.(func() time.Time)
+	// distributor.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	distributor.UpdateDefaultUpdatedAt = distributorDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// distributorDescStatus is the schema descriptor for status field.
+	distributorDescStatus := distributorFields[1].Descriptor()
+	// distributor.DefaultStatus holds the default value on creation for the status field.
+	distributor.DefaultStatus = distributorDescStatus.Default.(string)
+	// distributor.StatusValidator is a validator for the "status" field. It is called by the builders before save.
+	distributor.StatusValidator = distributorDescStatus.Validators[0].(func(string) error)
+	// distributorDescKind is the schema descriptor for kind field.
+	distributorDescKind := distributorFields[2].Descriptor()
+	// distributor.DefaultKind holds the default value on creation for the kind field.
+	distributor.DefaultKind = distributorDescKind.Default.(string)
+	// distributor.KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	distributor.KindValidator = distributorDescKind.Validators[0].(func(string) error)
+	// distributorDescDisplayName is the schema descriptor for display_name field.
+	distributorDescDisplayName := distributorFields[3].Descriptor()
+	// distributor.DefaultDisplayName holds the default value on creation for the display_name field.
+	distributor.DefaultDisplayName = distributorDescDisplayName.Default.(string)
+	// distributor.DisplayNameValidator is a validator for the "display_name" field. It is called by the builders before save.
+	distributor.DisplayNameValidator = distributorDescDisplayName.Validators[0].(func(string) error)
+	// distributorDescNotes is the schema descriptor for notes field.
+	distributorDescNotes := distributorFields[6].Descriptor()
+	// distributor.DefaultNotes holds the default value on creation for the notes field.
+	distributor.DefaultNotes = distributorDescNotes.Default.(string)
+	// distributorDescCertifiedAt is the schema descriptor for certified_at field.
+	distributorDescCertifiedAt := distributorFields[8].Descriptor()
+	// distributor.DefaultCertifiedAt holds the default value on creation for the certified_at field.
+	distributor.DefaultCertifiedAt = distributorDescCertifiedAt.Default.(func() time.Time)
+	distributorcommissionMixin := schema.DistributorCommission{}.Mixin()
+	distributorcommissionMixinFields0 := distributorcommissionMixin[0].Fields()
+	_ = distributorcommissionMixinFields0
+	distributorcommissionFields := schema.DistributorCommission{}.Fields()
+	_ = distributorcommissionFields
+	// distributorcommissionDescCreatedAt is the schema descriptor for created_at field.
+	distributorcommissionDescCreatedAt := distributorcommissionMixinFields0[0].Descriptor()
+	// distributorcommission.DefaultCreatedAt holds the default value on creation for the created_at field.
+	distributorcommission.DefaultCreatedAt = distributorcommissionDescCreatedAt.Default.(func() time.Time)
+	// distributorcommissionDescUpdatedAt is the schema descriptor for updated_at field.
+	distributorcommissionDescUpdatedAt := distributorcommissionMixinFields0[1].Descriptor()
+	// distributorcommission.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	distributorcommission.DefaultUpdatedAt = distributorcommissionDescUpdatedAt.Default.(func() time.Time)
+	// distributorcommission.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	distributorcommission.UpdateDefaultUpdatedAt = distributorcommissionDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// distributorcommissionDescTier is the schema descriptor for tier field.
+	distributorcommissionDescTier := distributorcommissionFields[4].Descriptor()
+	// distributorcommission.TierValidator is a validator for the "tier" field. It is called by the builders before save.
+	distributorcommission.TierValidator = distributorcommissionDescTier.Validators[0].(func(string) error)
+	// distributorcommissionDescStatus is the schema descriptor for status field.
+	distributorcommissionDescStatus := distributorcommissionFields[8].Descriptor()
+	// distributorcommission.DefaultStatus holds the default value on creation for the status field.
+	distributorcommission.DefaultStatus = distributorcommissionDescStatus.Default.(string)
+	// distributorcommission.StatusValidator is a validator for the "status" field. It is called by the builders before save.
+	distributorcommission.StatusValidator = distributorcommissionDescStatus.Validators[0].(func(string) error)
+	// distributorcommissionDescVoidReason is the schema descriptor for void_reason field.
+	distributorcommissionDescVoidReason := distributorcommissionFields[9].Descriptor()
+	// distributorcommission.DefaultVoidReason holds the default value on creation for the void_reason field.
+	distributorcommission.DefaultVoidReason = distributorcommissionDescVoidReason.Default.(string)
+	distributorstatementMixin := schema.DistributorStatement{}.Mixin()
+	distributorstatementMixinFields0 := distributorstatementMixin[0].Fields()
+	_ = distributorstatementMixinFields0
+	distributorstatementFields := schema.DistributorStatement{}.Fields()
+	_ = distributorstatementFields
+	// distributorstatementDescCreatedAt is the schema descriptor for created_at field.
+	distributorstatementDescCreatedAt := distributorstatementMixinFields0[0].Descriptor()
+	// distributorstatement.DefaultCreatedAt holds the default value on creation for the created_at field.
+	distributorstatement.DefaultCreatedAt = distributorstatementDescCreatedAt.Default.(func() time.Time)
+	// distributorstatementDescUpdatedAt is the schema descriptor for updated_at field.
+	distributorstatementDescUpdatedAt := distributorstatementMixinFields0[1].Descriptor()
+	// distributorstatement.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	distributorstatement.DefaultUpdatedAt = distributorstatementDescUpdatedAt.Default.(func() time.Time)
+	// distributorstatement.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	distributorstatement.UpdateDefaultUpdatedAt = distributorstatementDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// distributorstatementDescPeriod is the schema descriptor for period field.
+	distributorstatementDescPeriod := distributorstatementFields[1].Descriptor()
+	// distributorstatement.PeriodValidator is a validator for the "period" field. It is called by the builders before save.
+	distributorstatement.PeriodValidator = distributorstatementDescPeriod.Validators[0].(func(string) error)
+	// distributorstatementDescSettleDate is the schema descriptor for settle_date field.
+	distributorstatementDescSettleDate := distributorstatementFields[2].Descriptor()
+	// distributorstatement.SettleDateValidator is a validator for the "settle_date" field. It is called by the builders before save.
+	distributorstatement.SettleDateValidator = distributorstatementDescSettleDate.Validators[0].(func(string) error)
+	// distributorstatementDescCommissionCount is the schema descriptor for commission_count field.
+	distributorstatementDescCommissionCount := distributorstatementFields[3].Descriptor()
+	// distributorstatement.DefaultCommissionCount holds the default value on creation for the commission_count field.
+	distributorstatement.DefaultCommissionCount = distributorstatementDescCommissionCount.Default.(int)
+	// distributorstatementDescCommissionUsd is the schema descriptor for commission_usd field.
+	distributorstatementDescCommissionUsd := distributorstatementFields[4].Descriptor()
+	// distributorstatement.DefaultCommissionUsd holds the default value on creation for the commission_usd field.
+	distributorstatement.DefaultCommissionUsd = distributorstatementDescCommissionUsd.Default.(float64)
+	// distributorstatementDescAdjustmentUsd is the schema descriptor for adjustment_usd field.
+	distributorstatementDescAdjustmentUsd := distributorstatementFields[5].Descriptor()
+	// distributorstatement.DefaultAdjustmentUsd holds the default value on creation for the adjustment_usd field.
+	distributorstatement.DefaultAdjustmentUsd = distributorstatementDescAdjustmentUsd.Default.(float64)
+	// distributorstatementDescTotalUsd is the schema descriptor for total_usd field.
+	distributorstatementDescTotalUsd := distributorstatementFields[6].Descriptor()
+	// distributorstatement.DefaultTotalUsd holds the default value on creation for the total_usd field.
+	distributorstatement.DefaultTotalUsd = distributorstatementDescTotalUsd.Default.(float64)
+	// distributorstatementDescAdjustments is the schema descriptor for adjustments field.
+	distributorstatementDescAdjustments := distributorstatementFields[7].Descriptor()
+	// distributorstatement.DefaultAdjustments holds the default value on creation for the adjustments field.
+	distributorstatement.DefaultAdjustments = distributorstatementDescAdjustments.Default.([]domain.StatementAdjustment)
+	// distributorstatementDescStatus is the schema descriptor for status field.
+	distributorstatementDescStatus := distributorstatementFields[8].Descriptor()
+	// distributorstatement.DefaultStatus holds the default value on creation for the status field.
+	distributorstatement.DefaultStatus = distributorstatementDescStatus.Default.(string)
+	// distributorstatement.StatusValidator is a validator for the "status" field. It is called by the builders before save.
+	distributorstatement.StatusValidator = distributorstatementDescStatus.Validators[0].(func(string) error)
 	errorpassthroughruleMixin := schema.ErrorPassthroughRule{}.Mixin()
 	errorpassthroughruleMixinFields0 := errorpassthroughruleMixin[0].Fields()
 	_ = errorpassthroughruleMixinFields0

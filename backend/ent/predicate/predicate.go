@@ -51,6 +51,15 @@ type ChannelMonitorRequestTemplate func(*sql.Selector)
 // CompositeModelRoute is the predicate function for compositemodelroute builders.
 type CompositeModelRoute func(*sql.Selector)
 
+// Distributor is the predicate function for distributor builders.
+type Distributor func(*sql.Selector)
+
+// DistributorCommission is the predicate function for distributorcommission builders.
+type DistributorCommission func(*sql.Selector)
+
+// DistributorStatement is the predicate function for distributorstatement builders.
+type DistributorStatement func(*sql.Selector)
+
 // ErrorPassthroughRule is the predicate function for errorpassthroughrule builders.
 type ErrorPassthroughRule func(*sql.Selector)
 

@@ -30,6 +30,9 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/channelmonitorhistory"
 	"github.com/Wei-Shaw/sub2api/ent/channelmonitorrequesttemplate"
 	"github.com/Wei-Shaw/sub2api/ent/compositemodelroute"
+	"github.com/Wei-Shaw/sub2api/ent/distributor"
+	"github.com/Wei-Shaw/sub2api/ent/distributorcommission"
+	"github.com/Wei-Shaw/sub2api/ent/distributorstatement"
 	"github.com/Wei-Shaw/sub2api/ent/errorpassthroughrule"
 	"github.com/Wei-Shaw/sub2api/ent/group"
 	"github.com/Wei-Shaw/sub2api/ent/idempotencyrecord"
@@ -93,6 +96,12 @@ type Client struct {
 	ChannelMonitorRequestTemplate *ChannelMonitorRequestTemplateClient
 	// CompositeModelRoute is the client for interacting with the CompositeModelRoute builders.
 	CompositeModelRoute *CompositeModelRouteClient
+	// Distributor is the client for interacting with the Distributor builders.
+	Distributor *DistributorClient
+	// DistributorCommission is the client for interacting with the DistributorCommission builders.
+	DistributorCommission *DistributorCommissionClient
+	// DistributorStatement is the client for interacting with the DistributorStatement builders.
+	DistributorStatement *DistributorStatementClient
 	// ErrorPassthroughRule is the client for interacting with the ErrorPassthroughRule builders.
 	ErrorPassthroughRule *ErrorPassthroughRuleClient
 	// Group is the client for interacting with the Group builders.
@@ -167,6 +176,9 @@ func (c *Client) init() {
 	c.ChannelMonitorHistory = NewChannelMonitorHistoryClient(c.config)
 	c.ChannelMonitorRequestTemplate = NewChannelMonitorRequestTemplateClient(c.config)
 	c.CompositeModelRoute = NewCompositeModelRouteClient(c.config)
+	c.Distributor = NewDistributorClient(c.config)
+	c.DistributorCommission = NewDistributorCommissionClient(c.config)
+	c.DistributorStatement = NewDistributorStatementClient(c.config)
 	c.ErrorPassthroughRule = NewErrorPassthroughRuleClient(c.config)
 	c.Group = NewGroupClient(c.config)
 	c.IdempotencyRecord = NewIdempotencyRecordClient(c.config)
@@ -298,6 +310,9 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		ChannelMonitorHistory:         NewChannelMonitorHistoryClient(cfg),
 		ChannelMonitorRequestTemplate: NewChannelMonitorRequestTemplateClient(cfg),
 		CompositeModelRoute:           NewCompositeModelRouteClient(cfg),
+		Distributor:                   NewDistributorClient(cfg),
+		DistributorCommission:         NewDistributorCommissionClient(cfg),
+		DistributorStatement:          NewDistributorStatementClient(cfg),
 		ErrorPassthroughRule:          NewErrorPassthroughRuleClient(cfg),
 		Group:                         NewGroupClient(cfg),
 		IdempotencyRecord:             NewIdempotencyRecordClient(cfg),
@@ -356,6 +371,9 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		ChannelMonitorHistory:         NewChannelMonitorHistoryClient(cfg),
 		ChannelMonitorRequestTemplate: NewChannelMonitorRequestTemplateClient(cfg),
 		CompositeModelRoute:           NewCompositeModelRouteClient(cfg),
+		Distributor:                   NewDistributorClient(cfg),
+		DistributorCommission:         NewDistributorCommissionClient(cfg),
+		DistributorStatement:          NewDistributorStatementClient(cfg),
 		ErrorPassthroughRule:          NewErrorPassthroughRuleClient(cfg),
 		Group:                         NewGroupClient(cfg),
 		IdempotencyRecord:             NewIdempotencyRecordClient(cfg),
@@ -413,7 +431,8 @@ func (c *Client) Use(hooks ...Hook) {
 		c.AuthIdentity, c.AuthIdentityChannel, c.BatchImageEvent, c.BatchImageItem,
 		c.BatchImageJob, c.ChannelMonitor, c.ChannelMonitorDailyRollup,
 		c.ChannelMonitorHistory, c.ChannelMonitorRequestTemplate,
-		c.CompositeModelRoute, c.ErrorPassthroughRule, c.Group, c.IdempotencyRecord,
+		c.CompositeModelRoute, c.Distributor, c.DistributorCommission,
+		c.DistributorStatement, c.ErrorPassthroughRule, c.Group, c.IdempotencyRecord,
 		c.IdentityAdoptionDecision, c.PaymentAuditLog, c.PaymentOrder,
 		c.PaymentProviderInstance, c.PendingAuthSession, c.PromoCode, c.PromoCodeUsage,
 		c.Proxy, c.RedeemCode, c.SecuritySecret, c.Setting, c.SubscriptionPlan,
@@ -433,7 +452,8 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.AuthIdentity, c.AuthIdentityChannel, c.BatchImageEvent, c.BatchImageItem,
 		c.BatchImageJob, c.ChannelMonitor, c.ChannelMonitorDailyRollup,
 		c.ChannelMonitorHistory, c.ChannelMonitorRequestTemplate,
-		c.CompositeModelRoute, c.ErrorPassthroughRule, c.Group, c.IdempotencyRecord,
+		c.CompositeModelRoute, c.Distributor, c.DistributorCommission,
+		c.DistributorStatement, c.ErrorPassthroughRule, c.Group, c.IdempotencyRecord,
 		c.IdentityAdoptionDecision, c.PaymentAuditLog, c.PaymentOrder,
 		c.PaymentProviderInstance, c.PendingAuthSession, c.PromoCode, c.PromoCodeUsage,
 		c.Proxy, c.RedeemCode, c.SecuritySecret, c.Setting, c.SubscriptionPlan,
@@ -478,6 +498,12 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.ChannelMonitorRequestTemplate.mutate(ctx, m)
 	case *CompositeModelRouteMutation:
 		return c.CompositeModelRoute.mutate(ctx, m)
+	case *DistributorMutation:
+		return c.Distributor.mutate(ctx, m)
+	case *DistributorCommissionMutation:
+		return c.DistributorCommission.mutate(ctx, m)
+	case *DistributorStatementMutation:
+		return c.DistributorStatement.mutate(ctx, m)
 	case *ErrorPassthroughRuleMutation:
 		return c.ErrorPassthroughRule.mutate(ctx, m)
 	case *GroupMutation:
@@ -2880,6 +2906,405 @@ func (c *CompositeModelRouteClient) mutate(ctx context.Context, m *CompositeMode
 		return (&CompositeModelRouteDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown CompositeModelRoute mutation op: %q", m.Op())
+	}
+}
+
+// DistributorClient is a client for the Distributor schema.
+type DistributorClient struct {
+	config
+}
+
+// NewDistributorClient returns a client for the Distributor from the given config.
+func NewDistributorClient(c config) *DistributorClient {
+	return &DistributorClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `distributor.Hooks(f(g(h())))`.
+func (c *DistributorClient) Use(hooks ...Hook) {
+	c.hooks.Distributor = append(c.hooks.Distributor, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `distributor.Intercept(f(g(h())))`.
+func (c *DistributorClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Distributor = append(c.inters.Distributor, interceptors...)
+}
+
+// Create returns a builder for creating a Distributor entity.
+func (c *DistributorClient) Create() *DistributorCreate {
+	mutation := newDistributorMutation(c.config, OpCreate)
+	return &DistributorCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Distributor entities.
+func (c *DistributorClient) CreateBulk(builders ...*DistributorCreate) *DistributorCreateBulk {
+	return &DistributorCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DistributorClient) MapCreateBulk(slice any, setFunc func(*DistributorCreate, int)) *DistributorCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DistributorCreateBulk{err: fmt.Errorf("calling to DistributorClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DistributorCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DistributorCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Distributor.
+func (c *DistributorClient) Update() *DistributorUpdate {
+	mutation := newDistributorMutation(c.config, OpUpdate)
+	return &DistributorUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DistributorClient) UpdateOne(_m *Distributor) *DistributorUpdateOne {
+	mutation := newDistributorMutation(c.config, OpUpdateOne, withDistributor(_m))
+	return &DistributorUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DistributorClient) UpdateOneID(id int64) *DistributorUpdateOne {
+	mutation := newDistributorMutation(c.config, OpUpdateOne, withDistributorID(id))
+	return &DistributorUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Distributor.
+func (c *DistributorClient) Delete() *DistributorDelete {
+	mutation := newDistributorMutation(c.config, OpDelete)
+	return &DistributorDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DistributorClient) DeleteOne(_m *Distributor) *DistributorDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DistributorClient) DeleteOneID(id int64) *DistributorDeleteOne {
+	builder := c.Delete().Where(distributor.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DistributorDeleteOne{builder}
+}
+
+// Query returns a query builder for Distributor.
+func (c *DistributorClient) Query() *DistributorQuery {
+	return &DistributorQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDistributor},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Distributor entity by its id.
+func (c *DistributorClient) Get(ctx context.Context, id int64) (*Distributor, error) {
+	return c.Query().Where(distributor.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DistributorClient) GetX(ctx context.Context, id int64) *Distributor {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *DistributorClient) Hooks() []Hook {
+	return c.hooks.Distributor
+}
+
+// Interceptors returns the client interceptors.
+func (c *DistributorClient) Interceptors() []Interceptor {
+	return c.inters.Distributor
+}
+
+func (c *DistributorClient) mutate(ctx context.Context, m *DistributorMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DistributorCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DistributorUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DistributorUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DistributorDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Distributor mutation op: %q", m.Op())
+	}
+}
+
+// DistributorCommissionClient is a client for the DistributorCommission schema.
+type DistributorCommissionClient struct {
+	config
+}
+
+// NewDistributorCommissionClient returns a client for the DistributorCommission from the given config.
+func NewDistributorCommissionClient(c config) *DistributorCommissionClient {
+	return &DistributorCommissionClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `distributorcommission.Hooks(f(g(h())))`.
+func (c *DistributorCommissionClient) Use(hooks ...Hook) {
+	c.hooks.DistributorCommission = append(c.hooks.DistributorCommission, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `distributorcommission.Intercept(f(g(h())))`.
+func (c *DistributorCommissionClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DistributorCommission = append(c.inters.DistributorCommission, interceptors...)
+}
+
+// Create returns a builder for creating a DistributorCommission entity.
+func (c *DistributorCommissionClient) Create() *DistributorCommissionCreate {
+	mutation := newDistributorCommissionMutation(c.config, OpCreate)
+	return &DistributorCommissionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DistributorCommission entities.
+func (c *DistributorCommissionClient) CreateBulk(builders ...*DistributorCommissionCreate) *DistributorCommissionCreateBulk {
+	return &DistributorCommissionCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DistributorCommissionClient) MapCreateBulk(slice any, setFunc func(*DistributorCommissionCreate, int)) *DistributorCommissionCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DistributorCommissionCreateBulk{err: fmt.Errorf("calling to DistributorCommissionClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DistributorCommissionCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DistributorCommissionCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DistributorCommission.
+func (c *DistributorCommissionClient) Update() *DistributorCommissionUpdate {
+	mutation := newDistributorCommissionMutation(c.config, OpUpdate)
+	return &DistributorCommissionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DistributorCommissionClient) UpdateOne(_m *DistributorCommission) *DistributorCommissionUpdateOne {
+	mutation := newDistributorCommissionMutation(c.config, OpUpdateOne, withDistributorCommission(_m))
+	return &DistributorCommissionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DistributorCommissionClient) UpdateOneID(id int64) *DistributorCommissionUpdateOne {
+	mutation := newDistributorCommissionMutation(c.config, OpUpdateOne, withDistributorCommissionID(id))
+	return &DistributorCommissionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DistributorCommission.
+func (c *DistributorCommissionClient) Delete() *DistributorCommissionDelete {
+	mutation := newDistributorCommissionMutation(c.config, OpDelete)
+	return &DistributorCommissionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DistributorCommissionClient) DeleteOne(_m *DistributorCommission) *DistributorCommissionDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DistributorCommissionClient) DeleteOneID(id int64) *DistributorCommissionDeleteOne {
+	builder := c.Delete().Where(distributorcommission.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DistributorCommissionDeleteOne{builder}
+}
+
+// Query returns a query builder for DistributorCommission.
+func (c *DistributorCommissionClient) Query() *DistributorCommissionQuery {
+	return &DistributorCommissionQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDistributorCommission},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DistributorCommission entity by its id.
+func (c *DistributorCommissionClient) Get(ctx context.Context, id int64) (*DistributorCommission, error) {
+	return c.Query().Where(distributorcommission.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DistributorCommissionClient) GetX(ctx context.Context, id int64) *DistributorCommission {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *DistributorCommissionClient) Hooks() []Hook {
+	return c.hooks.DistributorCommission
+}
+
+// Interceptors returns the client interceptors.
+func (c *DistributorCommissionClient) Interceptors() []Interceptor {
+	return c.inters.DistributorCommission
+}
+
+func (c *DistributorCommissionClient) mutate(ctx context.Context, m *DistributorCommissionMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DistributorCommissionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DistributorCommissionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DistributorCommissionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DistributorCommissionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DistributorCommission mutation op: %q", m.Op())
+	}
+}
+
+// DistributorStatementClient is a client for the DistributorStatement schema.
+type DistributorStatementClient struct {
+	config
+}
+
+// NewDistributorStatementClient returns a client for the DistributorStatement from the given config.
+func NewDistributorStatementClient(c config) *DistributorStatementClient {
+	return &DistributorStatementClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `distributorstatement.Hooks(f(g(h())))`.
+func (c *DistributorStatementClient) Use(hooks ...Hook) {
+	c.hooks.DistributorStatement = append(c.hooks.DistributorStatement, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `distributorstatement.Intercept(f(g(h())))`.
+func (c *DistributorStatementClient) Intercept(interceptors ...Interceptor) {
+	c.inters.DistributorStatement = append(c.inters.DistributorStatement, interceptors...)
+}
+
+// Create returns a builder for creating a DistributorStatement entity.
+func (c *DistributorStatementClient) Create() *DistributorStatementCreate {
+	mutation := newDistributorStatementMutation(c.config, OpCreate)
+	return &DistributorStatementCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of DistributorStatement entities.
+func (c *DistributorStatementClient) CreateBulk(builders ...*DistributorStatementCreate) *DistributorStatementCreateBulk {
+	return &DistributorStatementCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *DistributorStatementClient) MapCreateBulk(slice any, setFunc func(*DistributorStatementCreate, int)) *DistributorStatementCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &DistributorStatementCreateBulk{err: fmt.Errorf("calling to DistributorStatementClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*DistributorStatementCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &DistributorStatementCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for DistributorStatement.
+func (c *DistributorStatementClient) Update() *DistributorStatementUpdate {
+	mutation := newDistributorStatementMutation(c.config, OpUpdate)
+	return &DistributorStatementUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *DistributorStatementClient) UpdateOne(_m *DistributorStatement) *DistributorStatementUpdateOne {
+	mutation := newDistributorStatementMutation(c.config, OpUpdateOne, withDistributorStatement(_m))
+	return &DistributorStatementUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *DistributorStatementClient) UpdateOneID(id int64) *DistributorStatementUpdateOne {
+	mutation := newDistributorStatementMutation(c.config, OpUpdateOne, withDistributorStatementID(id))
+	return &DistributorStatementUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for DistributorStatement.
+func (c *DistributorStatementClient) Delete() *DistributorStatementDelete {
+	mutation := newDistributorStatementMutation(c.config, OpDelete)
+	return &DistributorStatementDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *DistributorStatementClient) DeleteOne(_m *DistributorStatement) *DistributorStatementDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *DistributorStatementClient) DeleteOneID(id int64) *DistributorStatementDeleteOne {
+	builder := c.Delete().Where(distributorstatement.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &DistributorStatementDeleteOne{builder}
+}
+
+// Query returns a query builder for DistributorStatement.
+func (c *DistributorStatementClient) Query() *DistributorStatementQuery {
+	return &DistributorStatementQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeDistributorStatement},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a DistributorStatement entity by its id.
+func (c *DistributorStatementClient) Get(ctx context.Context, id int64) (*DistributorStatement, error) {
+	return c.Query().Where(distributorstatement.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *DistributorStatementClient) GetX(ctx context.Context, id int64) *DistributorStatement {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *DistributorStatementClient) Hooks() []Hook {
+	return c.hooks.DistributorStatement
+}
+
+// Interceptors returns the client interceptors.
+func (c *DistributorStatementClient) Interceptors() []Interceptor {
+	return c.inters.DistributorStatement
+}
+
+func (c *DistributorStatementClient) mutate(ctx context.Context, m *DistributorStatementMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&DistributorStatementCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&DistributorStatementUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&DistributorStatementUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&DistributorStatementDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown DistributorStatement mutation op: %q", m.Op())
 	}
 }
 
@@ -6844,25 +7269,25 @@ type (
 		APIKey, Account, AccountGroup, Announcement, AnnouncementRead, AuthIdentity,
 		AuthIdentityChannel, BatchImageEvent, BatchImageItem, BatchImageJob,
 		ChannelMonitor, ChannelMonitorDailyRollup, ChannelMonitorHistory,
-		ChannelMonitorRequestTemplate, CompositeModelRoute, ErrorPassthroughRule,
-		Group, IdempotencyRecord, IdentityAdoptionDecision, PaymentAuditLog,
-		PaymentOrder, PaymentProviderInstance, PendingAuthSession, PromoCode,
-		PromoCodeUsage, Proxy, RedeemCode, SecuritySecret, Setting, SubscriptionPlan,
-		TLSFingerprintProfile, UsageCleanupTask, UsageLog, User, UserAllowedGroup,
-		UserAttributeDefinition, UserAttributeValue, UserPlatformQuota,
-		UserSubscription []ent.Hook
+		ChannelMonitorRequestTemplate, CompositeModelRoute, Distributor,
+		DistributorCommission, DistributorStatement, ErrorPassthroughRule, Group,
+		IdempotencyRecord, IdentityAdoptionDecision, PaymentAuditLog, PaymentOrder,
+		PaymentProviderInstance, PendingAuthSession, PromoCode, PromoCodeUsage, Proxy,
+		RedeemCode, SecuritySecret, Setting, SubscriptionPlan, TLSFingerprintProfile,
+		UsageCleanupTask, UsageLog, User, UserAllowedGroup, UserAttributeDefinition,
+		UserAttributeValue, UserPlatformQuota, UserSubscription []ent.Hook
 	}
 	inters struct {
 		APIKey, Account, AccountGroup, Announcement, AnnouncementRead, AuthIdentity,
 		AuthIdentityChannel, BatchImageEvent, BatchImageItem, BatchImageJob,
 		ChannelMonitor, ChannelMonitorDailyRollup, ChannelMonitorHistory,
-		ChannelMonitorRequestTemplate, CompositeModelRoute, ErrorPassthroughRule,
-		Group, IdempotencyRecord, IdentityAdoptionDecision, PaymentAuditLog,
-		PaymentOrder, PaymentProviderInstance, PendingAuthSession, PromoCode,
-		PromoCodeUsage, Proxy, RedeemCode, SecuritySecret, Setting, SubscriptionPlan,
-		TLSFingerprintProfile, UsageCleanupTask, UsageLog, User, UserAllowedGroup,
-		UserAttributeDefinition, UserAttributeValue, UserPlatformQuota,
-		UserSubscription []ent.Interceptor
+		ChannelMonitorRequestTemplate, CompositeModelRoute, Distributor,
+		DistributorCommission, DistributorStatement, ErrorPassthroughRule, Group,
+		IdempotencyRecord, IdentityAdoptionDecision, PaymentAuditLog, PaymentOrder,
+		PaymentProviderInstance, PendingAuthSession, PromoCode, PromoCodeUsage, Proxy,
+		RedeemCode, SecuritySecret, Setting, SubscriptionPlan, TLSFingerprintProfile,
+		UsageCleanupTask, UsageLog, User, UserAllowedGroup, UserAttributeDefinition,
+		UserAttributeValue, UserPlatformQuota, UserSubscription []ent.Interceptor
 	}
 )
 

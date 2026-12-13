@@ -863,6 +863,87 @@ var (
 			},
 		},
 	}
+	// DistributorsColumns holds the columns for the "distributors" table.
+	DistributorsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "status", Type: field.TypeString, Size: 16, Default: "active"},
+		{Name: "kind", Type: field.TypeString, Size: 16, Default: "other"},
+		{Name: "display_name", Type: field.TypeString, Size: 100, Default: ""},
+		{Name: "low_amount_usd", Type: field.TypeFloat64, Nullable: true, SchemaType: map[string]string{"postgres": "decimal(10,2)"}},
+		{Name: "high_amount_usd", Type: field.TypeFloat64, Nullable: true, SchemaType: map[string]string{"postgres": "decimal(10,2)"}},
+		{Name: "notes", Type: field.TypeString, Default: "", SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "certified_by", Type: field.TypeInt64, Nullable: true},
+		{Name: "certified_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+	}
+	// DistributorsTable holds the schema information for the "distributors" table.
+	DistributorsTable = &schema.Table{
+		Name:       "distributors",
+		Columns:    DistributorsColumns,
+		PrimaryKey: []*schema.Column{DistributorsColumns[0]},
+	}
+	// DistributorCommissionsColumns holds the columns for the "distributor_commissions" table.
+	DistributorCommissionsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "distributor_id", Type: field.TypeInt64},
+		{Name: "invitee_user_id", Type: field.TypeInt64, Unique: true},
+		{Name: "order_id", Type: field.TypeInt64, Unique: true},
+		{Name: "plan_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "tier", Type: field.TypeString, Size: 8},
+		{Name: "amount_usd", Type: field.TypeFloat64, SchemaType: map[string]string{"postgres": "decimal(10,2)"}},
+		{Name: "order_completed_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "eligible_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "status", Type: field.TypeString, Size: 16, Default: "pending"},
+		{Name: "void_reason", Type: field.TypeString, Default: "", SchemaType: map[string]string{"postgres": "text"}},
+		{Name: "statement_id", Type: field.TypeInt64, Nullable: true},
+	}
+	// DistributorCommissionsTable holds the schema information for the "distributor_commissions" table.
+	DistributorCommissionsTable = &schema.Table{
+		Name:       "distributor_commissions",
+		Columns:    DistributorCommissionsColumns,
+		PrimaryKey: []*schema.Column{DistributorCommissionsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "distributorcommission_distributor_id_status",
+				Unique:  false,
+				Columns: []*schema.Column{DistributorCommissionsColumns[3], DistributorCommissionsColumns[11]},
+			},
+		},
+	}
+	// DistributorStatementsColumns holds the columns for the "distributor_statements" table.
+	DistributorStatementsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "distributor_id", Type: field.TypeInt64},
+		{Name: "period", Type: field.TypeString, Size: 7},
+		{Name: "settle_date", Type: field.TypeString, Size: 10},
+		{Name: "commission_count", Type: field.TypeInt, Default: 0},
+		{Name: "commission_usd", Type: field.TypeFloat64, Default: 0, SchemaType: map[string]string{"postgres": "decimal(12,2)"}},
+		{Name: "adjustment_usd", Type: field.TypeFloat64, Default: 0, SchemaType: map[string]string{"postgres": "decimal(12,2)"}},
+		{Name: "total_usd", Type: field.TypeFloat64, Default: 0, SchemaType: map[string]string{"postgres": "decimal(12,2)"}},
+		{Name: "adjustments", Type: field.TypeJSON, SchemaType: map[string]string{"postgres": "jsonb"}},
+		{Name: "status", Type: field.TypeString, Size: 8, Default: "unpaid"},
+		{Name: "paid_at", Type: field.TypeTime, Nullable: true, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "paid_by", Type: field.TypeInt64, Nullable: true},
+		{Name: "balance_record_id", Type: field.TypeInt64, Nullable: true},
+	}
+	// DistributorStatementsTable holds the schema information for the "distributor_statements" table.
+	DistributorStatementsTable = &schema.Table{
+		Name:       "distributor_statements",
+		Columns:    DistributorStatementsColumns,
+		PrimaryKey: []*schema.Column{DistributorStatementsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "distributorstatement_distributor_id_period",
+				Unique:  true,
+				Columns: []*schema.Column{DistributorStatementsColumns[3], DistributorStatementsColumns[4]},
+			},
+		},
+	}
 	// ErrorPassthroughRulesColumns holds the columns for the "error_passthrough_rules" table.
 	ErrorPassthroughRulesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -2109,6 +2190,9 @@ var (
 		ChannelMonitorHistoriesTable,
 		ChannelMonitorRequestTemplatesTable,
 		CompositeModelRoutesTable,
+		DistributorsTable,
+		DistributorCommissionsTable,
+		DistributorStatementsTable,
 		ErrorPassthroughRulesTable,
 		GroupsTable,
 		IdempotencyRecordsTable,
@@ -2195,6 +2279,15 @@ func init() {
 	CompositeModelRoutesTable.ForeignKeys[0].RefTable = GroupsTable
 	CompositeModelRoutesTable.Annotation = &entsql.Annotation{
 		Table: "composite_model_routes",
+	}
+	DistributorsTable.Annotation = &entsql.Annotation{
+		Table: "distributors",
+	}
+	DistributorCommissionsTable.Annotation = &entsql.Annotation{
+		Table: "distributor_commissions",
+	}
+	DistributorStatementsTable.Annotation = &entsql.Annotation{
+		Table: "distributor_statements",
 	}
 	ErrorPassthroughRulesTable.Annotation = &entsql.Annotation{
 		Table: "error_passthrough_rules",

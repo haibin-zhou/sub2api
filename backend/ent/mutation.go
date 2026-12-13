@@ -27,6 +27,9 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/channelmonitorhistory"
 	"github.com/Wei-Shaw/sub2api/ent/channelmonitorrequesttemplate"
 	"github.com/Wei-Shaw/sub2api/ent/compositemodelroute"
+	"github.com/Wei-Shaw/sub2api/ent/distributor"
+	"github.com/Wei-Shaw/sub2api/ent/distributorcommission"
+	"github.com/Wei-Shaw/sub2api/ent/distributorstatement"
 	"github.com/Wei-Shaw/sub2api/ent/errorpassthroughrule"
 	"github.com/Wei-Shaw/sub2api/ent/group"
 	"github.com/Wei-Shaw/sub2api/ent/idempotencyrecord"
@@ -79,6 +82,9 @@ const (
 	TypeChannelMonitorHistory         = "ChannelMonitorHistory"
 	TypeChannelMonitorRequestTemplate = "ChannelMonitorRequestTemplate"
 	TypeCompositeModelRoute           = "CompositeModelRoute"
+	TypeDistributor                   = "Distributor"
+	TypeDistributorCommission         = "DistributorCommission"
+	TypeDistributorStatement          = "DistributorStatement"
 	TypeErrorPassthroughRule          = "ErrorPassthroughRule"
 	TypeGroup                         = "Group"
 	TypeIdempotencyRecord             = "IdempotencyRecord"
@@ -20753,6 +20759,3547 @@ func (m *CompositeModelRouteMutation) ResetEdge(name string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown CompositeModelRoute edge %s", name)
+}
+
+// DistributorMutation represents an operation that mutates the Distributor nodes in the graph.
+type DistributorMutation struct {
+	config
+	op                 Op
+	typ                string
+	id                 *int64
+	created_at         *time.Time
+	updated_at         *time.Time
+	status             *string
+	kind               *string
+	display_name       *string
+	low_amount_usd     *float64
+	addlow_amount_usd  *float64
+	high_amount_usd    *float64
+	addhigh_amount_usd *float64
+	notes              *string
+	certified_by       *int64
+	addcertified_by    *int64
+	certified_at       *time.Time
+	clearedFields      map[string]struct{}
+	done               bool
+	oldValue           func(context.Context) (*Distributor, error)
+	predicates         []predicate.Distributor
+}
+
+var _ ent.Mutation = (*DistributorMutation)(nil)
+
+// distributorOption allows management of the mutation configuration using functional options.
+type distributorOption func(*DistributorMutation)
+
+// newDistributorMutation creates new mutation for the Distributor entity.
+func newDistributorMutation(c config, op Op, opts ...distributorOption) *DistributorMutation {
+	m := &DistributorMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeDistributor,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withDistributorID sets the ID field of the mutation.
+func withDistributorID(id int64) distributorOption {
+	return func(m *DistributorMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *Distributor
+		)
+		m.oldValue = func(ctx context.Context) (*Distributor, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().Distributor.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withDistributor sets the old Distributor of the mutation.
+func withDistributor(node *Distributor) distributorOption {
+	return func(m *DistributorMutation) {
+		m.oldValue = func(context.Context) (*Distributor, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m DistributorMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m DistributorMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// SetID sets the value of the id field. Note that this
+// operation is only accepted on creation of Distributor entities.
+func (m *DistributorMutation) SetID(id int64) {
+	m.id = &id
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *DistributorMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *DistributorMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().Distributor.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *DistributorMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *DistributorMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *DistributorMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *DistributorMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *DistributorMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *DistributorMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetStatus sets the "status" field.
+func (m *DistributorMutation) SetStatus(s string) {
+	m.status = &s
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *DistributorMutation) Status() (r string, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldStatus(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *DistributorMutation) ResetStatus() {
+	m.status = nil
+}
+
+// SetKind sets the "kind" field.
+func (m *DistributorMutation) SetKind(s string) {
+	m.kind = &s
+}
+
+// Kind returns the value of the "kind" field in the mutation.
+func (m *DistributorMutation) Kind() (r string, exists bool) {
+	v := m.kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKind returns the old "kind" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldKind(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKind: %w", err)
+	}
+	return oldValue.Kind, nil
+}
+
+// ResetKind resets all changes to the "kind" field.
+func (m *DistributorMutation) ResetKind() {
+	m.kind = nil
+}
+
+// SetDisplayName sets the "display_name" field.
+func (m *DistributorMutation) SetDisplayName(s string) {
+	m.display_name = &s
+}
+
+// DisplayName returns the value of the "display_name" field in the mutation.
+func (m *DistributorMutation) DisplayName() (r string, exists bool) {
+	v := m.display_name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDisplayName returns the old "display_name" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldDisplayName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDisplayName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDisplayName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDisplayName: %w", err)
+	}
+	return oldValue.DisplayName, nil
+}
+
+// ResetDisplayName resets all changes to the "display_name" field.
+func (m *DistributorMutation) ResetDisplayName() {
+	m.display_name = nil
+}
+
+// SetLowAmountUsd sets the "low_amount_usd" field.
+func (m *DistributorMutation) SetLowAmountUsd(f float64) {
+	m.low_amount_usd = &f
+	m.addlow_amount_usd = nil
+}
+
+// LowAmountUsd returns the value of the "low_amount_usd" field in the mutation.
+func (m *DistributorMutation) LowAmountUsd() (r float64, exists bool) {
+	v := m.low_amount_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLowAmountUsd returns the old "low_amount_usd" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldLowAmountUsd(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLowAmountUsd is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLowAmountUsd requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLowAmountUsd: %w", err)
+	}
+	return oldValue.LowAmountUsd, nil
+}
+
+// AddLowAmountUsd adds f to the "low_amount_usd" field.
+func (m *DistributorMutation) AddLowAmountUsd(f float64) {
+	if m.addlow_amount_usd != nil {
+		*m.addlow_amount_usd += f
+	} else {
+		m.addlow_amount_usd = &f
+	}
+}
+
+// AddedLowAmountUsd returns the value that was added to the "low_amount_usd" field in this mutation.
+func (m *DistributorMutation) AddedLowAmountUsd() (r float64, exists bool) {
+	v := m.addlow_amount_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearLowAmountUsd clears the value of the "low_amount_usd" field.
+func (m *DistributorMutation) ClearLowAmountUsd() {
+	m.low_amount_usd = nil
+	m.addlow_amount_usd = nil
+	m.clearedFields[distributor.FieldLowAmountUsd] = struct{}{}
+}
+
+// LowAmountUsdCleared returns if the "low_amount_usd" field was cleared in this mutation.
+func (m *DistributorMutation) LowAmountUsdCleared() bool {
+	_, ok := m.clearedFields[distributor.FieldLowAmountUsd]
+	return ok
+}
+
+// ResetLowAmountUsd resets all changes to the "low_amount_usd" field.
+func (m *DistributorMutation) ResetLowAmountUsd() {
+	m.low_amount_usd = nil
+	m.addlow_amount_usd = nil
+	delete(m.clearedFields, distributor.FieldLowAmountUsd)
+}
+
+// SetHighAmountUsd sets the "high_amount_usd" field.
+func (m *DistributorMutation) SetHighAmountUsd(f float64) {
+	m.high_amount_usd = &f
+	m.addhigh_amount_usd = nil
+}
+
+// HighAmountUsd returns the value of the "high_amount_usd" field in the mutation.
+func (m *DistributorMutation) HighAmountUsd() (r float64, exists bool) {
+	v := m.high_amount_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHighAmountUsd returns the old "high_amount_usd" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldHighAmountUsd(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHighAmountUsd is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHighAmountUsd requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHighAmountUsd: %w", err)
+	}
+	return oldValue.HighAmountUsd, nil
+}
+
+// AddHighAmountUsd adds f to the "high_amount_usd" field.
+func (m *DistributorMutation) AddHighAmountUsd(f float64) {
+	if m.addhigh_amount_usd != nil {
+		*m.addhigh_amount_usd += f
+	} else {
+		m.addhigh_amount_usd = &f
+	}
+}
+
+// AddedHighAmountUsd returns the value that was added to the "high_amount_usd" field in this mutation.
+func (m *DistributorMutation) AddedHighAmountUsd() (r float64, exists bool) {
+	v := m.addhigh_amount_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearHighAmountUsd clears the value of the "high_amount_usd" field.
+func (m *DistributorMutation) ClearHighAmountUsd() {
+	m.high_amount_usd = nil
+	m.addhigh_amount_usd = nil
+	m.clearedFields[distributor.FieldHighAmountUsd] = struct{}{}
+}
+
+// HighAmountUsdCleared returns if the "high_amount_usd" field was cleared in this mutation.
+func (m *DistributorMutation) HighAmountUsdCleared() bool {
+	_, ok := m.clearedFields[distributor.FieldHighAmountUsd]
+	return ok
+}
+
+// ResetHighAmountUsd resets all changes to the "high_amount_usd" field.
+func (m *DistributorMutation) ResetHighAmountUsd() {
+	m.high_amount_usd = nil
+	m.addhigh_amount_usd = nil
+	delete(m.clearedFields, distributor.FieldHighAmountUsd)
+}
+
+// SetNotes sets the "notes" field.
+func (m *DistributorMutation) SetNotes(s string) {
+	m.notes = &s
+}
+
+// Notes returns the value of the "notes" field in the mutation.
+func (m *DistributorMutation) Notes() (r string, exists bool) {
+	v := m.notes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldNotes returns the old "notes" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldNotes(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldNotes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldNotes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldNotes: %w", err)
+	}
+	return oldValue.Notes, nil
+}
+
+// ResetNotes resets all changes to the "notes" field.
+func (m *DistributorMutation) ResetNotes() {
+	m.notes = nil
+}
+
+// SetCertifiedBy sets the "certified_by" field.
+func (m *DistributorMutation) SetCertifiedBy(i int64) {
+	m.certified_by = &i
+	m.addcertified_by = nil
+}
+
+// CertifiedBy returns the value of the "certified_by" field in the mutation.
+func (m *DistributorMutation) CertifiedBy() (r int64, exists bool) {
+	v := m.certified_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCertifiedBy returns the old "certified_by" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldCertifiedBy(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCertifiedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCertifiedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCertifiedBy: %w", err)
+	}
+	return oldValue.CertifiedBy, nil
+}
+
+// AddCertifiedBy adds i to the "certified_by" field.
+func (m *DistributorMutation) AddCertifiedBy(i int64) {
+	if m.addcertified_by != nil {
+		*m.addcertified_by += i
+	} else {
+		m.addcertified_by = &i
+	}
+}
+
+// AddedCertifiedBy returns the value that was added to the "certified_by" field in this mutation.
+func (m *DistributorMutation) AddedCertifiedBy() (r int64, exists bool) {
+	v := m.addcertified_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearCertifiedBy clears the value of the "certified_by" field.
+func (m *DistributorMutation) ClearCertifiedBy() {
+	m.certified_by = nil
+	m.addcertified_by = nil
+	m.clearedFields[distributor.FieldCertifiedBy] = struct{}{}
+}
+
+// CertifiedByCleared returns if the "certified_by" field was cleared in this mutation.
+func (m *DistributorMutation) CertifiedByCleared() bool {
+	_, ok := m.clearedFields[distributor.FieldCertifiedBy]
+	return ok
+}
+
+// ResetCertifiedBy resets all changes to the "certified_by" field.
+func (m *DistributorMutation) ResetCertifiedBy() {
+	m.certified_by = nil
+	m.addcertified_by = nil
+	delete(m.clearedFields, distributor.FieldCertifiedBy)
+}
+
+// SetCertifiedAt sets the "certified_at" field.
+func (m *DistributorMutation) SetCertifiedAt(t time.Time) {
+	m.certified_at = &t
+}
+
+// CertifiedAt returns the value of the "certified_at" field in the mutation.
+func (m *DistributorMutation) CertifiedAt() (r time.Time, exists bool) {
+	v := m.certified_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCertifiedAt returns the old "certified_at" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldCertifiedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCertifiedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCertifiedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCertifiedAt: %w", err)
+	}
+	return oldValue.CertifiedAt, nil
+}
+
+// ResetCertifiedAt resets all changes to the "certified_at" field.
+func (m *DistributorMutation) ResetCertifiedAt() {
+	m.certified_at = nil
+}
+
+// Where appends a list predicates to the DistributorMutation builder.
+func (m *DistributorMutation) Where(ps ...predicate.Distributor) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the DistributorMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *DistributorMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.Distributor, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *DistributorMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *DistributorMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (Distributor).
+func (m *DistributorMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *DistributorMutation) Fields() []string {
+	fields := make([]string, 0, 10)
+	if m.created_at != nil {
+		fields = append(fields, distributor.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, distributor.FieldUpdatedAt)
+	}
+	if m.status != nil {
+		fields = append(fields, distributor.FieldStatus)
+	}
+	if m.kind != nil {
+		fields = append(fields, distributor.FieldKind)
+	}
+	if m.display_name != nil {
+		fields = append(fields, distributor.FieldDisplayName)
+	}
+	if m.low_amount_usd != nil {
+		fields = append(fields, distributor.FieldLowAmountUsd)
+	}
+	if m.high_amount_usd != nil {
+		fields = append(fields, distributor.FieldHighAmountUsd)
+	}
+	if m.notes != nil {
+		fields = append(fields, distributor.FieldNotes)
+	}
+	if m.certified_by != nil {
+		fields = append(fields, distributor.FieldCertifiedBy)
+	}
+	if m.certified_at != nil {
+		fields = append(fields, distributor.FieldCertifiedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *DistributorMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case distributor.FieldCreatedAt:
+		return m.CreatedAt()
+	case distributor.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case distributor.FieldStatus:
+		return m.Status()
+	case distributor.FieldKind:
+		return m.Kind()
+	case distributor.FieldDisplayName:
+		return m.DisplayName()
+	case distributor.FieldLowAmountUsd:
+		return m.LowAmountUsd()
+	case distributor.FieldHighAmountUsd:
+		return m.HighAmountUsd()
+	case distributor.FieldNotes:
+		return m.Notes()
+	case distributor.FieldCertifiedBy:
+		return m.CertifiedBy()
+	case distributor.FieldCertifiedAt:
+		return m.CertifiedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *DistributorMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case distributor.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case distributor.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case distributor.FieldStatus:
+		return m.OldStatus(ctx)
+	case distributor.FieldKind:
+		return m.OldKind(ctx)
+	case distributor.FieldDisplayName:
+		return m.OldDisplayName(ctx)
+	case distributor.FieldLowAmountUsd:
+		return m.OldLowAmountUsd(ctx)
+	case distributor.FieldHighAmountUsd:
+		return m.OldHighAmountUsd(ctx)
+	case distributor.FieldNotes:
+		return m.OldNotes(ctx)
+	case distributor.FieldCertifiedBy:
+		return m.OldCertifiedBy(ctx)
+	case distributor.FieldCertifiedAt:
+		return m.OldCertifiedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown Distributor field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DistributorMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case distributor.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case distributor.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case distributor.FieldStatus:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
+		return nil
+	case distributor.FieldKind:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKind(v)
+		return nil
+	case distributor.FieldDisplayName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDisplayName(v)
+		return nil
+	case distributor.FieldLowAmountUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLowAmountUsd(v)
+		return nil
+	case distributor.FieldHighAmountUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHighAmountUsd(v)
+		return nil
+	case distributor.FieldNotes:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetNotes(v)
+		return nil
+	case distributor.FieldCertifiedBy:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCertifiedBy(v)
+		return nil
+	case distributor.FieldCertifiedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCertifiedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown Distributor field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *DistributorMutation) AddedFields() []string {
+	var fields []string
+	if m.addlow_amount_usd != nil {
+		fields = append(fields, distributor.FieldLowAmountUsd)
+	}
+	if m.addhigh_amount_usd != nil {
+		fields = append(fields, distributor.FieldHighAmountUsd)
+	}
+	if m.addcertified_by != nil {
+		fields = append(fields, distributor.FieldCertifiedBy)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *DistributorMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case distributor.FieldLowAmountUsd:
+		return m.AddedLowAmountUsd()
+	case distributor.FieldHighAmountUsd:
+		return m.AddedHighAmountUsd()
+	case distributor.FieldCertifiedBy:
+		return m.AddedCertifiedBy()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DistributorMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case distributor.FieldLowAmountUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddLowAmountUsd(v)
+		return nil
+	case distributor.FieldHighAmountUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddHighAmountUsd(v)
+		return nil
+	case distributor.FieldCertifiedBy:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCertifiedBy(v)
+		return nil
+	}
+	return fmt.Errorf("unknown Distributor numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *DistributorMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(distributor.FieldLowAmountUsd) {
+		fields = append(fields, distributor.FieldLowAmountUsd)
+	}
+	if m.FieldCleared(distributor.FieldHighAmountUsd) {
+		fields = append(fields, distributor.FieldHighAmountUsd)
+	}
+	if m.FieldCleared(distributor.FieldCertifiedBy) {
+		fields = append(fields, distributor.FieldCertifiedBy)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *DistributorMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *DistributorMutation) ClearField(name string) error {
+	switch name {
+	case distributor.FieldLowAmountUsd:
+		m.ClearLowAmountUsd()
+		return nil
+	case distributor.FieldHighAmountUsd:
+		m.ClearHighAmountUsd()
+		return nil
+	case distributor.FieldCertifiedBy:
+		m.ClearCertifiedBy()
+		return nil
+	}
+	return fmt.Errorf("unknown Distributor nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *DistributorMutation) ResetField(name string) error {
+	switch name {
+	case distributor.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case distributor.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case distributor.FieldStatus:
+		m.ResetStatus()
+		return nil
+	case distributor.FieldKind:
+		m.ResetKind()
+		return nil
+	case distributor.FieldDisplayName:
+		m.ResetDisplayName()
+		return nil
+	case distributor.FieldLowAmountUsd:
+		m.ResetLowAmountUsd()
+		return nil
+	case distributor.FieldHighAmountUsd:
+		m.ResetHighAmountUsd()
+		return nil
+	case distributor.FieldNotes:
+		m.ResetNotes()
+		return nil
+	case distributor.FieldCertifiedBy:
+		m.ResetCertifiedBy()
+		return nil
+	case distributor.FieldCertifiedAt:
+		m.ResetCertifiedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown Distributor field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *DistributorMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *DistributorMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *DistributorMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *DistributorMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *DistributorMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *DistributorMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *DistributorMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown Distributor unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *DistributorMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown Distributor edge %s", name)
+}
+
+// DistributorCommissionMutation represents an operation that mutates the DistributorCommission nodes in the graph.
+type DistributorCommissionMutation struct {
+	config
+	op                 Op
+	typ                string
+	id                 *int64
+	created_at         *time.Time
+	updated_at         *time.Time
+	distributor_id     *int64
+	adddistributor_id  *int64
+	invitee_user_id    *int64
+	addinvitee_user_id *int64
+	order_id           *int64
+	addorder_id        *int64
+	plan_id            *int64
+	addplan_id         *int64
+	tier               *string
+	amount_usd         *float64
+	addamount_usd      *float64
+	order_completed_at *time.Time
+	eligible_at        *time.Time
+	status             *string
+	void_reason        *string
+	statement_id       *int64
+	addstatement_id    *int64
+	clearedFields      map[string]struct{}
+	done               bool
+	oldValue           func(context.Context) (*DistributorCommission, error)
+	predicates         []predicate.DistributorCommission
+}
+
+var _ ent.Mutation = (*DistributorCommissionMutation)(nil)
+
+// distributorcommissionOption allows management of the mutation configuration using functional options.
+type distributorcommissionOption func(*DistributorCommissionMutation)
+
+// newDistributorCommissionMutation creates new mutation for the DistributorCommission entity.
+func newDistributorCommissionMutation(c config, op Op, opts ...distributorcommissionOption) *DistributorCommissionMutation {
+	m := &DistributorCommissionMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeDistributorCommission,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withDistributorCommissionID sets the ID field of the mutation.
+func withDistributorCommissionID(id int64) distributorcommissionOption {
+	return func(m *DistributorCommissionMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *DistributorCommission
+		)
+		m.oldValue = func(ctx context.Context) (*DistributorCommission, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().DistributorCommission.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withDistributorCommission sets the old DistributorCommission of the mutation.
+func withDistributorCommission(node *DistributorCommission) distributorcommissionOption {
+	return func(m *DistributorCommissionMutation) {
+		m.oldValue = func(context.Context) (*DistributorCommission, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m DistributorCommissionMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m DistributorCommissionMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *DistributorCommissionMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *DistributorCommissionMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().DistributorCommission.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *DistributorCommissionMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *DistributorCommissionMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *DistributorCommissionMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *DistributorCommissionMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *DistributorCommissionMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *DistributorCommissionMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetDistributorID sets the "distributor_id" field.
+func (m *DistributorCommissionMutation) SetDistributorID(i int64) {
+	m.distributor_id = &i
+	m.adddistributor_id = nil
+}
+
+// DistributorID returns the value of the "distributor_id" field in the mutation.
+func (m *DistributorCommissionMutation) DistributorID() (r int64, exists bool) {
+	v := m.distributor_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDistributorID returns the old "distributor_id" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldDistributorID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDistributorID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDistributorID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDistributorID: %w", err)
+	}
+	return oldValue.DistributorID, nil
+}
+
+// AddDistributorID adds i to the "distributor_id" field.
+func (m *DistributorCommissionMutation) AddDistributorID(i int64) {
+	if m.adddistributor_id != nil {
+		*m.adddistributor_id += i
+	} else {
+		m.adddistributor_id = &i
+	}
+}
+
+// AddedDistributorID returns the value that was added to the "distributor_id" field in this mutation.
+func (m *DistributorCommissionMutation) AddedDistributorID() (r int64, exists bool) {
+	v := m.adddistributor_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDistributorID resets all changes to the "distributor_id" field.
+func (m *DistributorCommissionMutation) ResetDistributorID() {
+	m.distributor_id = nil
+	m.adddistributor_id = nil
+}
+
+// SetInviteeUserID sets the "invitee_user_id" field.
+func (m *DistributorCommissionMutation) SetInviteeUserID(i int64) {
+	m.invitee_user_id = &i
+	m.addinvitee_user_id = nil
+}
+
+// InviteeUserID returns the value of the "invitee_user_id" field in the mutation.
+func (m *DistributorCommissionMutation) InviteeUserID() (r int64, exists bool) {
+	v := m.invitee_user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInviteeUserID returns the old "invitee_user_id" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldInviteeUserID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInviteeUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInviteeUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInviteeUserID: %w", err)
+	}
+	return oldValue.InviteeUserID, nil
+}
+
+// AddInviteeUserID adds i to the "invitee_user_id" field.
+func (m *DistributorCommissionMutation) AddInviteeUserID(i int64) {
+	if m.addinvitee_user_id != nil {
+		*m.addinvitee_user_id += i
+	} else {
+		m.addinvitee_user_id = &i
+	}
+}
+
+// AddedInviteeUserID returns the value that was added to the "invitee_user_id" field in this mutation.
+func (m *DistributorCommissionMutation) AddedInviteeUserID() (r int64, exists bool) {
+	v := m.addinvitee_user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetInviteeUserID resets all changes to the "invitee_user_id" field.
+func (m *DistributorCommissionMutation) ResetInviteeUserID() {
+	m.invitee_user_id = nil
+	m.addinvitee_user_id = nil
+}
+
+// SetOrderID sets the "order_id" field.
+func (m *DistributorCommissionMutation) SetOrderID(i int64) {
+	m.order_id = &i
+	m.addorder_id = nil
+}
+
+// OrderID returns the value of the "order_id" field in the mutation.
+func (m *DistributorCommissionMutation) OrderID() (r int64, exists bool) {
+	v := m.order_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOrderID returns the old "order_id" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldOrderID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOrderID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOrderID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOrderID: %w", err)
+	}
+	return oldValue.OrderID, nil
+}
+
+// AddOrderID adds i to the "order_id" field.
+func (m *DistributorCommissionMutation) AddOrderID(i int64) {
+	if m.addorder_id != nil {
+		*m.addorder_id += i
+	} else {
+		m.addorder_id = &i
+	}
+}
+
+// AddedOrderID returns the value that was added to the "order_id" field in this mutation.
+func (m *DistributorCommissionMutation) AddedOrderID() (r int64, exists bool) {
+	v := m.addorder_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetOrderID resets all changes to the "order_id" field.
+func (m *DistributorCommissionMutation) ResetOrderID() {
+	m.order_id = nil
+	m.addorder_id = nil
+}
+
+// SetPlanID sets the "plan_id" field.
+func (m *DistributorCommissionMutation) SetPlanID(i int64) {
+	m.plan_id = &i
+	m.addplan_id = nil
+}
+
+// PlanID returns the value of the "plan_id" field in the mutation.
+func (m *DistributorCommissionMutation) PlanID() (r int64, exists bool) {
+	v := m.plan_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPlanID returns the old "plan_id" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldPlanID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPlanID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPlanID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPlanID: %w", err)
+	}
+	return oldValue.PlanID, nil
+}
+
+// AddPlanID adds i to the "plan_id" field.
+func (m *DistributorCommissionMutation) AddPlanID(i int64) {
+	if m.addplan_id != nil {
+		*m.addplan_id += i
+	} else {
+		m.addplan_id = &i
+	}
+}
+
+// AddedPlanID returns the value that was added to the "plan_id" field in this mutation.
+func (m *DistributorCommissionMutation) AddedPlanID() (r int64, exists bool) {
+	v := m.addplan_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearPlanID clears the value of the "plan_id" field.
+func (m *DistributorCommissionMutation) ClearPlanID() {
+	m.plan_id = nil
+	m.addplan_id = nil
+	m.clearedFields[distributorcommission.FieldPlanID] = struct{}{}
+}
+
+// PlanIDCleared returns if the "plan_id" field was cleared in this mutation.
+func (m *DistributorCommissionMutation) PlanIDCleared() bool {
+	_, ok := m.clearedFields[distributorcommission.FieldPlanID]
+	return ok
+}
+
+// ResetPlanID resets all changes to the "plan_id" field.
+func (m *DistributorCommissionMutation) ResetPlanID() {
+	m.plan_id = nil
+	m.addplan_id = nil
+	delete(m.clearedFields, distributorcommission.FieldPlanID)
+}
+
+// SetTier sets the "tier" field.
+func (m *DistributorCommissionMutation) SetTier(s string) {
+	m.tier = &s
+}
+
+// Tier returns the value of the "tier" field in the mutation.
+func (m *DistributorCommissionMutation) Tier() (r string, exists bool) {
+	v := m.tier
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTier returns the old "tier" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldTier(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTier is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTier requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTier: %w", err)
+	}
+	return oldValue.Tier, nil
+}
+
+// ResetTier resets all changes to the "tier" field.
+func (m *DistributorCommissionMutation) ResetTier() {
+	m.tier = nil
+}
+
+// SetAmountUsd sets the "amount_usd" field.
+func (m *DistributorCommissionMutation) SetAmountUsd(f float64) {
+	m.amount_usd = &f
+	m.addamount_usd = nil
+}
+
+// AmountUsd returns the value of the "amount_usd" field in the mutation.
+func (m *DistributorCommissionMutation) AmountUsd() (r float64, exists bool) {
+	v := m.amount_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAmountUsd returns the old "amount_usd" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldAmountUsd(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAmountUsd is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAmountUsd requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAmountUsd: %w", err)
+	}
+	return oldValue.AmountUsd, nil
+}
+
+// AddAmountUsd adds f to the "amount_usd" field.
+func (m *DistributorCommissionMutation) AddAmountUsd(f float64) {
+	if m.addamount_usd != nil {
+		*m.addamount_usd += f
+	} else {
+		m.addamount_usd = &f
+	}
+}
+
+// AddedAmountUsd returns the value that was added to the "amount_usd" field in this mutation.
+func (m *DistributorCommissionMutation) AddedAmountUsd() (r float64, exists bool) {
+	v := m.addamount_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAmountUsd resets all changes to the "amount_usd" field.
+func (m *DistributorCommissionMutation) ResetAmountUsd() {
+	m.amount_usd = nil
+	m.addamount_usd = nil
+}
+
+// SetOrderCompletedAt sets the "order_completed_at" field.
+func (m *DistributorCommissionMutation) SetOrderCompletedAt(t time.Time) {
+	m.order_completed_at = &t
+}
+
+// OrderCompletedAt returns the value of the "order_completed_at" field in the mutation.
+func (m *DistributorCommissionMutation) OrderCompletedAt() (r time.Time, exists bool) {
+	v := m.order_completed_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOrderCompletedAt returns the old "order_completed_at" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldOrderCompletedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOrderCompletedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOrderCompletedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOrderCompletedAt: %w", err)
+	}
+	return oldValue.OrderCompletedAt, nil
+}
+
+// ResetOrderCompletedAt resets all changes to the "order_completed_at" field.
+func (m *DistributorCommissionMutation) ResetOrderCompletedAt() {
+	m.order_completed_at = nil
+}
+
+// SetEligibleAt sets the "eligible_at" field.
+func (m *DistributorCommissionMutation) SetEligibleAt(t time.Time) {
+	m.eligible_at = &t
+}
+
+// EligibleAt returns the value of the "eligible_at" field in the mutation.
+func (m *DistributorCommissionMutation) EligibleAt() (r time.Time, exists bool) {
+	v := m.eligible_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEligibleAt returns the old "eligible_at" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldEligibleAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEligibleAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEligibleAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEligibleAt: %w", err)
+	}
+	return oldValue.EligibleAt, nil
+}
+
+// ResetEligibleAt resets all changes to the "eligible_at" field.
+func (m *DistributorCommissionMutation) ResetEligibleAt() {
+	m.eligible_at = nil
+}
+
+// SetStatus sets the "status" field.
+func (m *DistributorCommissionMutation) SetStatus(s string) {
+	m.status = &s
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *DistributorCommissionMutation) Status() (r string, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldStatus(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *DistributorCommissionMutation) ResetStatus() {
+	m.status = nil
+}
+
+// SetVoidReason sets the "void_reason" field.
+func (m *DistributorCommissionMutation) SetVoidReason(s string) {
+	m.void_reason = &s
+}
+
+// VoidReason returns the value of the "void_reason" field in the mutation.
+func (m *DistributorCommissionMutation) VoidReason() (r string, exists bool) {
+	v := m.void_reason
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldVoidReason returns the old "void_reason" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldVoidReason(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldVoidReason is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldVoidReason requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldVoidReason: %w", err)
+	}
+	return oldValue.VoidReason, nil
+}
+
+// ResetVoidReason resets all changes to the "void_reason" field.
+func (m *DistributorCommissionMutation) ResetVoidReason() {
+	m.void_reason = nil
+}
+
+// SetStatementID sets the "statement_id" field.
+func (m *DistributorCommissionMutation) SetStatementID(i int64) {
+	m.statement_id = &i
+	m.addstatement_id = nil
+}
+
+// StatementID returns the value of the "statement_id" field in the mutation.
+func (m *DistributorCommissionMutation) StatementID() (r int64, exists bool) {
+	v := m.statement_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatementID returns the old "statement_id" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldStatementID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatementID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatementID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatementID: %w", err)
+	}
+	return oldValue.StatementID, nil
+}
+
+// AddStatementID adds i to the "statement_id" field.
+func (m *DistributorCommissionMutation) AddStatementID(i int64) {
+	if m.addstatement_id != nil {
+		*m.addstatement_id += i
+	} else {
+		m.addstatement_id = &i
+	}
+}
+
+// AddedStatementID returns the value that was added to the "statement_id" field in this mutation.
+func (m *DistributorCommissionMutation) AddedStatementID() (r int64, exists bool) {
+	v := m.addstatement_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearStatementID clears the value of the "statement_id" field.
+func (m *DistributorCommissionMutation) ClearStatementID() {
+	m.statement_id = nil
+	m.addstatement_id = nil
+	m.clearedFields[distributorcommission.FieldStatementID] = struct{}{}
+}
+
+// StatementIDCleared returns if the "statement_id" field was cleared in this mutation.
+func (m *DistributorCommissionMutation) StatementIDCleared() bool {
+	_, ok := m.clearedFields[distributorcommission.FieldStatementID]
+	return ok
+}
+
+// ResetStatementID resets all changes to the "statement_id" field.
+func (m *DistributorCommissionMutation) ResetStatementID() {
+	m.statement_id = nil
+	m.addstatement_id = nil
+	delete(m.clearedFields, distributorcommission.FieldStatementID)
+}
+
+// Where appends a list predicates to the DistributorCommissionMutation builder.
+func (m *DistributorCommissionMutation) Where(ps ...predicate.DistributorCommission) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the DistributorCommissionMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *DistributorCommissionMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.DistributorCommission, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *DistributorCommissionMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *DistributorCommissionMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (DistributorCommission).
+func (m *DistributorCommissionMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *DistributorCommissionMutation) Fields() []string {
+	fields := make([]string, 0, 13)
+	if m.created_at != nil {
+		fields = append(fields, distributorcommission.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, distributorcommission.FieldUpdatedAt)
+	}
+	if m.distributor_id != nil {
+		fields = append(fields, distributorcommission.FieldDistributorID)
+	}
+	if m.invitee_user_id != nil {
+		fields = append(fields, distributorcommission.FieldInviteeUserID)
+	}
+	if m.order_id != nil {
+		fields = append(fields, distributorcommission.FieldOrderID)
+	}
+	if m.plan_id != nil {
+		fields = append(fields, distributorcommission.FieldPlanID)
+	}
+	if m.tier != nil {
+		fields = append(fields, distributorcommission.FieldTier)
+	}
+	if m.amount_usd != nil {
+		fields = append(fields, distributorcommission.FieldAmountUsd)
+	}
+	if m.order_completed_at != nil {
+		fields = append(fields, distributorcommission.FieldOrderCompletedAt)
+	}
+	if m.eligible_at != nil {
+		fields = append(fields, distributorcommission.FieldEligibleAt)
+	}
+	if m.status != nil {
+		fields = append(fields, distributorcommission.FieldStatus)
+	}
+	if m.void_reason != nil {
+		fields = append(fields, distributorcommission.FieldVoidReason)
+	}
+	if m.statement_id != nil {
+		fields = append(fields, distributorcommission.FieldStatementID)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *DistributorCommissionMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case distributorcommission.FieldCreatedAt:
+		return m.CreatedAt()
+	case distributorcommission.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case distributorcommission.FieldDistributorID:
+		return m.DistributorID()
+	case distributorcommission.FieldInviteeUserID:
+		return m.InviteeUserID()
+	case distributorcommission.FieldOrderID:
+		return m.OrderID()
+	case distributorcommission.FieldPlanID:
+		return m.PlanID()
+	case distributorcommission.FieldTier:
+		return m.Tier()
+	case distributorcommission.FieldAmountUsd:
+		return m.AmountUsd()
+	case distributorcommission.FieldOrderCompletedAt:
+		return m.OrderCompletedAt()
+	case distributorcommission.FieldEligibleAt:
+		return m.EligibleAt()
+	case distributorcommission.FieldStatus:
+		return m.Status()
+	case distributorcommission.FieldVoidReason:
+		return m.VoidReason()
+	case distributorcommission.FieldStatementID:
+		return m.StatementID()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *DistributorCommissionMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case distributorcommission.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case distributorcommission.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case distributorcommission.FieldDistributorID:
+		return m.OldDistributorID(ctx)
+	case distributorcommission.FieldInviteeUserID:
+		return m.OldInviteeUserID(ctx)
+	case distributorcommission.FieldOrderID:
+		return m.OldOrderID(ctx)
+	case distributorcommission.FieldPlanID:
+		return m.OldPlanID(ctx)
+	case distributorcommission.FieldTier:
+		return m.OldTier(ctx)
+	case distributorcommission.FieldAmountUsd:
+		return m.OldAmountUsd(ctx)
+	case distributorcommission.FieldOrderCompletedAt:
+		return m.OldOrderCompletedAt(ctx)
+	case distributorcommission.FieldEligibleAt:
+		return m.OldEligibleAt(ctx)
+	case distributorcommission.FieldStatus:
+		return m.OldStatus(ctx)
+	case distributorcommission.FieldVoidReason:
+		return m.OldVoidReason(ctx)
+	case distributorcommission.FieldStatementID:
+		return m.OldStatementID(ctx)
+	}
+	return nil, fmt.Errorf("unknown DistributorCommission field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DistributorCommissionMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case distributorcommission.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case distributorcommission.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case distributorcommission.FieldDistributorID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDistributorID(v)
+		return nil
+	case distributorcommission.FieldInviteeUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInviteeUserID(v)
+		return nil
+	case distributorcommission.FieldOrderID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOrderID(v)
+		return nil
+	case distributorcommission.FieldPlanID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPlanID(v)
+		return nil
+	case distributorcommission.FieldTier:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTier(v)
+		return nil
+	case distributorcommission.FieldAmountUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAmountUsd(v)
+		return nil
+	case distributorcommission.FieldOrderCompletedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOrderCompletedAt(v)
+		return nil
+	case distributorcommission.FieldEligibleAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEligibleAt(v)
+		return nil
+	case distributorcommission.FieldStatus:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
+		return nil
+	case distributorcommission.FieldVoidReason:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetVoidReason(v)
+		return nil
+	case distributorcommission.FieldStatementID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatementID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown DistributorCommission field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *DistributorCommissionMutation) AddedFields() []string {
+	var fields []string
+	if m.adddistributor_id != nil {
+		fields = append(fields, distributorcommission.FieldDistributorID)
+	}
+	if m.addinvitee_user_id != nil {
+		fields = append(fields, distributorcommission.FieldInviteeUserID)
+	}
+	if m.addorder_id != nil {
+		fields = append(fields, distributorcommission.FieldOrderID)
+	}
+	if m.addplan_id != nil {
+		fields = append(fields, distributorcommission.FieldPlanID)
+	}
+	if m.addamount_usd != nil {
+		fields = append(fields, distributorcommission.FieldAmountUsd)
+	}
+	if m.addstatement_id != nil {
+		fields = append(fields, distributorcommission.FieldStatementID)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *DistributorCommissionMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case distributorcommission.FieldDistributorID:
+		return m.AddedDistributorID()
+	case distributorcommission.FieldInviteeUserID:
+		return m.AddedInviteeUserID()
+	case distributorcommission.FieldOrderID:
+		return m.AddedOrderID()
+	case distributorcommission.FieldPlanID:
+		return m.AddedPlanID()
+	case distributorcommission.FieldAmountUsd:
+		return m.AddedAmountUsd()
+	case distributorcommission.FieldStatementID:
+		return m.AddedStatementID()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DistributorCommissionMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case distributorcommission.FieldDistributorID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDistributorID(v)
+		return nil
+	case distributorcommission.FieldInviteeUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddInviteeUserID(v)
+		return nil
+	case distributorcommission.FieldOrderID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOrderID(v)
+		return nil
+	case distributorcommission.FieldPlanID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddPlanID(v)
+		return nil
+	case distributorcommission.FieldAmountUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAmountUsd(v)
+		return nil
+	case distributorcommission.FieldStatementID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddStatementID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown DistributorCommission numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *DistributorCommissionMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(distributorcommission.FieldPlanID) {
+		fields = append(fields, distributorcommission.FieldPlanID)
+	}
+	if m.FieldCleared(distributorcommission.FieldStatementID) {
+		fields = append(fields, distributorcommission.FieldStatementID)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *DistributorCommissionMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *DistributorCommissionMutation) ClearField(name string) error {
+	switch name {
+	case distributorcommission.FieldPlanID:
+		m.ClearPlanID()
+		return nil
+	case distributorcommission.FieldStatementID:
+		m.ClearStatementID()
+		return nil
+	}
+	return fmt.Errorf("unknown DistributorCommission nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *DistributorCommissionMutation) ResetField(name string) error {
+	switch name {
+	case distributorcommission.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case distributorcommission.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case distributorcommission.FieldDistributorID:
+		m.ResetDistributorID()
+		return nil
+	case distributorcommission.FieldInviteeUserID:
+		m.ResetInviteeUserID()
+		return nil
+	case distributorcommission.FieldOrderID:
+		m.ResetOrderID()
+		return nil
+	case distributorcommission.FieldPlanID:
+		m.ResetPlanID()
+		return nil
+	case distributorcommission.FieldTier:
+		m.ResetTier()
+		return nil
+	case distributorcommission.FieldAmountUsd:
+		m.ResetAmountUsd()
+		return nil
+	case distributorcommission.FieldOrderCompletedAt:
+		m.ResetOrderCompletedAt()
+		return nil
+	case distributorcommission.FieldEligibleAt:
+		m.ResetEligibleAt()
+		return nil
+	case distributorcommission.FieldStatus:
+		m.ResetStatus()
+		return nil
+	case distributorcommission.FieldVoidReason:
+		m.ResetVoidReason()
+		return nil
+	case distributorcommission.FieldStatementID:
+		m.ResetStatementID()
+		return nil
+	}
+	return fmt.Errorf("unknown DistributorCommission field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *DistributorCommissionMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *DistributorCommissionMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *DistributorCommissionMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *DistributorCommissionMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *DistributorCommissionMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *DistributorCommissionMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *DistributorCommissionMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown DistributorCommission unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *DistributorCommissionMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown DistributorCommission edge %s", name)
+}
+
+// DistributorStatementMutation represents an operation that mutates the DistributorStatement nodes in the graph.
+type DistributorStatementMutation struct {
+	config
+	op                   Op
+	typ                  string
+	id                   *int64
+	created_at           *time.Time
+	updated_at           *time.Time
+	distributor_id       *int64
+	adddistributor_id    *int64
+	period               *string
+	settle_date          *string
+	commission_count     *int
+	addcommission_count  *int
+	commission_usd       *float64
+	addcommission_usd    *float64
+	adjustment_usd       *float64
+	addadjustment_usd    *float64
+	total_usd            *float64
+	addtotal_usd         *float64
+	adjustments          *[]domain.StatementAdjustment
+	appendadjustments    []domain.StatementAdjustment
+	status               *string
+	paid_at              *time.Time
+	paid_by              *int64
+	addpaid_by           *int64
+	balance_record_id    *int64
+	addbalance_record_id *int64
+	clearedFields        map[string]struct{}
+	done                 bool
+	oldValue             func(context.Context) (*DistributorStatement, error)
+	predicates           []predicate.DistributorStatement
+}
+
+var _ ent.Mutation = (*DistributorStatementMutation)(nil)
+
+// distributorstatementOption allows management of the mutation configuration using functional options.
+type distributorstatementOption func(*DistributorStatementMutation)
+
+// newDistributorStatementMutation creates new mutation for the DistributorStatement entity.
+func newDistributorStatementMutation(c config, op Op, opts ...distributorstatementOption) *DistributorStatementMutation {
+	m := &DistributorStatementMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeDistributorStatement,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withDistributorStatementID sets the ID field of the mutation.
+func withDistributorStatementID(id int64) distributorstatementOption {
+	return func(m *DistributorStatementMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *DistributorStatement
+		)
+		m.oldValue = func(ctx context.Context) (*DistributorStatement, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().DistributorStatement.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withDistributorStatement sets the old DistributorStatement of the mutation.
+func withDistributorStatement(node *DistributorStatement) distributorstatementOption {
+	return func(m *DistributorStatementMutation) {
+		m.oldValue = func(context.Context) (*DistributorStatement, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m DistributorStatementMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m DistributorStatementMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *DistributorStatementMutation) ID() (id int64, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *DistributorStatementMutation) IDs(ctx context.Context) ([]int64, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int64{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().DistributorStatement.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *DistributorStatementMutation) SetCreatedAt(t time.Time) {
+	m.created_at = &t
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *DistributorStatementMutation) CreatedAt() (r time.Time, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldCreatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *DistributorStatementMutation) ResetCreatedAt() {
+	m.created_at = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *DistributorStatementMutation) SetUpdatedAt(t time.Time) {
+	m.updated_at = &t
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *DistributorStatementMutation) UpdatedAt() (r time.Time, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldUpdatedAt(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *DistributorStatementMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+}
+
+// SetDistributorID sets the "distributor_id" field.
+func (m *DistributorStatementMutation) SetDistributorID(i int64) {
+	m.distributor_id = &i
+	m.adddistributor_id = nil
+}
+
+// DistributorID returns the value of the "distributor_id" field in the mutation.
+func (m *DistributorStatementMutation) DistributorID() (r int64, exists bool) {
+	v := m.distributor_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDistributorID returns the old "distributor_id" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldDistributorID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDistributorID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDistributorID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDistributorID: %w", err)
+	}
+	return oldValue.DistributorID, nil
+}
+
+// AddDistributorID adds i to the "distributor_id" field.
+func (m *DistributorStatementMutation) AddDistributorID(i int64) {
+	if m.adddistributor_id != nil {
+		*m.adddistributor_id += i
+	} else {
+		m.adddistributor_id = &i
+	}
+}
+
+// AddedDistributorID returns the value that was added to the "distributor_id" field in this mutation.
+func (m *DistributorStatementMutation) AddedDistributorID() (r int64, exists bool) {
+	v := m.adddistributor_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDistributorID resets all changes to the "distributor_id" field.
+func (m *DistributorStatementMutation) ResetDistributorID() {
+	m.distributor_id = nil
+	m.adddistributor_id = nil
+}
+
+// SetPeriod sets the "period" field.
+func (m *DistributorStatementMutation) SetPeriod(s string) {
+	m.period = &s
+}
+
+// Period returns the value of the "period" field in the mutation.
+func (m *DistributorStatementMutation) Period() (r string, exists bool) {
+	v := m.period
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPeriod returns the old "period" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldPeriod(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPeriod is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPeriod requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPeriod: %w", err)
+	}
+	return oldValue.Period, nil
+}
+
+// ResetPeriod resets all changes to the "period" field.
+func (m *DistributorStatementMutation) ResetPeriod() {
+	m.period = nil
+}
+
+// SetSettleDate sets the "settle_date" field.
+func (m *DistributorStatementMutation) SetSettleDate(s string) {
+	m.settle_date = &s
+}
+
+// SettleDate returns the value of the "settle_date" field in the mutation.
+func (m *DistributorStatementMutation) SettleDate() (r string, exists bool) {
+	v := m.settle_date
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSettleDate returns the old "settle_date" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldSettleDate(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSettleDate is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSettleDate requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSettleDate: %w", err)
+	}
+	return oldValue.SettleDate, nil
+}
+
+// ResetSettleDate resets all changes to the "settle_date" field.
+func (m *DistributorStatementMutation) ResetSettleDate() {
+	m.settle_date = nil
+}
+
+// SetCommissionCount sets the "commission_count" field.
+func (m *DistributorStatementMutation) SetCommissionCount(i int) {
+	m.commission_count = &i
+	m.addcommission_count = nil
+}
+
+// CommissionCount returns the value of the "commission_count" field in the mutation.
+func (m *DistributorStatementMutation) CommissionCount() (r int, exists bool) {
+	v := m.commission_count
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCommissionCount returns the old "commission_count" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldCommissionCount(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCommissionCount is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCommissionCount requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCommissionCount: %w", err)
+	}
+	return oldValue.CommissionCount, nil
+}
+
+// AddCommissionCount adds i to the "commission_count" field.
+func (m *DistributorStatementMutation) AddCommissionCount(i int) {
+	if m.addcommission_count != nil {
+		*m.addcommission_count += i
+	} else {
+		m.addcommission_count = &i
+	}
+}
+
+// AddedCommissionCount returns the value that was added to the "commission_count" field in this mutation.
+func (m *DistributorStatementMutation) AddedCommissionCount() (r int, exists bool) {
+	v := m.addcommission_count
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCommissionCount resets all changes to the "commission_count" field.
+func (m *DistributorStatementMutation) ResetCommissionCount() {
+	m.commission_count = nil
+	m.addcommission_count = nil
+}
+
+// SetCommissionUsd sets the "commission_usd" field.
+func (m *DistributorStatementMutation) SetCommissionUsd(f float64) {
+	m.commission_usd = &f
+	m.addcommission_usd = nil
+}
+
+// CommissionUsd returns the value of the "commission_usd" field in the mutation.
+func (m *DistributorStatementMutation) CommissionUsd() (r float64, exists bool) {
+	v := m.commission_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCommissionUsd returns the old "commission_usd" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldCommissionUsd(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCommissionUsd is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCommissionUsd requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCommissionUsd: %w", err)
+	}
+	return oldValue.CommissionUsd, nil
+}
+
+// AddCommissionUsd adds f to the "commission_usd" field.
+func (m *DistributorStatementMutation) AddCommissionUsd(f float64) {
+	if m.addcommission_usd != nil {
+		*m.addcommission_usd += f
+	} else {
+		m.addcommission_usd = &f
+	}
+}
+
+// AddedCommissionUsd returns the value that was added to the "commission_usd" field in this mutation.
+func (m *DistributorStatementMutation) AddedCommissionUsd() (r float64, exists bool) {
+	v := m.addcommission_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCommissionUsd resets all changes to the "commission_usd" field.
+func (m *DistributorStatementMutation) ResetCommissionUsd() {
+	m.commission_usd = nil
+	m.addcommission_usd = nil
+}
+
+// SetAdjustmentUsd sets the "adjustment_usd" field.
+func (m *DistributorStatementMutation) SetAdjustmentUsd(f float64) {
+	m.adjustment_usd = &f
+	m.addadjustment_usd = nil
+}
+
+// AdjustmentUsd returns the value of the "adjustment_usd" field in the mutation.
+func (m *DistributorStatementMutation) AdjustmentUsd() (r float64, exists bool) {
+	v := m.adjustment_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAdjustmentUsd returns the old "adjustment_usd" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldAdjustmentUsd(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAdjustmentUsd is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAdjustmentUsd requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAdjustmentUsd: %w", err)
+	}
+	return oldValue.AdjustmentUsd, nil
+}
+
+// AddAdjustmentUsd adds f to the "adjustment_usd" field.
+func (m *DistributorStatementMutation) AddAdjustmentUsd(f float64) {
+	if m.addadjustment_usd != nil {
+		*m.addadjustment_usd += f
+	} else {
+		m.addadjustment_usd = &f
+	}
+}
+
+// AddedAdjustmentUsd returns the value that was added to the "adjustment_usd" field in this mutation.
+func (m *DistributorStatementMutation) AddedAdjustmentUsd() (r float64, exists bool) {
+	v := m.addadjustment_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAdjustmentUsd resets all changes to the "adjustment_usd" field.
+func (m *DistributorStatementMutation) ResetAdjustmentUsd() {
+	m.adjustment_usd = nil
+	m.addadjustment_usd = nil
+}
+
+// SetTotalUsd sets the "total_usd" field.
+func (m *DistributorStatementMutation) SetTotalUsd(f float64) {
+	m.total_usd = &f
+	m.addtotal_usd = nil
+}
+
+// TotalUsd returns the value of the "total_usd" field in the mutation.
+func (m *DistributorStatementMutation) TotalUsd() (r float64, exists bool) {
+	v := m.total_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTotalUsd returns the old "total_usd" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldTotalUsd(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTotalUsd is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTotalUsd requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTotalUsd: %w", err)
+	}
+	return oldValue.TotalUsd, nil
+}
+
+// AddTotalUsd adds f to the "total_usd" field.
+func (m *DistributorStatementMutation) AddTotalUsd(f float64) {
+	if m.addtotal_usd != nil {
+		*m.addtotal_usd += f
+	} else {
+		m.addtotal_usd = &f
+	}
+}
+
+// AddedTotalUsd returns the value that was added to the "total_usd" field in this mutation.
+func (m *DistributorStatementMutation) AddedTotalUsd() (r float64, exists bool) {
+	v := m.addtotal_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTotalUsd resets all changes to the "total_usd" field.
+func (m *DistributorStatementMutation) ResetTotalUsd() {
+	m.total_usd = nil
+	m.addtotal_usd = nil
+}
+
+// SetAdjustments sets the "adjustments" field.
+func (m *DistributorStatementMutation) SetAdjustments(da []domain.StatementAdjustment) {
+	m.adjustments = &da
+	m.appendadjustments = nil
+}
+
+// Adjustments returns the value of the "adjustments" field in the mutation.
+func (m *DistributorStatementMutation) Adjustments() (r []domain.StatementAdjustment, exists bool) {
+	v := m.adjustments
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAdjustments returns the old "adjustments" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldAdjustments(ctx context.Context) (v []domain.StatementAdjustment, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAdjustments is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAdjustments requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAdjustments: %w", err)
+	}
+	return oldValue.Adjustments, nil
+}
+
+// AppendAdjustments adds da to the "adjustments" field.
+func (m *DistributorStatementMutation) AppendAdjustments(da []domain.StatementAdjustment) {
+	m.appendadjustments = append(m.appendadjustments, da...)
+}
+
+// AppendedAdjustments returns the list of values that were appended to the "adjustments" field in this mutation.
+func (m *DistributorStatementMutation) AppendedAdjustments() ([]domain.StatementAdjustment, bool) {
+	if len(m.appendadjustments) == 0 {
+		return nil, false
+	}
+	return m.appendadjustments, true
+}
+
+// ResetAdjustments resets all changes to the "adjustments" field.
+func (m *DistributorStatementMutation) ResetAdjustments() {
+	m.adjustments = nil
+	m.appendadjustments = nil
+}
+
+// SetStatus sets the "status" field.
+func (m *DistributorStatementMutation) SetStatus(s string) {
+	m.status = &s
+}
+
+// Status returns the value of the "status" field in the mutation.
+func (m *DistributorStatementMutation) Status() (r string, exists bool) {
+	v := m.status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStatus returns the old "status" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldStatus(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStatus: %w", err)
+	}
+	return oldValue.Status, nil
+}
+
+// ResetStatus resets all changes to the "status" field.
+func (m *DistributorStatementMutation) ResetStatus() {
+	m.status = nil
+}
+
+// SetPaidAt sets the "paid_at" field.
+func (m *DistributorStatementMutation) SetPaidAt(t time.Time) {
+	m.paid_at = &t
+}
+
+// PaidAt returns the value of the "paid_at" field in the mutation.
+func (m *DistributorStatementMutation) PaidAt() (r time.Time, exists bool) {
+	v := m.paid_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPaidAt returns the old "paid_at" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldPaidAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPaidAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPaidAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPaidAt: %w", err)
+	}
+	return oldValue.PaidAt, nil
+}
+
+// ClearPaidAt clears the value of the "paid_at" field.
+func (m *DistributorStatementMutation) ClearPaidAt() {
+	m.paid_at = nil
+	m.clearedFields[distributorstatement.FieldPaidAt] = struct{}{}
+}
+
+// PaidAtCleared returns if the "paid_at" field was cleared in this mutation.
+func (m *DistributorStatementMutation) PaidAtCleared() bool {
+	_, ok := m.clearedFields[distributorstatement.FieldPaidAt]
+	return ok
+}
+
+// ResetPaidAt resets all changes to the "paid_at" field.
+func (m *DistributorStatementMutation) ResetPaidAt() {
+	m.paid_at = nil
+	delete(m.clearedFields, distributorstatement.FieldPaidAt)
+}
+
+// SetPaidBy sets the "paid_by" field.
+func (m *DistributorStatementMutation) SetPaidBy(i int64) {
+	m.paid_by = &i
+	m.addpaid_by = nil
+}
+
+// PaidBy returns the value of the "paid_by" field in the mutation.
+func (m *DistributorStatementMutation) PaidBy() (r int64, exists bool) {
+	v := m.paid_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPaidBy returns the old "paid_by" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldPaidBy(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPaidBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPaidBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPaidBy: %w", err)
+	}
+	return oldValue.PaidBy, nil
+}
+
+// AddPaidBy adds i to the "paid_by" field.
+func (m *DistributorStatementMutation) AddPaidBy(i int64) {
+	if m.addpaid_by != nil {
+		*m.addpaid_by += i
+	} else {
+		m.addpaid_by = &i
+	}
+}
+
+// AddedPaidBy returns the value that was added to the "paid_by" field in this mutation.
+func (m *DistributorStatementMutation) AddedPaidBy() (r int64, exists bool) {
+	v := m.addpaid_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearPaidBy clears the value of the "paid_by" field.
+func (m *DistributorStatementMutation) ClearPaidBy() {
+	m.paid_by = nil
+	m.addpaid_by = nil
+	m.clearedFields[distributorstatement.FieldPaidBy] = struct{}{}
+}
+
+// PaidByCleared returns if the "paid_by" field was cleared in this mutation.
+func (m *DistributorStatementMutation) PaidByCleared() bool {
+	_, ok := m.clearedFields[distributorstatement.FieldPaidBy]
+	return ok
+}
+
+// ResetPaidBy resets all changes to the "paid_by" field.
+func (m *DistributorStatementMutation) ResetPaidBy() {
+	m.paid_by = nil
+	m.addpaid_by = nil
+	delete(m.clearedFields, distributorstatement.FieldPaidBy)
+}
+
+// SetBalanceRecordID sets the "balance_record_id" field.
+func (m *DistributorStatementMutation) SetBalanceRecordID(i int64) {
+	m.balance_record_id = &i
+	m.addbalance_record_id = nil
+}
+
+// BalanceRecordID returns the value of the "balance_record_id" field in the mutation.
+func (m *DistributorStatementMutation) BalanceRecordID() (r int64, exists bool) {
+	v := m.balance_record_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBalanceRecordID returns the old "balance_record_id" field's value of the DistributorStatement entity.
+// If the DistributorStatement object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorStatementMutation) OldBalanceRecordID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBalanceRecordID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBalanceRecordID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBalanceRecordID: %w", err)
+	}
+	return oldValue.BalanceRecordID, nil
+}
+
+// AddBalanceRecordID adds i to the "balance_record_id" field.
+func (m *DistributorStatementMutation) AddBalanceRecordID(i int64) {
+	if m.addbalance_record_id != nil {
+		*m.addbalance_record_id += i
+	} else {
+		m.addbalance_record_id = &i
+	}
+}
+
+// AddedBalanceRecordID returns the value that was added to the "balance_record_id" field in this mutation.
+func (m *DistributorStatementMutation) AddedBalanceRecordID() (r int64, exists bool) {
+	v := m.addbalance_record_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearBalanceRecordID clears the value of the "balance_record_id" field.
+func (m *DistributorStatementMutation) ClearBalanceRecordID() {
+	m.balance_record_id = nil
+	m.addbalance_record_id = nil
+	m.clearedFields[distributorstatement.FieldBalanceRecordID] = struct{}{}
+}
+
+// BalanceRecordIDCleared returns if the "balance_record_id" field was cleared in this mutation.
+func (m *DistributorStatementMutation) BalanceRecordIDCleared() bool {
+	_, ok := m.clearedFields[distributorstatement.FieldBalanceRecordID]
+	return ok
+}
+
+// ResetBalanceRecordID resets all changes to the "balance_record_id" field.
+func (m *DistributorStatementMutation) ResetBalanceRecordID() {
+	m.balance_record_id = nil
+	m.addbalance_record_id = nil
+	delete(m.clearedFields, distributorstatement.FieldBalanceRecordID)
+}
+
+// Where appends a list predicates to the DistributorStatementMutation builder.
+func (m *DistributorStatementMutation) Where(ps ...predicate.DistributorStatement) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the DistributorStatementMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *DistributorStatementMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.DistributorStatement, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *DistributorStatementMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *DistributorStatementMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (DistributorStatement).
+func (m *DistributorStatementMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *DistributorStatementMutation) Fields() []string {
+	fields := make([]string, 0, 14)
+	if m.created_at != nil {
+		fields = append(fields, distributorstatement.FieldCreatedAt)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, distributorstatement.FieldUpdatedAt)
+	}
+	if m.distributor_id != nil {
+		fields = append(fields, distributorstatement.FieldDistributorID)
+	}
+	if m.period != nil {
+		fields = append(fields, distributorstatement.FieldPeriod)
+	}
+	if m.settle_date != nil {
+		fields = append(fields, distributorstatement.FieldSettleDate)
+	}
+	if m.commission_count != nil {
+		fields = append(fields, distributorstatement.FieldCommissionCount)
+	}
+	if m.commission_usd != nil {
+		fields = append(fields, distributorstatement.FieldCommissionUsd)
+	}
+	if m.adjustment_usd != nil {
+		fields = append(fields, distributorstatement.FieldAdjustmentUsd)
+	}
+	if m.total_usd != nil {
+		fields = append(fields, distributorstatement.FieldTotalUsd)
+	}
+	if m.adjustments != nil {
+		fields = append(fields, distributorstatement.FieldAdjustments)
+	}
+	if m.status != nil {
+		fields = append(fields, distributorstatement.FieldStatus)
+	}
+	if m.paid_at != nil {
+		fields = append(fields, distributorstatement.FieldPaidAt)
+	}
+	if m.paid_by != nil {
+		fields = append(fields, distributorstatement.FieldPaidBy)
+	}
+	if m.balance_record_id != nil {
+		fields = append(fields, distributorstatement.FieldBalanceRecordID)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *DistributorStatementMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case distributorstatement.FieldCreatedAt:
+		return m.CreatedAt()
+	case distributorstatement.FieldUpdatedAt:
+		return m.UpdatedAt()
+	case distributorstatement.FieldDistributorID:
+		return m.DistributorID()
+	case distributorstatement.FieldPeriod:
+		return m.Period()
+	case distributorstatement.FieldSettleDate:
+		return m.SettleDate()
+	case distributorstatement.FieldCommissionCount:
+		return m.CommissionCount()
+	case distributorstatement.FieldCommissionUsd:
+		return m.CommissionUsd()
+	case distributorstatement.FieldAdjustmentUsd:
+		return m.AdjustmentUsd()
+	case distributorstatement.FieldTotalUsd:
+		return m.TotalUsd()
+	case distributorstatement.FieldAdjustments:
+		return m.Adjustments()
+	case distributorstatement.FieldStatus:
+		return m.Status()
+	case distributorstatement.FieldPaidAt:
+		return m.PaidAt()
+	case distributorstatement.FieldPaidBy:
+		return m.PaidBy()
+	case distributorstatement.FieldBalanceRecordID:
+		return m.BalanceRecordID()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *DistributorStatementMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case distributorstatement.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case distributorstatement.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	case distributorstatement.FieldDistributorID:
+		return m.OldDistributorID(ctx)
+	case distributorstatement.FieldPeriod:
+		return m.OldPeriod(ctx)
+	case distributorstatement.FieldSettleDate:
+		return m.OldSettleDate(ctx)
+	case distributorstatement.FieldCommissionCount:
+		return m.OldCommissionCount(ctx)
+	case distributorstatement.FieldCommissionUsd:
+		return m.OldCommissionUsd(ctx)
+	case distributorstatement.FieldAdjustmentUsd:
+		return m.OldAdjustmentUsd(ctx)
+	case distributorstatement.FieldTotalUsd:
+		return m.OldTotalUsd(ctx)
+	case distributorstatement.FieldAdjustments:
+		return m.OldAdjustments(ctx)
+	case distributorstatement.FieldStatus:
+		return m.OldStatus(ctx)
+	case distributorstatement.FieldPaidAt:
+		return m.OldPaidAt(ctx)
+	case distributorstatement.FieldPaidBy:
+		return m.OldPaidBy(ctx)
+	case distributorstatement.FieldBalanceRecordID:
+		return m.OldBalanceRecordID(ctx)
+	}
+	return nil, fmt.Errorf("unknown DistributorStatement field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DistributorStatementMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case distributorstatement.FieldCreatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case distributorstatement.FieldUpdatedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	case distributorstatement.FieldDistributorID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDistributorID(v)
+		return nil
+	case distributorstatement.FieldPeriod:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPeriod(v)
+		return nil
+	case distributorstatement.FieldSettleDate:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSettleDate(v)
+		return nil
+	case distributorstatement.FieldCommissionCount:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCommissionCount(v)
+		return nil
+	case distributorstatement.FieldCommissionUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCommissionUsd(v)
+		return nil
+	case distributorstatement.FieldAdjustmentUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAdjustmentUsd(v)
+		return nil
+	case distributorstatement.FieldTotalUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTotalUsd(v)
+		return nil
+	case distributorstatement.FieldAdjustments:
+		v, ok := value.([]domain.StatementAdjustment)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAdjustments(v)
+		return nil
+	case distributorstatement.FieldStatus:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStatus(v)
+		return nil
+	case distributorstatement.FieldPaidAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPaidAt(v)
+		return nil
+	case distributorstatement.FieldPaidBy:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPaidBy(v)
+		return nil
+	case distributorstatement.FieldBalanceRecordID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBalanceRecordID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown DistributorStatement field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *DistributorStatementMutation) AddedFields() []string {
+	var fields []string
+	if m.adddistributor_id != nil {
+		fields = append(fields, distributorstatement.FieldDistributorID)
+	}
+	if m.addcommission_count != nil {
+		fields = append(fields, distributorstatement.FieldCommissionCount)
+	}
+	if m.addcommission_usd != nil {
+		fields = append(fields, distributorstatement.FieldCommissionUsd)
+	}
+	if m.addadjustment_usd != nil {
+		fields = append(fields, distributorstatement.FieldAdjustmentUsd)
+	}
+	if m.addtotal_usd != nil {
+		fields = append(fields, distributorstatement.FieldTotalUsd)
+	}
+	if m.addpaid_by != nil {
+		fields = append(fields, distributorstatement.FieldPaidBy)
+	}
+	if m.addbalance_record_id != nil {
+		fields = append(fields, distributorstatement.FieldBalanceRecordID)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *DistributorStatementMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case distributorstatement.FieldDistributorID:
+		return m.AddedDistributorID()
+	case distributorstatement.FieldCommissionCount:
+		return m.AddedCommissionCount()
+	case distributorstatement.FieldCommissionUsd:
+		return m.AddedCommissionUsd()
+	case distributorstatement.FieldAdjustmentUsd:
+		return m.AddedAdjustmentUsd()
+	case distributorstatement.FieldTotalUsd:
+		return m.AddedTotalUsd()
+	case distributorstatement.FieldPaidBy:
+		return m.AddedPaidBy()
+	case distributorstatement.FieldBalanceRecordID:
+		return m.AddedBalanceRecordID()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *DistributorStatementMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case distributorstatement.FieldDistributorID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDistributorID(v)
+		return nil
+	case distributorstatement.FieldCommissionCount:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCommissionCount(v)
+		return nil
+	case distributorstatement.FieldCommissionUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCommissionUsd(v)
+		return nil
+	case distributorstatement.FieldAdjustmentUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAdjustmentUsd(v)
+		return nil
+	case distributorstatement.FieldTotalUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTotalUsd(v)
+		return nil
+	case distributorstatement.FieldPaidBy:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddPaidBy(v)
+		return nil
+	case distributorstatement.FieldBalanceRecordID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBalanceRecordID(v)
+		return nil
+	}
+	return fmt.Errorf("unknown DistributorStatement numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *DistributorStatementMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(distributorstatement.FieldPaidAt) {
+		fields = append(fields, distributorstatement.FieldPaidAt)
+	}
+	if m.FieldCleared(distributorstatement.FieldPaidBy) {
+		fields = append(fields, distributorstatement.FieldPaidBy)
+	}
+	if m.FieldCleared(distributorstatement.FieldBalanceRecordID) {
+		fields = append(fields, distributorstatement.FieldBalanceRecordID)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *DistributorStatementMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *DistributorStatementMutation) ClearField(name string) error {
+	switch name {
+	case distributorstatement.FieldPaidAt:
+		m.ClearPaidAt()
+		return nil
+	case distributorstatement.FieldPaidBy:
+		m.ClearPaidBy()
+		return nil
+	case distributorstatement.FieldBalanceRecordID:
+		m.ClearBalanceRecordID()
+		return nil
+	}
+	return fmt.Errorf("unknown DistributorStatement nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *DistributorStatementMutation) ResetField(name string) error {
+	switch name {
+	case distributorstatement.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case distributorstatement.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	case distributorstatement.FieldDistributorID:
+		m.ResetDistributorID()
+		return nil
+	case distributorstatement.FieldPeriod:
+		m.ResetPeriod()
+		return nil
+	case distributorstatement.FieldSettleDate:
+		m.ResetSettleDate()
+		return nil
+	case distributorstatement.FieldCommissionCount:
+		m.ResetCommissionCount()
+		return nil
+	case distributorstatement.FieldCommissionUsd:
+		m.ResetCommissionUsd()
+		return nil
+	case distributorstatement.FieldAdjustmentUsd:
+		m.ResetAdjustmentUsd()
+		return nil
+	case distributorstatement.FieldTotalUsd:
+		m.ResetTotalUsd()
+		return nil
+	case distributorstatement.FieldAdjustments:
+		m.ResetAdjustments()
+		return nil
+	case distributorstatement.FieldStatus:
+		m.ResetStatus()
+		return nil
+	case distributorstatement.FieldPaidAt:
+		m.ResetPaidAt()
+		return nil
+	case distributorstatement.FieldPaidBy:
+		m.ResetPaidBy()
+		return nil
+	case distributorstatement.FieldBalanceRecordID:
+		m.ResetBalanceRecordID()
+		return nil
+	}
+	return fmt.Errorf("unknown DistributorStatement field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *DistributorStatementMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *DistributorStatementMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *DistributorStatementMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *DistributorStatementMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *DistributorStatementMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *DistributorStatementMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *DistributorStatementMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown DistributorStatement unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *DistributorStatementMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown DistributorStatement edge %s", name)
 }
 
 // ErrorPassthroughRuleMutation represents an operation that mutates the ErrorPassthroughRule nodes in the graph.

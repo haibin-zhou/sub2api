@@ -44,6 +44,12 @@ type Tx struct {
 	ChannelMonitorRequestTemplate *ChannelMonitorRequestTemplateClient
 	// CompositeModelRoute is the client for interacting with the CompositeModelRoute builders.
 	CompositeModelRoute *CompositeModelRouteClient
+	// Distributor is the client for interacting with the Distributor builders.
+	Distributor *DistributorClient
+	// DistributorCommission is the client for interacting with the DistributorCommission builders.
+	DistributorCommission *DistributorCommissionClient
+	// DistributorStatement is the client for interacting with the DistributorStatement builders.
+	DistributorStatement *DistributorStatementClient
 	// ErrorPassthroughRule is the client for interacting with the ErrorPassthroughRule builders.
 	ErrorPassthroughRule *ErrorPassthroughRuleClient
 	// Group is the client for interacting with the Group builders.
@@ -238,6 +244,9 @@ func (tx *Tx) init() {
 	tx.ChannelMonitorHistory = NewChannelMonitorHistoryClient(tx.config)
 	tx.ChannelMonitorRequestTemplate = NewChannelMonitorRequestTemplateClient(tx.config)
 	tx.CompositeModelRoute = NewCompositeModelRouteClient(tx.config)
+	tx.Distributor = NewDistributorClient(tx.config)
+	tx.DistributorCommission = NewDistributorCommissionClient(tx.config)
+	tx.DistributorStatement = NewDistributorStatementClient(tx.config)
 	tx.ErrorPassthroughRule = NewErrorPassthroughRuleClient(tx.config)
 	tx.Group = NewGroupClient(tx.config)
 	tx.IdempotencyRecord = NewIdempotencyRecordClient(tx.config)

@@ -189,6 +189,42 @@ func (f CompositeModelRouteFunc) Mutate(ctx context.Context, m ent.Mutation) (en
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.CompositeModelRouteMutation", m)
 }
 
+// The DistributorFunc type is an adapter to allow the use of ordinary
+// function as Distributor mutator.
+type DistributorFunc func(context.Context, *ent.DistributorMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DistributorFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DistributorMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DistributorMutation", m)
+}
+
+// The DistributorCommissionFunc type is an adapter to allow the use of ordinary
+// function as DistributorCommission mutator.
+type DistributorCommissionFunc func(context.Context, *ent.DistributorCommissionMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DistributorCommissionFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DistributorCommissionMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DistributorCommissionMutation", m)
+}
+
+// The DistributorStatementFunc type is an adapter to allow the use of ordinary
+// function as DistributorStatement mutator.
+type DistributorStatementFunc func(context.Context, *ent.DistributorStatementMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DistributorStatementFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DistributorStatementMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DistributorStatementMutation", m)
+}
+
 // The ErrorPassthroughRuleFunc type is an adapter to allow the use of ordinary
 // function as ErrorPassthroughRule mutator.
 type ErrorPassthroughRuleFunc func(context.Context, *ent.ErrorPassthroughRuleMutation) (ent.Value, error)
