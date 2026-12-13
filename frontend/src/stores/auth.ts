@@ -7,6 +7,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, readonly } from 'vue'
 import { authAPI, isTotp2FARequired, passkeyAPI, type LoginResponse } from '@/api'
 import { useDistributorStore } from './distributor'
+import { useReferralStore } from './referral'
 import type {
   User,
   LoginRequest,
@@ -479,6 +480,7 @@ export const useAuthStore = defineStore('auth', () => {
     tokenExpiresAt.value = null
     user.value = null
     useDistributorStore().reset()
+    useReferralStore().reset()
     localStorage.removeItem(AUTH_TOKEN_KEY)
     localStorage.removeItem(AUTH_USER_KEY)
     localStorage.removeItem(REFRESH_TOKEN_KEY)

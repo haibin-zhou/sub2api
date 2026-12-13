@@ -8,6 +8,7 @@ import batchImage from './batchImage'
 import admin from './admin'
 import misc from './misc'
 import distribution from './distribution'
+import referral from './referral'
 
 export default {
   adminAccessKeys,
@@ -20,4 +21,5 @@ export default {
   admin,
   ...misc,
   ...distribution,
+  ...referral,
 }

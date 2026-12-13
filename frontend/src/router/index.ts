@@ -278,6 +278,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/referral',
+    name: 'Referral',
+    component: () => import('@/views/user/ReferralView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Invite Friends',
+      titleKey: 'referral.title',
+      descriptionKey: 'referral.description'
+    }
+  },
+  {
     path: '/available-channels',
     name: 'UserAvailableChannels',
     component: () => import('@/views/user/AvailableChannelsView.vue'),
@@ -767,6 +779,43 @@ const routes: RouteRecordRaw[] = [
       requiresAdmin: true,
       title: 'Distribution Settings',
       titleKey: 'nav.distributionSettings'
+    }
+  },
+  // ==================== Referral Admin Routes (super admin only) ====================
+  {
+    path: '/admin/referral/rewards',
+    name: 'AdminReferralRewards',
+    component: () => import('@/views/admin/referral/RewardsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Referral Rewards',
+      titleKey: 'nav.referralRewards',
+      descriptionKey: 'admin.referral.rewards.description'
+    }
+  },
+  {
+    path: '/admin/referral/coupons',
+    name: 'AdminReferralCoupons',
+    component: () => import('@/views/admin/referral/CouponsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Subscription Coupons',
+      titleKey: 'nav.referralCoupons',
+      descriptionKey: 'admin.referral.coupons.description'
+    }
+  },
+  {
+    path: '/admin/referral/settings',
+    name: 'AdminReferralSettings',
+    component: () => import('@/views/admin/referral/ReferralSettingsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Referral Settings',
+      titleKey: 'nav.referralSettings',
+      descriptionKey: 'admin.referral.settings.description'
     }
   },
   // ==================== Payment Admin Routes ====================

@@ -103,6 +103,8 @@ export interface PaymentOrder {
   fee_rate: number
   /** 充值赠送额度（USD），已计入 amount */
   bonus_amount?: number
+  /** 订阅减免券总抵扣，币种同 currency / pay_amount（网关币种，非美元）；无券为 0 */
+  discount_amount?: number
   payment_type: string
   out_trade_no: string
   status: OrderStatus
@@ -187,6 +189,8 @@ export interface CreateOrderRequest {
   plan_id?: number
   /** Goreach 专属席位续费目标订阅 */
   renew_subscription_id?: number
+  /** 订阅减免券（仅订阅订单） */
+  coupon_ids?: number[]
   return_url?: string
   payment_source?: string
   openid?: string
@@ -227,6 +231,8 @@ export interface CreateOrderResult {
   pay_amount: number
   fee_rate: number
   bonus_amount?: number
+  /** 订阅减免券总抵扣（网关币种） */
+  discount_amount?: number
   expires_at: string
   result_type?: CreateOrderResultType
   payment_type?: string
@@ -268,4 +274,29 @@ export interface DashboardStats {
   daily_series: DailyPaymentStats[]
   payment_methods: PaymentMethodStats[]
   top_users: Record<string, TopUserPaymentStats[]>
+}
+
+// ==================== Subscription quote (减免券报价) ====================
+
+export interface SubscriptionQuoteRequest {
+  plan_id: number
+  payment_type: string
+  coupon_ids?: number[]
+  openid?: string
+}
+
+/** Server-side price quote; identical to the pay_amount of an order created with the same params. */
+export interface SubscriptionQuote {
+  /** Final gateway currency. */
+  currency: string
+  /** plan.price as stored (the order amount). */
+  plan_price: number
+  /** Plan price converted into the gateway currency (strikethrough price). */
+  original_amount: number
+  discount_amount: number
+  fee_amount: number
+  pay_amount: number
+  coupons_applied: number[]
+  max_coupons: number
+  coupon_face_usd: number
 }

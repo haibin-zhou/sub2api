@@ -14,6 +14,13 @@
         </div>
         <!-- Payment in progress (shared by recharge and subscription) -->
         <template v-if="paymentPhase === 'paying'">
+          <div
+            v-if="lastOrderDiscount"
+            class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+            data-testid="order-discount"
+          >
+            {{ t('referral.purchase.orderDiscount', { amount: formatPaymentAmount(lastOrderDiscount.amount, lastOrderDiscount.currency, localeCode) }) }}
+          </div>
           <PaymentStatusPanel
             :order-id="paymentState.orderId"
             :amount="paymentState.amount"
@@ -133,7 +140,7 @@
                   <span v-if="selectedPlan.original_price" class="text-sm text-gray-400 line-through dark:text-gray-500">
                     {{ formatSelectedSubscriptionPaymentAmount(selectedPlan.original_price) }}
                   </span>
-                  <span :class="['text-3xl font-bold', planTextClass]">{{ formatSelectedSubscriptionPaymentAmount(selectedPlan.price) }}</span>
+                  <span :class="['text-3xl font-bold', planTextClass]">{{ subscriptionHeaderPriceText }}</span>
                   <span class="text-sm text-gray-500 dark:text-gray-400">/ {{ planValiditySuffix }}</span>
                 </div>
                 <!-- Description -->
@@ -186,7 +193,70 @@
                   @select="selectedMethod = $event"
                 />
               </div>
-              <div v-if="feeRate > 0 && selectedPlan.price > 0" class="card p-6">
+              <!-- 订阅减免券：有可用券时出现；确认页金额全部来自服务端报价 -->
+              <div v-if="showCouponSection" class="card p-6" data-testid="coupon-section">
+                <div class="flex items-center justify-between">
+                  <h4 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('referral.purchase.title') }}</h4>
+                  <span class="text-xs text-gray-500 dark:text-gray-400">{{ selectedCouponIds.length }} / {{ maxCouponsPerOrder }}</span>
+                </div>
+                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('referral.purchase.hint', { max: maxCouponsPerOrder }) }}</p>
+                <ul class="mt-3 space-y-2">
+                  <li v-for="c in availableCoupons" :key="c.id" :data-testid="`coupon-option-${c.id}`">
+                    <label
+                      :class="['flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm transition-colors',
+                        isCouponSelected(c.id) ? 'border-primary-300 bg-primary-50/60 dark:border-primary-500/40 dark:bg-primary-500/10' : 'border-gray-100 dark:border-dark-700',
+                        isCouponDisabled(c.id) ? 'cursor-not-allowed opacity-50' : 'cursor-pointer']"
+                    >
+                      <input
+                        type="checkbox"
+                        class="h-4 w-4 rounded border-gray-300 text-primary-600"
+                        :checked="isCouponSelected(c.id)"
+                        :disabled="isCouponDisabled(c.id)"
+                        :data-testid="`coupon-checkbox-${c.id}`"
+                        @change="toggleCoupon(c.id, ($event.target as HTMLInputElement).checked)"
+                      />
+                      <span class="font-semibold text-gray-900 dark:text-white">{{ t('referral.purchase.couponFace', { face: c.face_usd }) }}</span>
+                      <span class="ml-auto text-xs text-gray-500 dark:text-gray-400">{{ t('referral.purchase.expiresOn', { date: formatCouponDate(c.expires_at) }) }}</span>
+                    </label>
+                  </li>
+                </ul>
+                <p v-if="maxCouponsPerOrder > 0 && selectedCouponIds.length >= maxCouponsPerOrder && availableCoupons.length > maxCouponsPerOrder" class="mt-2 text-xs text-gray-400 dark:text-gray-500">
+                  {{ t('referral.purchase.maxReached', { max: maxCouponsPerOrder }) }}
+                </p>
+                <div v-if="quoteError" class="mt-2 text-xs text-amber-600 dark:text-amber-300" data-testid="coupon-quote-error">
+                  <p>{{ quoteError }}</p>
+                  <p>{{ t('referral.purchase.quoteFailed') }}</p>
+                </div>
+                <p v-if="couponNotice" class="mt-2 text-xs text-red-600 dark:text-red-400" data-testid="coupon-notice">{{ couponNotice }}</p>
+              </div>
+              <div v-if="couponQuoteMode" class="card p-6" data-testid="quote-summary">
+                <p v-if="quoteLoading" class="mb-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400" data-testid="quote-loading">
+                  <span class="h-3 w-3 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"></span>
+                  {{ t('referral.purchase.quoting') }}
+                </p>
+                <div v-if="displayQuote" :class="['space-y-2 text-sm transition-opacity', quotePending ? 'opacity-60' : '']">
+                  <div class="flex justify-between">
+                    <span class="text-gray-500 dark:text-gray-400">{{ t('referral.purchase.originalPrice') }}</span>
+                    <span
+                      :class="displayQuote.discount_amount > 0 ? 'text-gray-400 line-through dark:text-gray-500' : 'text-gray-900 dark:text-white'"
+                      data-testid="quote-original"
+                    >{{ formatQuoteAmount(displayQuote.original_amount) }}</span>
+                  </div>
+                  <div v-if="displayQuote.discount_amount > 0" class="flex justify-between">
+                    <span class="text-gray-500 dark:text-gray-400">{{ t('referral.purchase.discount') }}</span>
+                    <span class="font-medium text-red-600 dark:text-red-400" data-testid="quote-discount">−{{ formatQuoteAmount(displayQuote.discount_amount) }}</span>
+                  </div>
+                  <div v-if="displayQuote.fee_amount > 0" class="flex justify-between">
+                    <span class="text-gray-500 dark:text-gray-400">{{ t('payment.fee') }}</span>
+                    <span class="text-gray-900 dark:text-white" data-testid="quote-fee">{{ formatQuoteAmount(displayQuote.fee_amount) }}</span>
+                  </div>
+                  <div class="flex justify-between border-t border-gray-200 pt-2 dark:border-dark-600">
+                    <span class="font-medium text-gray-700 dark:text-gray-300">{{ t('payment.actualPay') }}</span>
+                    <span class="text-lg font-bold text-primary-600 dark:text-primary-400" data-testid="quote-pay">{{ formatQuoteAmount(displayQuote.pay_amount) }}</span>
+                  </div>
+                </div>
+              </div>
+              <div v-else-if="feeRate > 0 && selectedPlan.price > 0" class="card p-6">
                 <div class="space-y-2 text-sm">
                   <div class="flex justify-between">
                     <span class="text-gray-500 dark:text-gray-400">{{ t('payment.amountLabel') }}</span>
@@ -207,7 +277,7 @@
                   <span class="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
                   {{ t('common.processing') }}
                 </span>
-                <span v-else>{{ t('payment.createOrder') }} {{ formatSelectedPaymentAmount(subTotalAmount) }}</span>
+                <span v-else>{{ t('payment.createOrder') }} {{ subscriptionButtonAmountText }}</span>
               </button>
               <button class="btn btn-secondary w-full" @click="selectedPlan = null">{{ t('common.cancel') }}</button>
             </template>
@@ -308,7 +378,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
@@ -320,10 +390,11 @@ import { useSubscriptionStore } from '@/stores/subscriptions'
 import { useAppStore } from '@/stores'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { paymentAPI } from '@/api/payment'
-import { extractApiErrorMessage, extractI18nErrorMessage } from '@/utils/apiError'
+import { extractApiErrorCode, extractApiErrorMessage, extractApiErrorMetadata, extractI18nErrorMessage } from '@/utils/apiError'
 import { isMobileDevice } from '@/utils/device'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel, type PeakRateFields } from '@/utils/peak-rate'
-import type { SubscriptionPlan, CheckoutInfoResponse, CreateOrderResult, OrderType } from '@/types/payment'
+import type { SubscriptionPlan, CheckoutInfoResponse, CreateOrderResult, OrderType, SubscriptionQuote } from '@/types/payment'
+import { referralAPI, type AvailableCoupon } from '@/api/referral'
 import { formatBalanceRechargeMultiplier, formatRechargeBonusNumber, normalizeRechargeBonusMode, normalizeRechargeBonusTiers, quoteRechargeBonus } from '@/utils/rechargeBonus'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import AmountInput from '@/components/payment/AmountInput.vue'
@@ -422,6 +493,8 @@ const previewImage = ref('')
 const paymentPhase = ref<'select' | 'paying'>('select')
 
 interface CreateOrderOptions {
+  /** 订阅减免券（仅订阅订单） */
+  couponIds?: number[]
   openid?: string
   wechatResumeToken?: string
   paymentType?: string
@@ -508,6 +581,7 @@ function removeRecoverySnapshot() {
 }
 
 function resetPayment() {
+  lastOrderDiscount.value = null
   paymentPhase.value = 'select'
   paymentState.value = emptyPaymentState()
   removeRecoverySnapshot()
@@ -814,16 +888,203 @@ const subMethodOptions = computed<PaymentMethodOption[]>(() => {
       type,
       display_name: ml?.display_name,
       fee_rate: ml?.fee_rate ?? 0,
-      available: ml?.available !== false && amountFitsMethod(subscriptionTotalAmountForCurrency(price, currency), type),
+      // 用券报价模式下，当前支付方式的限额按服务端报价实付判断；其他方式仍按原价估算
+      available: ml?.available !== false && amountFitsMethod(
+        type === selectedMethod.value && activeQuote.value ? activeQuote.value.pay_amount : subscriptionTotalAmountForCurrency(price, currency),
+        type,
+      ),
     }
   })
 })
 
-const canSubmitSubscription = computed(() =>
-  selectedPlan.value !== null
-    && amountFitsMethod(subTotalAmount.value, selectedMethod.value)
-    && selectedLimit.value?.available !== false
-)
+const canSubmitSubscription = computed(() => {
+  if (selectedPlan.value === null || selectedLimit.value?.available === false) return false
+  if (couponQuoteMode.value) {
+    return !quotePending.value && !!activeQuote.value && amountFitsMethod(activeQuote.value.pay_amount, selectedMethod.value)
+  }
+  return amountFitsMethod(subTotalAmount.value, selectedMethod.value)
+})
+
+// ==================== 订阅减免券 ====================
+// 有可用券时，确认页的所有金额（原价划线、抵扣、手续费、实付、按钮金额、当前方式限额）都取自
+// POST /payment/subscription-quote（与随后同参数下单的 pay_amount 一致），前端不复刻计价。
+// 无可用券时保持原有本地计算流程不变。
+const QUOTE_DEBOUNCE_MS = 200
+const COUPON_ERROR_REASONS: readonly string[] = ['COUPON_INVALID', 'COUPON_LIMIT_EXCEEDED', 'COUPON_NOT_APPLICABLE']
+const availableCoupons = ref<AvailableCoupon[]>([])
+const maxCouponsPerOrder = ref(0)
+const selectedCouponIds = ref<number[]>([])
+// 报价失败 → 回落到不用券（原价流程），直到用户重新勾选券或切换套餐/支付方式
+const couponQuoteSuspended = ref(false)
+const subscriptionQuote = ref<(SubscriptionQuote & { key: string }) | null>(null)
+const quoteLoading = ref(false)
+const quoteError = ref('')
+const couponNotice = ref('')
+const lastOrderDiscount = ref<{ amount: number; currency: string } | null>(null)
+let couponLoadSeq = 0
+let quoteSeq = 0
+let quoteTimer: ReturnType<typeof setTimeout> | null = null
+
+const showCouponSection = computed(() => !!selectedPlan.value && availableCoupons.value.length > 0)
+const couponQuoteMode = computed(() => showCouponSection.value && !couponQuoteSuspended.value)
+const sortedSelectedCouponIds = computed(() => [...selectedCouponIds.value].sort((a, b) => a - b))
+const currentQuoteKey = computed(() => selectedPlan.value
+  ? `${selectedPlan.value.id}|${selectedMethod.value}|${sortedSelectedCouponIds.value.join(',')}`
+  : '')
+const activeQuote = computed(() => (couponQuoteMode.value && subscriptionQuote.value?.key === currentQuoteKey.value
+  ? subscriptionQuote.value
+  : null))
+const quotePending = computed(() => couponQuoteMode.value && (quoteLoading.value || !activeQuote.value))
+// 重新报价期间保留上一次报价（半透明 + 加载提示），按钮禁用直到新报价返回
+const displayQuote = computed(() => (couponQuoteMode.value ? activeQuote.value ?? subscriptionQuote.value : null))
+
+function formatQuoteAmount(value: number): string {
+  return formatPaymentAmount(value, displayQuote.value?.currency, localeCode.value)
+}
+
+const subscriptionHeaderPriceText = computed(() => {
+  if (displayQuote.value) return formatQuoteAmount(displayQuote.value.original_amount)
+  return formatSelectedSubscriptionPaymentAmount(selectedPlan.value?.price ?? 0)
+})
+
+const subscriptionButtonAmountText = computed(() => {
+  if (couponQuoteMode.value) return displayQuote.value ? formatQuoteAmount(displayQuote.value.pay_amount) : ''
+  return formatSelectedPaymentAmount(subTotalAmount.value)
+})
+
+function formatCouponDate(value: string): string {
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return value
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+function isCouponSelected(id: number): boolean {
+  return selectedCouponIds.value.includes(id)
+}
+
+function isCouponDisabled(id: number): boolean {
+  return !isCouponSelected(id) && selectedCouponIds.value.length >= maxCouponsPerOrder.value
+}
+
+function toggleCoupon(id: number, checked: boolean) {
+  couponNotice.value = ''
+  if (!checked) {
+    selectedCouponIds.value = selectedCouponIds.value.filter((x) => x !== id)
+    return
+  }
+  if (isCouponSelected(id) || selectedCouponIds.value.length >= maxCouponsPerOrder.value) return
+  selectedCouponIds.value = [...selectedCouponIds.value, id]
+  couponQuoteSuspended.value = false
+  quoteError.value = ''
+}
+
+/** 默认勾选最早到期的券，最多 max 张 */
+function applyDefaultCouponSelection() {
+  selectedCouponIds.value = availableCoupons.value.slice(0, maxCouponsPerOrder.value).map((c) => c.id)
+  couponQuoteSuspended.value = false
+  quoteError.value = ''
+}
+
+function clearCoupons() {
+  couponLoadSeq++
+  quoteSeq++
+  if (quoteTimer) clearTimeout(quoteTimer)
+  quoteTimer = null
+  availableCoupons.value = []
+  selectedCouponIds.value = []
+  subscriptionQuote.value = null
+  quoteLoading.value = false
+  quoteError.value = ''
+  couponQuoteSuspended.value = false
+}
+
+async function loadAvailableCoupons(): Promise<void> {
+  const seq = ++couponLoadSeq
+  let items: AvailableCoupon[] = []
+  let max = 0
+  try {
+    const res = await referralAPI.listAvailableCoupons()
+    items = [...(res?.items || [])].sort((a, b) =>
+      (Date.parse(a.expires_at) - Date.parse(b.expires_at)) || (a.id - b.id))
+    max = Math.max(0, Math.floor(Number(res?.max_coupons_per_order) || 0))
+  } catch {
+    // 取券失败按「无可用券」处理，确认页走原流程
+    items = []
+  }
+  if (seq !== couponLoadSeq) return
+  availableCoupons.value = max > 0 ? items : []
+  maxCouponsPerOrder.value = max
+  subscriptionQuote.value = null
+  applyDefaultCouponSelection()
+  scheduleQuote()
+}
+
+function couponErrorMessage(err: unknown): string {
+  const reason = extractApiErrorCode(err)
+  if (!reason || !COUPON_ERROR_REASONS.includes(reason)) return ''
+  return t(`referral.purchase.errors.${reason}`, (extractApiErrorMetadata(err) ?? {}) as Record<string, unknown>)
+}
+
+function scheduleQuote() {
+  if (quoteTimer) clearTimeout(quoteTimer)
+  quoteTimer = null
+  quoteSeq++ // 作废尚未返回的旧报价
+  if (!couponQuoteMode.value || !selectedPlan.value || !selectedMethod.value
+    || subscriptionQuote.value?.key === currentQuoteKey.value) {
+    quoteLoading.value = false
+    return
+  }
+  quoteLoading.value = true
+  quoteTimer = setTimeout(() => {
+    quoteTimer = null
+    void runQuote()
+  }, QUOTE_DEBOUNCE_MS)
+}
+
+async function runQuote() {
+  const plan = selectedPlan.value
+  if (!plan || !couponQuoteMode.value) return
+  const key = currentQuoteKey.value
+  const seq = ++quoteSeq
+  const paymentType = normalizeVisibleMethod(selectedMethod.value) || selectedMethod.value
+  try {
+    const res = await paymentAPI.quoteSubscription({
+      plan_id: plan.id,
+      payment_type: paymentType,
+      coupon_ids: sortedSelectedCouponIds.value,
+    })
+    if (seq !== quoteSeq) return
+    subscriptionQuote.value = { ...res.data, key }
+    quoteError.value = ''
+  } catch (err: unknown) {
+    if (seq !== quoteSeq) return
+    quoteError.value = couponErrorMessage(err)
+      || extractI18nErrorMessage(err, t, 'payment.errors', extractApiErrorMessage(err, t('referral.purchase.quoteFailed')))
+    subscriptionQuote.value = null
+    selectedCouponIds.value = []
+    couponQuoteSuspended.value = true
+  } finally {
+    if (seq === quoteSeq) quoteLoading.value = false
+  }
+}
+
+watch(() => selectedPlan.value?.id ?? null, (id) => {
+  couponNotice.value = ''
+  clearCoupons()
+  if (id !== null) void loadAvailableCoupons()
+})
+
+// 切换支付方式时，若之前因报价失败回落到原价，恢复默认选券再报价一次
+watch(selectedMethod, () => {
+  if (couponQuoteSuspended.value && availableCoupons.value.length > 0) applyDefaultCouponSelection()
+})
+
+watch([couponQuoteMode, currentQuoteKey], () => scheduleQuote())
+
+onBeforeUnmount(() => {
+  if (quoteTimer) clearTimeout(quoteTimer)
+})
 
 // Auto-switch to first available method when current selection can't handle the amount
 watch(() => [payBaseAmount.value, selectedMethod.value] as const, ([amt, method]) => {
@@ -901,7 +1162,9 @@ async function handleSubmitRecharge() {
 
 async function confirmSubscribe() {
   if (!selectedPlan.value || submitting.value) return
-  await createOrder(selectedPlan.value.price, 'subscription', selectedPlan.value.id)
+  if (!canSubmitSubscription.value) return
+  const couponIds = couponQuoteMode.value ? sortedSelectedCouponIds.value : []
+  await createOrder(selectedPlan.value.price, 'subscription', selectedPlan.value.id, { couponIds })
 }
 
 async function createOrder(orderAmount: number, orderType: OrderType, planId?: number, options: CreateOrderOptions = {}) {
@@ -916,6 +1179,7 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
       orderType,
       planId,
       renewSubscriptionId: renewTarget.value?.subscription.id,
+      couponIds: options.couponIds,
       origin: typeof window !== 'undefined' ? window.location.origin : '',
       isMobile: isMobileDevice(),
       isWechatBrowser: typeof window !== 'undefined' && /MicroMessenger/i.test(window.navigator.userAgent),
@@ -930,6 +1194,11 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
     }
 
     const result = await paymentStore.createOrder(payload) as CreateOrderResult & { resume_token?: string }
+    // 以服务端返回的抵扣/实付为准展示
+    const serverDiscount = Number(result.discount_amount ?? 0)
+    lastOrderDiscount.value = orderType === 'subscription' && serverDiscount > 0
+      ? { amount: serverDiscount, currency: result.currency || displayQuote.value?.currency || selectedCurrency.value }
+      : null
     const openWindow = (url: string) => {
       const win = window.open(url, 'paymentPopup', getPaymentPopupFeatures())
       if (!win || win.closed) {
@@ -1021,6 +1290,7 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
               orderType,
               planId,
               paymentType: visibleMethod,
+              couponIds: options.couponIds,
               attempted: options.mobileQrFallbackAttempted === true,
             },
           )
@@ -1039,6 +1309,7 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
           orderType,
           planId,
           paymentType: visibleMethod,
+          couponIds: options.couponIds,
           attempted: options.mobileQrFallbackAttempted === true,
         })
         if (!fallbackApplied) {
@@ -1056,6 +1327,16 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
     }
   } catch (err: unknown) {
     const apiErr = err as Record<string, unknown>
+    const couponMessage = orderType === 'subscription' ? couponErrorMessage(err) : ''
+    if (couponMessage) {
+      // 券在报价后被占用/到期/规则变化：刷新可用券并重新报价，提示用户确认后再下单
+      errorMessage.value = couponMessage
+      errorHintMessage.value = ''
+      await loadAvailableCoupons()
+      couponNotice.value = couponMessage
+      appStore.showError(couponMessage)
+      return
+    }
     if (apiErr.reason === 'TOO_MANY_PENDING') {
       const metadata = apiErr.metadata as Record<string, unknown> | undefined
       errorMessage.value = t('payment.errors.tooManyPending', { max: metadata?.max || '' })
@@ -1068,6 +1349,7 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
       orderType,
       planId,
       paymentType: requestType,
+      couponIds: options.couponIds,
       attempted: options.mobileQrFallbackAttempted === true,
     })) {
       return
@@ -1095,6 +1377,7 @@ interface MobileQrFallbackContext {
   orderType: OrderType
   planId?: number
   paymentType: string
+  couponIds?: number[]
   attempted: boolean
 }
 
@@ -1144,6 +1427,7 @@ async function attemptMobileQrFallback(err: unknown, context: MobileQrFallbackCo
       orderType: context.orderType,
       planId: context.planId,
       renewSubscriptionId: renewTarget.value?.subscription.id,
+      couponIds: context.couponIds,
       origin: typeof window !== 'undefined' ? window.location.origin : '',
       isMobile: false,
       isWechatBrowser: false,

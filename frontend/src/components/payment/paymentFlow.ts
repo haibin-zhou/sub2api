@@ -83,6 +83,8 @@ export interface BuildCreateOrderPayloadInput {
   planId?: number
   /** Goreach 专属席位续费目标订阅（仅订阅订单） */
   renewSubscriptionId?: number
+  /** 订阅减免券（仅订阅订单，空数组不发送） */
+  couponIds?: number[]
   origin?: string
   isMobile: boolean
   isWechatBrowser: boolean
@@ -143,6 +145,9 @@ export function buildCreateOrderPayload(input: BuildCreateOrderPayloadInput): Cr
   }
   if (input.renewSubscriptionId && input.orderType === 'subscription') {
     payload.renew_subscription_id = input.renewSubscriptionId
+  }
+  if (input.couponIds && input.couponIds.length > 0 && input.orderType === 'subscription') {
+    payload.coupon_ids = [...input.couponIds]
   }
   if (normalizedOrigin) {
     payload.return_url = `${normalizedOrigin}/payment/result`

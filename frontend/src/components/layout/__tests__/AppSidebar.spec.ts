@@ -135,3 +135,22 @@ describe('AppSidebar distributor entry', () => {
     expect(componentSource).toContain('distributorStore.reset()')
   })
 })
+
+describe('AppSidebar referral entries', () => {
+  it('shows the user 邀请有礼 entry only when the referral store says visible', () => {
+    expect(componentSource).toContain('const flagReferral = () => referralStore.visible')
+    expect(componentSource).toMatch(/path: '\/referral', label: t\('nav\.referral'\)[^\n]*featureFlag: flagReferral/)
+  })
+
+  it('loads referral eligibility on login and resets on user change', () => {
+    expect(componentSource).toContain('void referralStore.load()')
+    expect(componentSource).toContain('referralStore.reset()')
+  })
+
+  it('adds the admin 邀请裂变 group with rewards / coupons / settings', () => {
+    expect(componentSource).toMatch(/path: '\/admin\/referral',\n\s*label: t\('nav\.referralAdmin'\)/)
+    expect(componentSource).toContain("{ path: '/admin/referral/rewards', label: t('nav.referralRewards')")
+    expect(componentSource).toContain("{ path: '/admin/referral/coupons', label: t('nav.referralCoupons')")
+    expect(componentSource).toContain("{ path: '/admin/referral/settings', label: t('nav.referralSettings')")
+  })
+})

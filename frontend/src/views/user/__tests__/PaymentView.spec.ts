@@ -25,6 +25,8 @@ const showError = vi.hoisted(() => vi.fn())
 const showInfo = vi.hoisted(() => vi.fn())
 const showWarning = vi.hoisted(() => vi.fn())
 const getCheckoutInfo = vi.hoisted(() => vi.fn())
+const quoteSubscription = vi.hoisted(() => vi.fn())
+const listAvailableCoupons = vi.hoisted(() => vi.fn().mockResolvedValue({ items: [], max_coupons_per_order: 3 }))
 const bridgeInvoke = vi.hoisted(() => vi.fn())
 const translate = vi.hoisted(() => vi.fn((key: string) => key))
 // Public settings live in a reactive holder so tests can flip feature flags after mount
@@ -104,7 +106,13 @@ vi.mock('@/stores', async () => {
 vi.mock('@/api/payment', () => ({
   paymentAPI: {
     getCheckoutInfo,
+    quoteSubscription,
   },
+}))
+
+vi.mock('@/api/referral', () => ({
+  referralAPI: { listAvailableCoupons },
+  default: { listAvailableCoupons },
 }))
 
 vi.mock('@/utils/device', () => ({
@@ -1026,5 +1034,166 @@ describe('PaymentView Goreach seat renewal', () => {
   it('shows no seat block for customers without seats', async () => {
     const wrapper = await mountSeatView({}, [])
     expect(wrapper.find('[data-testid="my-seats"]').exists()).toBe(false)
+  })
+})
+
+describe('PaymentView subscription coupons (quote-driven)', () => {
+  const coupons = [
+    { id: 14, face_usd: 5, expires_at: '2027-02-10T00:00:00Z' },
+    { id: 11, face_usd: 5, expires_at: '2027-01-30T00:00:00Z' },
+    { id: 12, face_usd: 5, expires_at: '2027-01-31T00:00:00Z' },
+    { id: 13, face_usd: 5, expires_at: '2027-02-01T00:00:00Z' },
+  ]
+  const hkdMethod = { currency: 'HKD', fee_rate: 1.5 }
+  const hkdCheckout = { recharge_fee_rate: 1.5 }
+  const hkdPlan = { id: 7, price: 350 }
+
+  function quoteFor(ids: number[]) {
+    const discount = Math.round(ids.length * 5 * 7.82 * 100) / 100
+    const base = Math.round((350 - discount) * 100) / 100
+    const fee = Math.ceil(base * 1.5) / 100
+    return {
+      currency: 'HKD', plan_price: 350, original_amount: 350, discount_amount: discount, fee_amount: fee,
+      pay_amount: Math.round((base + fee) * 100) / 100, coupons_applied: [...ids].sort((a, b) => a - b), max_coupons: 3, coupon_face_usd: 5,
+    }
+  }
+
+  const settleQuote = async () => {
+    await new Promise((r) => setTimeout(r, 260))
+    await flushPromises()
+  }
+  const payButton = (wrapper: Awaited<ReturnType<typeof mountSubscriptionConfirm>>) =>
+    wrapper.findAll('button').find((b) => b.classes().includes('py-3'))!
+
+  beforeEach(() => {
+    listAvailableCoupons.mockReset().mockResolvedValue({ items: coupons, max_coupons_per_order: 3 })
+    quoteSubscription.mockReset().mockImplementation(async (req: { coupon_ids?: number[] }) => ({ data: quoteFor(req.coupon_ids ?? []) }))
+  })
+
+  afterEach(() => {
+    listAvailableCoupons.mockReset().mockResolvedValue({ items: [], max_coupons_per_order: 3 })
+    subscriptionState.activeSubscriptions = []
+  })
+
+  it('without available coupons the confirm step is unchanged and never quotes', async () => {
+    listAvailableCoupons.mockResolvedValue({ items: [], max_coupons_per_order: 3 })
+    const wrapper = await mountSubscriptionConfirm({ checkout: hkdCheckout, method: hkdMethod, plan: hkdPlan })
+    await settleQuote()
+    expect(wrapper.find('[data-testid="coupon-section"]').exists()).toBe(false)
+    expect(quoteSubscription).not.toHaveBeenCalled()
+    expect(payButton(wrapper).text()).toContain(formatPaymentAmount(355.25, 'HKD'))
+  })
+
+  it('defaults to the earliest-expiring coupons up to the max and shows quote amounts', async () => {
+    const wrapper = await mountSubscriptionConfirm({ checkout: hkdCheckout, method: hkdMethod, plan: hkdPlan })
+    await settleQuote()
+    const section = wrapper.get('[data-testid="coupon-section"]')
+    expect(section.findAll('[data-testid^="coupon-option-"]')).toHaveLength(4)
+    const checked = (id: number) => (wrapper.get(`[data-testid="coupon-checkbox-${id}"]`).element as HTMLInputElement).checked
+    expect([11, 12, 13].every(checked)).toBe(true)
+    expect(checked(14)).toBe(false)
+    // max enforced: the 4th checkbox is disabled while 3 are selected
+    expect((wrapper.get('[data-testid="coupon-checkbox-14"]').element as HTMLInputElement).disabled).toBe(true)
+
+    expect(quoteSubscription).toHaveBeenCalledTimes(1)
+    expect(quoteSubscription).toHaveBeenCalledWith({ plan_id: 7, payment_type: 'wxpay', coupon_ids: [11, 12, 13] })
+    const q = quoteFor([11, 12, 13])
+    expect(wrapper.get('[data-testid="quote-original"]').text()).toContain(formatPaymentAmount(350, 'HKD'))
+    expect(wrapper.get('[data-testid="quote-original"]').classes()).toContain('line-through')
+    expect(wrapper.get('[data-testid="quote-discount"]').text()).toContain(formatPaymentAmount(q.discount_amount, 'HKD'))
+    expect(wrapper.get('[data-testid="quote-fee"]').text()).toContain(formatPaymentAmount(q.fee_amount, 'HKD'))
+    expect(wrapper.get('[data-testid="quote-pay"]').text()).toContain(formatPaymentAmount(q.pay_amount, 'HKD'))
+    expect(payButton(wrapper).text()).toContain(formatPaymentAmount(q.pay_amount, 'HKD'))
+    expect(payButton(wrapper).text()).not.toContain(formatPaymentAmount(355.25, 'HKD'))
+  })
+
+  it('re-quotes (debounced) when the selection changes', async () => {
+    const wrapper = await mountSubscriptionConfirm({ checkout: hkdCheckout, method: hkdMethod, plan: hkdPlan })
+    await settleQuote()
+    quoteSubscription.mockClear()
+    await wrapper.get('[data-testid="coupon-checkbox-13"]').setValue(false)
+    await wrapper.get('[data-testid="coupon-checkbox-12"]').setValue(false)
+    expect(wrapper.find('[data-testid="quote-loading"]').exists()).toBe(true)
+    expect((payButton(wrapper).element as HTMLButtonElement).disabled).toBe(true)
+    await settleQuote()
+    expect(quoteSubscription).toHaveBeenCalledTimes(1)
+    expect(quoteSubscription).toHaveBeenCalledWith({ plan_id: 7, payment_type: 'wxpay', coupon_ids: [11] })
+    expect(payButton(wrapper).text()).toContain(formatPaymentAmount(quoteFor([11]).pay_amount, 'HKD'))
+    expect((payButton(wrapper).element as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('sends coupon_ids on create and shows the server discount afterwards', async () => {
+    const wrapper = await mountSubscriptionConfirm({ checkout: hkdCheckout, method: hkdMethod, plan: hkdPlan })
+    await settleQuote()
+    createOrder.mockResolvedValue({
+      order_id: 9, amount: 350, pay_amount: 236.19, discount_amount: 117.3, currency: 'HKD', fee_rate: 1.5,
+      expires_at: '2099-01-01T00:10:00.000Z', payment_type: 'wxpay', pay_url: 'https://pay.example/x', result_type: 'order_created',
+    })
+    window.open = vi.fn(() => ({ closed: false }) as unknown as Window)
+    await payButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ plan_id: 7, order_type: 'subscription', coupon_ids: [11, 12, 13] }))
+    expect(wrapper.get('[data-testid="order-discount"]').text()).toContain('referral.purchase.orderDiscount')
+  })
+
+  it('on quote error shows the message and falls back to no coupons', async () => {
+    quoteSubscription.mockRejectedValue({ reason: 'COUPON_NOT_APPLICABLE', message: 'raw', metadata: { currency: 'EUR' } })
+    const wrapper = await mountSubscriptionConfirm({ checkout: hkdCheckout, method: hkdMethod, plan: hkdPlan })
+    await settleQuote()
+    createOrder.mockResolvedValue({ order_id: 1, amount: 350, pay_amount: 355.25, fee_rate: 1.5, expires_at: '', payment_type: 'wxpay', pay_url: 'https://pay.example/x' })
+    expect(wrapper.get('[data-testid="coupon-quote-error"]').text()).toContain('referral.purchase.errors.COUPON_NOT_APPLICABLE')
+    expect([11, 12, 13, 14].some((id) => (wrapper.get(`[data-testid="coupon-checkbox-${id}"]`).element as HTMLInputElement).checked)).toBe(false)
+    expect(payButton(wrapper).text()).toContain(formatPaymentAmount(355.25, 'HKD'))
+    await payButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(createOrder).toHaveBeenCalledWith(expect.not.objectContaining({ coupon_ids: expect.anything() }))
+  })
+
+  it('on COUPON_INVALID from create refreshes coupons, re-quotes and explains', async () => {
+    const wrapper = await mountSubscriptionConfirm({ checkout: hkdCheckout, method: hkdMethod, plan: hkdPlan })
+    await settleQuote()
+    createOrder.mockRejectedValueOnce({ reason: 'COUPON_INVALID', message: 'coupon has been used or expired', metadata: { coupon_id: 11 } })
+    listAvailableCoupons.mockResolvedValue({ items: coupons.filter((c) => c.id !== 11), max_coupons_per_order: 3 })
+    quoteSubscription.mockClear()
+    await payButton(wrapper).trigger('click')
+    await settleQuote()
+    expect(listAvailableCoupons).toHaveBeenCalledTimes(2)
+    expect(showError).toHaveBeenCalledWith('referral.purchase.errors.COUPON_INVALID')
+    expect(wrapper.get('[data-testid="coupon-notice"]').text()).toContain('referral.purchase.errors.COUPON_INVALID')
+    expect(quoteSubscription).toHaveBeenCalledWith({ plan_id: 7, payment_type: 'wxpay', coupon_ids: [12, 13, 14] })
+    expect(wrapper.findAll('[data-testid^="coupon-option-"]')).toHaveLength(3)
+  })
+
+  it('uses the quoted pay amount for the selected method min/max check', async () => {
+    // 原价 355.25 超出单笔上限 300；用 3 张券后实付约 236，可下单
+    const wrapper = await mountSubscriptionConfirm({ checkout: hkdCheckout, method: { ...hkdMethod, single_max: 300 }, plan: hkdPlan })
+    await settleQuote()
+    expect((payButton(wrapper).element as HTMLButtonElement).disabled).toBe(false)
+    for (const id of [11, 12, 13]) await wrapper.get(`[data-testid="coupon-checkbox-${id}"]`).setValue(false)
+    await settleQuote()
+    expect((payButton(wrapper).element as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('seat renewal keeps renew_subscription_id together with coupon_ids', async () => {
+    subscriptionState.activeSubscriptions = [{
+      id: 101, user_id: 1, group_id: 11, status: 'active', expires_at: '2099-01-10T00:00:00Z',
+      group: { id: 11, name: 'Standard:alice@x.com', platform: 'anthropic' },
+    }]
+    createOrder.mockReset().mockResolvedValue({ order_id: 1, amount: 350, pay_amount: 236.19, discount_amount: 117.3, currency: 'HKD', fee_rate: 1.5, expires_at: '', payment_type: 'wxpay', pay_url: 'https://pay.example/x' })
+    routeState.path = '/purchase'
+    routeState.query = { tab: 'subscription', group: '11' }
+    const base = checkoutInfoWithPlansFixture({ checkout: hkdCheckout, method: hkdMethod }).data
+    getCheckoutInfo.mockReset().mockResolvedValue({ data: { ...base, plans: [{ ...base.plans[0], id: 1, group_id: 5, name: 'Standard', group_name: 'Standard', group_platform: 'anthropic', price: 350 }] } })
+    window.localStorage.clear()
+    const wrapper = shallowMount(PaymentView, {
+      global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Teleport: true, Transition: false } },
+    })
+    await flushPromises()
+    await flushPromises()
+    await settleQuote()
+    expect(wrapper.get('[data-testid="renew-target"]').exists()).toBe(true)
+    await payButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ plan_id: 1, renew_subscription_id: 101, coupon_ids: [11, 12, 13] }))
   })
 })

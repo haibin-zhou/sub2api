@@ -9,6 +9,7 @@ import promptAudit from './promptAudit'
 import plugins from './plugins'
 import expiring from './expiring'
 import distribution from './distribution'
+import referral from './referral'
 
 export default {
   ...overview,
@@ -22,4 +23,5 @@ export default {
   ...plugins,
   ...expiring,
   ...distribution,
+  ...referral,
 }

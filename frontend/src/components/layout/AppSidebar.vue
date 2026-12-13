@@ -219,7 +219,7 @@
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useAdminSettingsStore, useAppStore, useAuthStore, useDistributorStore, useOnboardingStore } from '@/stores'
+import { useAdminSettingsStore, useAppStore, useAuthStore, useDistributorStore, useOnboardingStore, useReferralStore } from '@/stores'
 import VersionBadge from '@/components/common/VersionBadge.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { sanitizeSvg } from '@/utils/sanitize'
@@ -277,6 +277,7 @@ const router = useRouter()
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const distributorStore = useDistributorStore()
+const referralStore = useReferralStore()
 const onboardingStore = useOnboardingStore()
 const adminSettingsStore = useAdminSettingsStore()
 const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
@@ -764,6 +765,8 @@ const purchaseNavLabel = computed(() => {
 })
 const flagAffiliate = makeSidebarFlag(FeatureFlags.affiliate)
 const flagDistributor = () => distributorStore.isDistributor
+// 邀请有礼：裂变开启且本人有邀请资格（已有付费订阅、非认证分销商）时才显示
+const flagReferral = () => referralStore.visible
 const flagRiskControl = makeSidebarFlag(FeatureFlags.riskControl)
 const flagPluginManagement = makeSidebarFlag(FeatureFlags.pluginManagement)
 const flagMCP = makeSidebarFlag(FeatureFlags.mcp)
@@ -794,6 +797,7 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     { path: '/redeem', label: t('nav.redeem'), icon: GiftIcon, hideInSimpleMode: true },
     { path: '/affiliate', label: t('nav.affiliate'), icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagAffiliate },
     { path: '/distributor', label: t('nav.distributorCenter'), icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagDistributor },
+    { path: '/referral', label: t('nav.referral'), icon: GiftIcon, hideInSimpleMode: true, featureFlag: flagReferral },
     { path: '/profile', label: t('nav.profile'), icon: UserIcon },
     { path: '/settings/mcp', label: t('mcp.title'), icon: MCPIcon, featureFlag: flagMCP },
     ...customMenuItemsForUser.value.map((item): NavItem => ({
@@ -906,6 +910,19 @@ const adminNavItems = computed((): NavItem[] => {
         { path: '/admin/distribution/commissions', label: t('nav.distributionCommissions'), icon: OrderIcon },
         { path: '/admin/distribution/statements', label: t('nav.distributionStatements'), icon: CreditCardIcon },
         { path: '/admin/distribution/settings', label: t('nav.distributionSettings'), icon: CreditCardIcon },
+      ],
+    },
+    // 邀请裂变（老用户邀请得订阅减免券）：仅超级管理员，不在运营管理员白名单内
+    {
+      path: '/admin/referral',
+      label: t('nav.referralAdmin'),
+      icon: GiftIcon,
+      hideInSimpleMode: true,
+      expandOnly: true,
+      children: [
+        { path: '/admin/referral/rewards', label: t('nav.referralRewards'), icon: OrderIcon },
+        { path: '/admin/referral/coupons', label: t('nav.referralCoupons'), icon: TicketIcon },
+        { path: '/admin/referral/settings', label: t('nav.referralSettings'), icon: CogIcon },
       ],
     },
     {
@@ -1034,12 +1051,18 @@ if (
   document.documentElement.classList.add('dark')
 }
 
-// 分销中心入口：登录后加载一次分销商身份；用户切换/登出时重置（避免串号）。
+// 分销中心 / 邀请有礼入口：登录后各加载一次身份与资格；用户切换/登出时重置（避免串号）。
 watch(
   () => authStore.user?.id ?? null,
   (id, prev) => {
-    if (prev !== undefined && id !== prev) distributorStore.reset()
-    if (id !== null) void distributorStore.load()
+    if (prev !== undefined && id !== prev) {
+      distributorStore.reset()
+      referralStore.reset()
+    }
+    if (id !== null) {
+      void distributorStore.load()
+      void referralStore.load()
+    }
   },
   { immediate: true }
 )

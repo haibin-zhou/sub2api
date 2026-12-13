@@ -491,3 +491,18 @@ describe('readPaymentRecoverySnapshot', () => {
     expect(restored?.paymentEnv).toBe('')
   })
 })
+
+describe('buildCreateOrderPayload coupon_ids', () => {
+  const base = { amount: 350, paymentType: 'airwallex', origin: '', isMobile: false, isWechatBrowser: false }
+
+  it('attaches coupon_ids to subscription orders', () => {
+    const payload = buildCreateOrderPayload({ ...base, orderType: 'subscription', planId: 3, couponIds: [11, 14] })
+    expect(payload.coupon_ids).toEqual([11, 14])
+  })
+
+  it('omits coupon_ids when empty or for balance orders', () => {
+    expect(buildCreateOrderPayload({ ...base, orderType: 'subscription', planId: 3, couponIds: [] })).not.toHaveProperty('coupon_ids')
+    expect(buildCreateOrderPayload({ ...base, orderType: 'subscription', planId: 3 })).not.toHaveProperty('coupon_ids')
+    expect(buildCreateOrderPayload({ ...base, orderType: 'balance', couponIds: [11] })).not.toHaveProperty('coupon_ids')
+  })
+})

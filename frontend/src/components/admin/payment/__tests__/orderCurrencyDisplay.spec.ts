@@ -11,7 +11,7 @@ vi.mock('vue-i18n', async () => {
   return {
     ...actual,
     useI18n: () => ({
-      t: (key: string) => key,
+      t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key),
     }),
   }
 })
@@ -100,11 +100,12 @@ describe('admin order currency display', () => {
   })
 
   it('renders payment currency consistently in the shared order table', () => {
+    // 「到账」行只对余额充值有意义（USD 到账额度）；订阅单见下方用例。
     const wrapper = mount(OrderTable, {
       props: {
         orders: [
-          orderFactory({ id: 1, currency: 'USD', amount: 100, pay_amount: 108 }),
-          orderFactory({ id: 2, currency: 'CNY', amount: 100, pay_amount: 108 }),
+          orderFactory({ id: 1, currency: 'USD', amount: 100, pay_amount: 108, order_type: 'balance' }),
+          orderFactory({ id: 2, currency: 'CNY', amount: 100, pay_amount: 108, order_type: 'balance' }),
         ],
         loading: false,
         showUser: true,
@@ -149,5 +150,41 @@ describe('admin order currency display', () => {
     expect(text).toContain('$108.00')
     expect(text).toContain('¥108.00')
     expect(text).toContain('$100.00')
+  })
+})
+
+describe('shared order table: subscription discount', () => {
+  const mountTable = (orders: PaymentOrder[]) => mount(OrderTable, {
+    props: { orders, loading: false },
+    global: {
+      stubs: { DataTable: DataTableStub, OrderStatusBadge: true },
+    },
+  })
+
+  it('shows 抵扣 in the order currency for discounted subscription orders and no USD credited line', () => {
+    const wrapper = mountTable([
+      orderFactory({ id: 7, order_type: 'subscription', currency: 'HKD', amount: 350, pay_amount: 236.19, fee_rate: 1.5, discount_amount: 117.3 }),
+    ])
+    const discount = wrapper.get('[data-testid="order-discount-7"]')
+    expect(discount.text()).toContain('referral.order.discount')
+    expect(discount.text()).toContain('HK$117.30')
+    expect(wrapper.text()).not.toContain('payment.orders.creditedAmount')
+    expect(wrapper.text()).not.toContain('$350.00')
+  })
+
+  it('never shows the credited line for subscription orders without discount', () => {
+    const wrapper = mountTable([
+      orderFactory({ id: 8, order_type: 'subscription', currency: 'HKD', amount: 350, pay_amount: 355.25, discount_amount: 0 }),
+    ])
+    expect(wrapper.find('[data-testid="order-discount-8"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('payment.orders.creditedAmount')
+  })
+
+  it('keeps the credited line for balance orders', () => {
+    const wrapper = mountTable([
+      orderFactory({ id: 9, order_type: 'balance', currency: 'CNY', amount: 100, pay_amount: 108, discount_amount: 0 }),
+    ])
+    expect(wrapper.text()).toContain('payment.orders.creditedAmount')
+    expect(wrapper.text()).toContain('$100.00')
   })
 })

@@ -3,6 +3,8 @@
  * Used by AdminOrderDetail, AdminOrderTable, AdminRefundDialog, AdminOrdersView, etc.
  */
 
+import { formatPaymentAmount } from './currency'
+
 const STATUS_BADGE_MAP: Record<string, string> = {
   PENDING: 'badge-warning',
   PAID: 'badge-info',
@@ -32,4 +34,32 @@ export function canRefund(status: string): boolean {
 export function formatOrderDateTime(dateStr: string): string {
   if (!dateStr) return '-'
   return new Date(dateStr).toLocaleString()
+}
+
+interface OrderAmountFields {
+  order_type?: string
+  currency?: string
+  amount: number
+  pay_amount: number
+  discount_amount?: number
+  bonus_amount?: number
+}
+
+/**
+ * 订阅减免券抵扣额（订单网关币种，如 HK$117.30）；非订阅单或无抵扣返回空串。
+ */
+export function orderCouponDiscount(order: OrderAmountFields): string {
+  if (order.order_type !== 'subscription') return ''
+  const discount = Number(order.discount_amount ?? 0)
+  if (!Number.isFinite(discount) || discount <= 0) return ''
+  return formatPaymentAmount(discount, order.currency)
+}
+
+/**
+ * 「到账 $amount」行只对余额充值有意义（到账的是美元额度）。订阅单的 amount 是套餐价、
+ * pay_amount 是网关币种实付（含换算/抵扣/手续费），两者不同不代表「到账」，不显示该行。
+ */
+export function showCreditedAmountLine(order: OrderAmountFields): boolean {
+  if (order.order_type === 'subscription') return false
+  return order.amount !== order.pay_amount || (order.bonus_amount ?? 0) > 0
 }

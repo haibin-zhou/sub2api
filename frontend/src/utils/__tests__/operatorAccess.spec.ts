@@ -20,6 +20,13 @@ describe('operator admin path access', () => {
     }
   })
 
+  it('keeps the referral admin pages super-admin only', () => {
+    for (const p of ['/admin/referral', '/admin/referral/rewards', '/admin/referral/coupons', '/admin/referral/settings']) {
+      expect(isOperatorAdminPath(p)).toBe(false)
+    }
+    expect(routerSource).toMatch(/path: '\/admin\/referral\/rewards',[\s\S]*?requiresAdmin: true/)
+  })
+
   it('lands operators on account management', () => {
     expect(OPERATOR_HOME_PATH).toBe('/admin/accounts')
     expect(isOperatorAdminPath(OPERATOR_HOME_PATH)).toBe(true)

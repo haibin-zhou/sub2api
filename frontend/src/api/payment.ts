@@ -11,7 +11,9 @@ import type {
   CheckoutInfoResponse,
   CreateOrderRequest,
   CreateOrderResult,
-  PaymentOrder
+  PaymentOrder,
+  SubscriptionQuote,
+  SubscriptionQuoteRequest
 } from '@/types/payment'
 import type { BasePaginationResponse } from '@/types'
 
@@ -61,6 +63,11 @@ export const paymentAPI = {
   /** Get payment method limits and fee rates */
   getLimits() {
     return apiClient.get<MethodLimitsResponse>('/payment/limits')
+  },
+
+  /** Quote a subscription order (optionally with coupons) without creating it */
+  quoteSubscription(data: SubscriptionQuoteRequest) {
+    return apiClient.post<SubscriptionQuote>('/payment/subscription-quote', data)
   },
 
   /** Create a new payment order */
