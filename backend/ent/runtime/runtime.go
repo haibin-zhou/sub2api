@@ -985,6 +985,10 @@ func init() {
 	distributorDescCertifiedAt := distributorFields[8].Descriptor()
 	// distributor.DefaultCertifiedAt holds the default value on creation for the certified_at field.
 	distributor.DefaultCertifiedAt = distributorDescCertifiedAt.Default.(func() time.Time)
+	// distributorDescActiveSince is the schema descriptor for active_since field.
+	distributorDescActiveSince := distributorFields[9].Descriptor()
+	// distributor.DefaultActiveSince holds the default value on creation for the active_since field.
+	distributor.DefaultActiveSince = distributorDescActiveSince.Default.(func() time.Time)
 	distributorcommissionMixin := schema.DistributorCommission{}.Mixin()
 	distributorcommissionMixinFields0 := distributorcommissionMixin[0].Fields()
 	_ = distributorcommissionMixinFields0

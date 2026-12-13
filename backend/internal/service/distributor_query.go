@@ -46,9 +46,9 @@ type CommissionView struct {
 	ID               int64     `json:"id"`
 	DistributorID    int64     `json:"distributor_id"`
 	DistributorEmail string    `json:"distributor_email"`
-	InviteeUserID    int64     `json:"invitee_user_id"`
-	InviteeEmail     string    `json:"invitee_email"` // 分销商端脱敏
-	OrderID          int64     `json:"order_id"`
+	InviteeUserID    int64     `json:"invitee_user_id,omitempty"` // 分销商端不返回
+	InviteeEmail     string    `json:"invitee_email"`             // 分销商端脱敏
+	OrderID          int64     `json:"order_id,omitempty"`        // 分销商端不返回
 	PlanID           *int64    `json:"plan_id"`
 	PlanName         string    `json:"plan_name"`
 	Tier             string    `json:"tier"`
@@ -62,20 +62,28 @@ type CommissionView struct {
 }
 
 type StatementView struct {
-	ID               int64                        `json:"id"`
-	DistributorID    int64                        `json:"distributor_id"`
-	DistributorEmail string                       `json:"distributor_email"`
-	Period           string                       `json:"period"`
-	SettleDate       string                       `json:"settle_date"`
-	CommissionCount  int                          `json:"commission_count"`
-	CommissionUSD    float64                      `json:"commission_usd"`
-	AdjustmentUSD    float64                      `json:"adjustment_usd"`
-	TotalUSD         float64                      `json:"total_usd"`
-	Adjustments      []domain.StatementAdjustment `json:"adjustments"`
-	Status           string                       `json:"status"`
-	PaidAt           *time.Time                   `json:"paid_at"`
-	BalanceRecordID  *int64                       `json:"balance_record_id"`
-	Items            []CommissionView             `json:"items,omitempty"`
+	ID               int64                     `json:"id"`
+	DistributorID    int64                     `json:"distributor_id"`
+	DistributorEmail string                    `json:"distributor_email"`
+	Period           string                    `json:"period"`
+	SettleDate       string                    `json:"settle_date"`
+	CommissionCount  int                       `json:"commission_count"`
+	CommissionUSD    float64                   `json:"commission_usd"`
+	AdjustmentUSD    float64                   `json:"adjustment_usd"`
+	TotalUSD         float64                   `json:"total_usd"`
+	Adjustments      []StatementAdjustmentView `json:"adjustments"`
+	Status           string                    `json:"status"`
+	PaidAt           *time.Time                `json:"paid_at"`
+	BalanceRecordID  *int64                    `json:"balance_record_id"`
+	Items            []CommissionView          `json:"items,omitempty"`
+}
+
+// StatementAdjustmentView 账单调整项视图；分销商端不返回操作人 By。
+type StatementAdjustmentView struct {
+	AmountUSD float64   `json:"amount_usd"`
+	Reason    string    `json:"reason"`
+	By        int64     `json:"by,omitempty"`
+	At        time.Time `json:"at"`
 }
 
 type DistributorOverview struct {
@@ -365,6 +373,7 @@ func (s *DistributorService) buildCommissionViews(ctx context.Context, list []*d
 			Status: c.Status, VoidReason: c.VoidReason, StatementID: c.StatementID}
 		if mask {
 			v.InviteeEmail = maskEmail(v.InviteeEmail)
+			v.InviteeUserID, v.OrderID = 0, 0
 		}
 		if c.PlanID != nil {
 			v.PlanName = plans[*c.PlanID]
@@ -402,7 +411,8 @@ func (s *DistributorService) ListCommissions(ctx context.Context, f CommissionFi
 	return views, total, err
 }
 
-func (s *DistributorService) buildStatementViews(ctx context.Context, list []*dbent.DistributorStatement) ([]StatementView, error) {
+// buildStatementViews forDistributor=true 时隐藏调整项操作人。
+func (s *DistributorService) buildStatementViews(ctx context.Context, list []*dbent.DistributorStatement, forDistributor bool) ([]StatementView, error) {
 	ids := make([]int64, len(list))
 	for i, st := range list {
 		ids[i] = st.DistributorID
@@ -415,17 +425,26 @@ func (s *DistributorService) buildStatementViews(ctx context.Context, list []*db
 	for _, st := range list {
 		v := StatementView{ID: st.ID, DistributorID: st.DistributorID, Period: st.Period, SettleDate: st.SettleDate,
 			CommissionCount: st.CommissionCount, CommissionUSD: st.CommissionUsd, AdjustmentUSD: st.AdjustmentUsd,
-			TotalUSD: st.TotalUsd, Adjustments: st.Adjustments, Status: st.Status, PaidAt: st.PaidAt,
-			BalanceRecordID: st.BalanceRecordID}
-		if v.Adjustments == nil {
-			v.Adjustments = []domain.StatementAdjustment{}
-		}
+			TotalUSD: st.TotalUsd, Adjustments: adjustmentViews(st.Adjustments, forDistributor), Status: st.Status,
+			PaidAt: st.PaidAt, BalanceRecordID: st.BalanceRecordID}
 		if u := users[st.DistributorID]; u != nil {
 			v.DistributorEmail = u.Email
 		}
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+func adjustmentViews(list []domain.StatementAdjustment, hideBy bool) []StatementAdjustmentView {
+	out := make([]StatementAdjustmentView, 0, len(list))
+	for _, a := range list {
+		v := StatementAdjustmentView{AmountUSD: a.AmountUSD, Reason: a.Reason, By: a.By, At: a.At}
+		if hideBy {
+			v.By = 0
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 // ListStatements 按 id 倒序分页列出账单；pageSize<=0 表示不分页（仅供导出使用）。
@@ -456,7 +475,7 @@ func (s *DistributorService) ListStatements(ctx context.Context, f StatementFilt
 	if err != nil {
 		return nil, 0, err
 	}
-	views, err := s.buildStatementViews(ctx, list)
+	views, err := s.buildStatementViews(ctx, list, f.ForDistributor)
 	return views, total, err
 }
 
@@ -472,7 +491,7 @@ func (s *DistributorService) GetStatement(ctx context.Context, id int64, distrib
 	} else if err != nil {
 		return nil, err
 	}
-	views, err := s.buildStatementViews(ctx, []*dbent.DistributorStatement{st})
+	views, err := s.buildStatementViews(ctx, []*dbent.DistributorStatement{st}, distributorID != nil)
 	if err != nil {
 		return nil, err
 	}

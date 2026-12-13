@@ -81,6 +81,15 @@ func (f *distFixture) order(u *dbent.User, planID int64, status string, complete
 	return o
 }
 
+// certify 认证分销商并把 active_since 回拨到 2026-01-01，便于构造“认证后历史订单”场景。
+func (f *distFixture) certify(uid, adminID int64, in DistributorInput) (*dbent.Distributor, error) {
+	d, err := f.svc.Certify(f.ctx, uid, adminID, in)
+	if err != nil {
+		return d, err
+	}
+	return f.c.Distributor.UpdateOneID(uid).SetActiveSince(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)).Save(f.ctx)
+}
+
 func TestAccrueForOrder_FirstSubscriptionOnly(t *testing.T) {
 	f := newDistFixture(t)
 	d, buyer := f.user("d@x.com"), f.user("b@x.com")
@@ -167,7 +176,7 @@ func TestVoidCommission_OnlyPending(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, c)
 	require.NoError(t, f.svc.VoidCommission(f.ctx, c.ID, "自购"))
-	require.ErrorIs(t, f.svc.VoidCommission(f.ctx, c.ID, "x"), ErrDistributorCommissionNotPending)
+	require.ErrorIs(t, f.svc.VoidCommission(f.ctx, c.ID, "x"), ErrDistributorCommissionNotVoidable)
 }
 
 func TestAccrueForOrder_SkipsWhenDisabled(t *testing.T) {
@@ -305,4 +314,168 @@ func TestVoidCommission_NotFound(t *testing.T) {
 
 func TestPaymentService_AccrueHookIgnoresNilService(t *testing.T) {
 	require.NotPanics(t, func() { (&PaymentService{}).accrueDistributorCommission(context.Background(), 1) })
+}
+
+// ---- B1：不追溯认证前 / 暂停期 / 关闭期订单 ----
+
+func TestAccrueForOrder_SkipsOrderCompletedBeforeCertification(t *testing.T) {
+	f := newDistFixture(t)
+	d, b := f.user("d@x.com"), f.user("b@x.com")
+	f.aff.inviter[b.ID] = d.ID
+	o := f.order(b, 1, OrderStatusCompleted, f.now.Add(-time.Hour))
+	dist, err := f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	require.NoError(t, err)
+	require.Equal(t, f.now.Unix(), dist.ActiveSince.Unix())
+	c, err := f.svc.AccrueForOrder(f.ctx, o.ID)
+	require.NoError(t, err)
+	require.Nil(t, c, "认证前完成的订单不计佣")
+}
+
+func TestAccrueForOrder_SuspendedPeriodNotRetroactive(t *testing.T) {
+	f := newDistFixture(t)
+	d, b1, b2 := f.user("d@x.com"), f.user("b1@x.com"), f.user("b2@x.com")
+	start := f.now
+	_, err := f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	require.NoError(t, err)
+	f.aff.inviter[b1.ID], f.aff.inviter[b2.ID] = d.ID, d.ID
+
+	f.now = start.Add(24 * time.Hour)
+	_, err = f.svc.Update(f.ctx, d.ID, DistributorInput{Status: DistributorStatusSuspended})
+	require.NoError(t, err)
+	during := f.order(b1, 1, OrderStatusCompleted, start.Add(48*time.Hour)) // 暂停期间完成
+
+	f.now = start.Add(72 * time.Hour)
+	resumed, err := f.svc.Update(f.ctx, d.ID, DistributorInput{Status: DistributorStatusActive})
+	require.NoError(t, err)
+	require.Equal(t, f.now.Unix(), resumed.ActiveSince.Unix(), "暂停→恢复刷新 active_since")
+
+	c, err := f.svc.AccrueForOrder(f.ctx, during.ID)
+	require.NoError(t, err)
+	require.Nil(t, c, "暂停期间完成的订单恢复后也不追溯")
+
+	after := f.order(b2, 1, OrderStatusCompleted, start.Add(96*time.Hour))
+	c, err = f.svc.AccrueForOrder(f.ctx, after.ID)
+	require.NoError(t, err)
+	require.NotNil(t, c, "恢复后完成的订单正常计佣")
+
+	f.now = start.Add(120 * time.Hour)
+	edited, err := f.svc.Update(f.ctx, d.ID, DistributorInput{Status: DistributorStatusActive, Notes: "edit"})
+	require.NoError(t, err)
+	require.Equal(t, resumed.ActiveSince.Unix(), edited.ActiveSince.Unix(), "其他编辑不改 active_since")
+}
+
+func TestAccrueForOrder_DisabledPeriodNotRetroactive(t *testing.T) {
+	f := newDistFixture(t)
+	d, b1, b2 := f.user("d@x.com"), f.user("b1@x.com"), f.user("b2@x.com")
+	_, err := f.certify(d.ID, 1, DistributorInput{})
+	require.NoError(t, err)
+	f.aff.inviter[b1.ID], f.aff.inviter[b2.ID] = d.ID, d.ID
+
+	st, err := f.svc.GetSettings(f.ctx)
+	require.NoError(t, err)
+	st.Enabled = false
+	require.NoError(t, f.svc.SaveSettings(f.ctx, st))
+	during := f.order(b1, 1, OrderStatusCompleted, f.now.Add(-time.Hour)) // 关闭期间完成
+
+	st.Enabled = true
+	require.NoError(t, f.svc.SaveSettings(f.ctx, st))
+	require.Equal(t, f.now.Format(time.RFC3339), f.setting.values[SettingKeyDistributorEnabledSince])
+
+	c, err := f.svc.AccrueForOrder(f.ctx, during.ID)
+	require.NoError(t, err)
+	require.Nil(t, c, "关闭期间完成的订单重新开启后也不追溯")
+
+	c, err = f.svc.AccrueForOrder(f.ctx, f.order(b2, 1, OrderStatusCompleted, f.now.Add(time.Hour)).ID)
+	require.NoError(t, err)
+	require.NotNil(t, c)
+
+	enabledSince := f.setting.values[SettingKeyDistributorEnabledSince]
+	f.now = f.now.Add(48 * time.Hour)
+	require.NoError(t, f.svc.SaveSettings(f.ctx, st)) // 已开启时再保存不刷新
+	require.Equal(t, enabledSince, f.setting.values[SettingKeyDistributorEnabledSince])
+}
+
+// ---- B2：零金额 / 免费订单不计佣；满期天数至少 1 ----
+
+func TestAccrueForOrder_SkipsZeroAmountAndFreeOrders(t *testing.T) {
+	f := newDistFixture(t)
+	d, b1, b2 := f.user("d@x.com"), f.user("b1@x.com"), f.user("b2@x.com")
+	_, err := f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{LowAmountUSD: ptrF(0)})
+	require.NoError(t, err)
+	f.aff.inviter[b1.ID], f.aff.inviter[b2.ID] = d.ID, d.ID
+
+	c, err := f.svc.AccrueForOrder(f.ctx, f.order(b1, 1, OrderStatusCompleted, f.now).ID) // 低档覆盖为 0
+	require.NoError(t, err)
+	require.Nil(t, c, "佣金金额为 0 不记录")
+
+	free := f.order(b2, 2, OrderStatusCompleted, f.now)
+	_, err = f.c.PaymentOrder.UpdateOneID(free.ID).SetPayAmount(0).Save(f.ctx)
+	require.NoError(t, err)
+	c, err = f.svc.AccrueForOrder(f.ctx, free.ID)
+	require.NoError(t, err)
+	require.Nil(t, c, "实付 0 的订单不计佣")
+}
+
+// ---- B3：作废 billed 佣金 ----
+
+func TestVoidCommission_BilledInUnpaidStatement(t *testing.T) {
+	f := newDistFixture(t)
+	d, b1, b2 := f.user("d@x.com"), f.user("b1@x.com"), f.user("b2@x.com")
+	_, err := f.certify(d.ID, 1, DistributorInput{})
+	require.NoError(t, err)
+	f.aff.inviter[b1.ID], f.aff.inviter[b2.ID] = d.ID, d.ID
+	c1, err := f.svc.AccrueForOrder(f.ctx, f.order(b1, 2, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
+	require.NoError(t, err)
+	c2, err := f.svc.AccrueForOrder(f.ctx, f.order(b2, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
+	require.NoError(t, err)
+	_, err = f.svc.RunSettlement(f.ctx, day("2026-12-31"))
+	require.NoError(t, err)
+	st := f.c.DistributorStatement.Query().OnlyX(f.ctx)
+	require.InDelta(t, 15, st.TotalUsd, 1e-9)
+
+	require.NoError(t, f.svc.VoidCommission(f.ctx, c1.ID, "作弊"))
+	got := f.c.DistributorCommission.GetX(f.ctx, c1.ID)
+	require.Equal(t, CommissionStatusVoid, got.Status)
+	require.Equal(t, "作弊", got.VoidReason)
+	require.Nil(t, got.StatementID, "作废后脱离账单")
+	st = f.c.DistributorStatement.GetX(f.ctx, st.ID)
+	require.Equal(t, 1, st.CommissionCount)
+	require.InDelta(t, 5, st.TotalUsd, 1e-9, "账单重算")
+
+	_, err = f.svc.ConfirmStatement(f.ctx, st.ID, 1)
+	require.NoError(t, err)
+	require.ErrorIs(t, f.svc.VoidCommission(f.ctx, c2.ID, "x"), ErrDistributorCommissionNotVoidable, "settled 不可作废")
+	require.Equal(t, CommissionStatusSettled, f.c.DistributorCommission.GetX(f.ctx, c2.ID).Status)
+}
+
+func TestVoidCommission_BilledInPaidStatementRejected(t *testing.T) {
+	f := newDistFixture(t)
+	d, b := f.user("d@x.com"), f.user("b@x.com")
+	_, err := f.certify(d.ID, 1, DistributorInput{})
+	require.NoError(t, err)
+	f.aff.inviter[b.ID] = d.ID
+	c, err := f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
+	require.NoError(t, err)
+	_, err = f.svc.RunSettlement(f.ctx, day("2026-12-31"))
+	require.NoError(t, err)
+	st := f.c.DistributorStatement.Query().OnlyX(f.ctx)
+	// 构造异常数据：账单已 paid 但佣金仍为 billed。
+	_, err = f.c.DistributorStatement.UpdateOneID(st.ID).SetStatus(StatementStatusPaid).Save(f.ctx)
+	require.NoError(t, err)
+	require.ErrorIs(t, f.svc.VoidCommission(f.ctx, c.ID, "x"), ErrDistributorCommissionNotVoidable)
+	require.Equal(t, CommissionStatusBilled, f.c.DistributorCommission.GetX(f.ctx, c.ID).Status)
+}
+
+// ---- B5：分销商用户已软删除 ----
+
+func TestAccrueForOrder_SkipsSoftDeletedDistributorUser(t *testing.T) {
+	f := newDistFixture(t)
+	d, b := f.user("d@x.com"), f.user("b@x.com")
+	_, err := f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	require.NoError(t, err)
+	f.aff.inviter[b.ID] = d.ID
+	require.NoError(t, f.c.User.DeleteOneID(d.ID).Exec(f.ctx))
+	c, err := f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, f.now).ID)
+	require.NoError(t, err)
+	require.Nil(t, c)
 }

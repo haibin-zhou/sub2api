@@ -3,6 +3,7 @@
 package service
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -11,7 +12,7 @@ import (
 // paidAndPending 构造：分销商 d 有一张已付 10 的账单 + 一笔 pending 5 的佣金。
 func paidAndPending(t *testing.T, f *distFixture) (dID int64, stmtID int64) {
 	d, b1, b2 := f.user("dist@x.com"), f.user("alice@x.com"), f.user("bob@x.com")
-	_, err := f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{DisplayName: "博主D"})
+	_, err := f.certify(d.ID, 1, DistributorInput{DisplayName: "博主D"})
 	require.NoError(t, err)
 	f.aff.inviter[b1.ID], f.aff.inviter[b2.ID] = d.ID, d.ID
 	_, err = f.svc.AccrueForOrder(f.ctx, f.order(b1, 2, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
@@ -54,7 +55,7 @@ func TestListDistributors_AggregatesAndKeyword(t *testing.T) {
 	dID, _ := paidAndPending(t, f)
 	other := f.user("other@y.com")
 	high := 12.0
-	_, err := f.svc.Certify(f.ctx, other.ID, 1, DistributorInput{HighAmountUSD: &high, Kind: "teacher"})
+	_, err := f.certify(other.ID, 1, DistributorInput{HighAmountUSD: &high, Kind: "teacher"})
 	require.NoError(t, err)
 
 	list, total, err := f.svc.ListDistributors(f.ctx, 1, 20, "")
@@ -91,7 +92,7 @@ func TestListCommissions_FilterOrderAndMask(t *testing.T) {
 	f := newDistFixture(t)
 	d1, d2 := f.user("d1@x.com"), f.user("d2@x.com")
 	for _, d := range []int64{d1.ID, d2.ID} {
-		_, err := f.svc.Certify(f.ctx, d, 1, DistributorInput{})
+		_, err := f.certify(d, 1, DistributorInput{})
 		require.NoError(t, err)
 	}
 	var mine []int64
@@ -130,7 +131,7 @@ func TestGetStatement_OwnershipAndItems(t *testing.T) {
 	f := newDistFixture(t)
 	dID, stmtID := paidAndPending(t, f)
 	other := f.user("o@x.com")
-	_, err := f.svc.Certify(f.ctx, other.ID, 1, DistributorInput{})
+	_, err := f.certify(other.ID, 1, DistributorInput{})
 	require.NoError(t, err)
 
 	_, err = f.svc.GetStatement(f.ctx, stmtID, &other.ID)
@@ -198,4 +199,72 @@ func TestSettleDateParsing(t *testing.T) {
 	require.ErrorIs(t, err, ErrDistributorSettleDateInvalid)
 	_, err = f.svc.ParseSettleDate("12/31")
 	require.ErrorIs(t, err, ErrDistributorSettleDateInvalid)
+}
+
+// ---- B9：分销商端视图不含被邀请人 ID、订单 ID、调整操作人 ----
+
+func TestDistributorViews_OmitInternalIDs(t *testing.T) {
+	f := newDistFixture(t)
+	dID, stmtID := paidAndPending(t, f)
+	_, err := f.c.DistributorStatement.Create().SetDistributorID(dID).SetPeriod("2027-01").SetSettleDate("2027-01-29").Save(f.ctx)
+	require.NoError(t, err)
+	st2 := f.c.DistributorStatement.Query().Where().AllX(f.ctx)
+	var unpaidID int64
+	for _, s := range st2 {
+		if s.ID != stmtID {
+			unpaidID = s.ID
+		}
+	}
+	_, err = f.svc.AddAdjustment(f.ctx, unpaidID, 7, 2, "补发")
+	require.NoError(t, err)
+
+	keys := func(v any) map[string]any {
+		b, err := json.Marshal(v)
+		require.NoError(t, err)
+		var m map[string]any
+		require.NoError(t, json.Unmarshal(b, &m))
+		return m
+	}
+
+	mineC, _, err := f.svc.ListCommissions(f.ctx, CommissionFilter{DistributorID: &dID, ForDistributor: true}, 1, 20)
+	require.NoError(t, err)
+	for _, c := range mineC {
+		m := keys(c)
+		require.NotContains(t, m, "invitee_user_id")
+		require.NotContains(t, m, "order_id")
+		require.Contains(t, m, "invitee_email")
+	}
+	adminC, _, err := f.svc.ListCommissions(f.ctx, CommissionFilter{DistributorID: &dID}, 1, 20)
+	require.NoError(t, err)
+	require.Contains(t, keys(adminC[0]), "invitee_user_id")
+	require.Contains(t, keys(adminC[0]), "order_id")
+
+	mineS, _, err := f.svc.ListStatements(f.ctx, StatementFilter{DistributorID: &dID, ForDistributor: true}, 1, 20)
+	require.NoError(t, err)
+	var withAdj map[string]any
+	for _, s := range mineS {
+		if s.ID == unpaidID {
+			withAdj = keys(s)
+		}
+	}
+	require.NotNil(t, withAdj)
+	adj := withAdj["adjustments"].([]any)[0].(map[string]any)
+	require.NotContains(t, adj, "by")
+	require.Equal(t, "补发", adj["reason"])
+
+	detail, err := f.svc.GetStatement(f.ctx, unpaidID, &dID)
+	require.NoError(t, err)
+	require.NotContains(t, keys(detail)["adjustments"].([]any)[0].(map[string]any), "by")
+	paidDetail, err := f.svc.GetStatement(f.ctx, stmtID, &dID)
+	require.NoError(t, err)
+	item := keys(paidDetail)["items"].([]any)[0].(map[string]any)
+	require.NotContains(t, item, "invitee_user_id")
+	require.NotContains(t, item, "order_id")
+
+	adminDetail, err := f.svc.GetStatement(f.ctx, unpaidID, nil)
+	require.NoError(t, err)
+	require.Equal(t, 7.0, keys(adminDetail)["adjustments"].([]any)[0].(map[string]any)["by"])
+	adminPaid, err := f.svc.GetStatement(f.ctx, stmtID, nil)
+	require.NoError(t, err)
+	require.Contains(t, keys(adminPaid)["items"].([]any)[0].(map[string]any), "order_id")
 }

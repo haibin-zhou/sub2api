@@ -36,7 +36,9 @@ type Distributor struct {
 	// CertifiedBy holds the value of the "certified_by" field.
 	CertifiedBy *int64 `json:"certified_by,omitempty"`
 	// CertifiedAt holds the value of the "certified_at" field.
-	CertifiedAt  time.Time `json:"certified_at,omitempty"`
+	CertifiedAt time.Time `json:"certified_at,omitempty"`
+	// ActiveSince holds the value of the "active_since" field.
+	ActiveSince  time.Time `json:"active_since,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -51,7 +53,7 @@ func (*Distributor) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullInt64)
 		case distributor.FieldStatus, distributor.FieldKind, distributor.FieldDisplayName, distributor.FieldNotes:
 			values[i] = new(sql.NullString)
-		case distributor.FieldCreatedAt, distributor.FieldUpdatedAt, distributor.FieldCertifiedAt:
+		case distributor.FieldCreatedAt, distributor.FieldUpdatedAt, distributor.FieldCertifiedAt, distributor.FieldActiveSince:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -137,6 +139,12 @@ func (_m *Distributor) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.CertifiedAt = value.Time
 			}
+		case distributor.FieldActiveSince:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field active_since", values[i])
+			} else if value.Valid {
+				_m.ActiveSince = value.Time
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -208,6 +216,9 @@ func (_m *Distributor) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("certified_at=")
 	builder.WriteString(_m.CertifiedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
+	builder.WriteString("active_since=")
+	builder.WriteString(_m.ActiveSince.Format(time.ANSIC))
 	builder.WriteByte(')')
 	return builder.String()
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"math"
 	"strings"
 	"time"
@@ -327,10 +328,17 @@ func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, 
 		// 开关关闭：先只读解析邀请码并校验分销商身份，通过后才写入任何数据。
 		var err error
 		inviterSummary, err = s.repo.GetAffiliateByCode(ctx, code)
+		if err != nil && !errors.Is(err, ErrAffiliateProfileNotFound) {
+			slog.Warn("affiliate: lookup invite code failed while affiliate disabled", "user_id", userID, "error", err)
+		}
 		if err != nil || inviterSummary == nil || inviterSummary.UserID <= 0 || inviterSummary.UserID == userID {
 			return nil
 		}
 		ok, err := s.distributorChecker.IsActiveDistributor(ctx, inviterSummary.UserID)
+		if err != nil {
+			slog.Warn("affiliate: distributor check failed while affiliate disabled", "user_id", userID,
+				"inviter_id", inviterSummary.UserID, "error", err)
+		}
 		if err != nil || !ok {
 			return nil
 		}
@@ -389,6 +397,16 @@ func (s *AffiliateService) AccrueInviteRebateForOrder(ctx context.Context, invit
 	}
 	if inviteeSummary.InviterID == nil || *inviteeSummary.InviterID <= 0 {
 		return 0, nil
+	}
+	// 邀请人为活跃分销商时走固定额分销佣金，不再叠加百分比返利。
+	if s.distributorChecker != nil {
+		isDist, err := s.distributorChecker.IsActiveDistributor(ctx, *inviteeSummary.InviterID)
+		if err != nil {
+			return 0, err
+		}
+		if isDist {
+			return 0, nil
+		}
 	}
 
 	// 加载邀请人 profile，优先使用专属比例（覆盖全局）

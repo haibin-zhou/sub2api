@@ -20780,6 +20780,7 @@ type DistributorMutation struct {
 	certified_by       *int64
 	addcertified_by    *int64
 	certified_at       *time.Time
+	active_since       *time.Time
 	clearedFields      map[string]struct{}
 	done               bool
 	oldValue           func(context.Context) (*Distributor, error)
@@ -21352,6 +21353,42 @@ func (m *DistributorMutation) ResetCertifiedAt() {
 	m.certified_at = nil
 }
 
+// SetActiveSince sets the "active_since" field.
+func (m *DistributorMutation) SetActiveSince(t time.Time) {
+	m.active_since = &t
+}
+
+// ActiveSince returns the value of the "active_since" field in the mutation.
+func (m *DistributorMutation) ActiveSince() (r time.Time, exists bool) {
+	v := m.active_since
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldActiveSince returns the old "active_since" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldActiveSince(ctx context.Context) (v time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldActiveSince is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldActiveSince requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldActiveSince: %w", err)
+	}
+	return oldValue.ActiveSince, nil
+}
+
+// ResetActiveSince resets all changes to the "active_since" field.
+func (m *DistributorMutation) ResetActiveSince() {
+	m.active_since = nil
+}
+
 // Where appends a list predicates to the DistributorMutation builder.
 func (m *DistributorMutation) Where(ps ...predicate.Distributor) {
 	m.predicates = append(m.predicates, ps...)
@@ -21386,7 +21423,7 @@ func (m *DistributorMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DistributorMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 11)
 	if m.created_at != nil {
 		fields = append(fields, distributor.FieldCreatedAt)
 	}
@@ -21417,6 +21454,9 @@ func (m *DistributorMutation) Fields() []string {
 	if m.certified_at != nil {
 		fields = append(fields, distributor.FieldCertifiedAt)
 	}
+	if m.active_since != nil {
+		fields = append(fields, distributor.FieldActiveSince)
+	}
 	return fields
 }
 
@@ -21445,6 +21485,8 @@ func (m *DistributorMutation) Field(name string) (ent.Value, bool) {
 		return m.CertifiedBy()
 	case distributor.FieldCertifiedAt:
 		return m.CertifiedAt()
+	case distributor.FieldActiveSince:
+		return m.ActiveSince()
 	}
 	return nil, false
 }
@@ -21474,6 +21516,8 @@ func (m *DistributorMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldCertifiedBy(ctx)
 	case distributor.FieldCertifiedAt:
 		return m.OldCertifiedAt(ctx)
+	case distributor.FieldActiveSince:
+		return m.OldActiveSince(ctx)
 	}
 	return nil, fmt.Errorf("unknown Distributor field %s", name)
 }
@@ -21552,6 +21596,13 @@ func (m *DistributorMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetCertifiedAt(v)
+		return nil
+	case distributor.FieldActiveSince:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetActiveSince(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Distributor field %s", name)
@@ -21691,6 +21742,9 @@ func (m *DistributorMutation) ResetField(name string) error {
 		return nil
 	case distributor.FieldCertifiedAt:
 		m.ResetCertifiedAt()
+		return nil
+	case distributor.FieldActiveSince:
+		m.ResetActiveSince()
 		return nil
 	}
 	return fmt.Errorf("unknown Distributor field %s", name)

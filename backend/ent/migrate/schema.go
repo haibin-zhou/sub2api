@@ -876,6 +876,7 @@ var (
 		{Name: "notes", Type: field.TypeString, Default: "", SchemaType: map[string]string{"postgres": "text"}},
 		{Name: "certified_by", Type: field.TypeInt64, Nullable: true},
 		{Name: "certified_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "active_since", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
 	}
 	// DistributorsTable holds the schema information for the "distributors" table.
 	DistributorsTable = &schema.Table{

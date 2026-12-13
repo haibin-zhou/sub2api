@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -19,7 +20,7 @@ func dayUTC(s string) time.Time { return day(s).UTC() }
 func TestRunSettlement_BillsEligibleVoidsRefundedKeepsYoung(t *testing.T) {
 	f := newDistFixture(t)
 	d := f.user("d@x.com")
-	_, err := f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	_, err := f.certify(d.ID, 1, DistributorInput{})
 	require.NoError(t, err)
 	settle := day("2026-12-31")
 
@@ -39,7 +40,7 @@ func TestRunSettlement_BillsEligibleVoidsRefundedKeepsYoung(t *testing.T) {
 	edge := mk("b@x.com", 1, dayUTC("2026-12-01").Add(23*time.Hour), OrderStatusCompleted) // 12-31 23:00 满期，5
 	young := mk("c@x.com", 1, dayUTC("2026-12-05"), OrderStatusCompleted)                  // 1-04 满期，留下期
 	refunded := mk("e@x.com", 1, dayUTC("2026-11-20"), OrderStatusRefunded)
-	youngRefunded := mk("g@x.com", 1, dayUTC("2026-12-05"), OrderStatusRefundRequested) // 未满期也要作废
+	youngRefunded := mk("g@x.com", 1, dayUTC("2026-12-05"), OrderStatusPartiallyRefunded) // 未满期也要作废
 
 	res, err := f.svc.RunSettlement(f.ctx, settle)
 	require.NoError(t, err)
@@ -72,7 +73,7 @@ func TestRunSettlement_BillsEligibleVoidsRefundedKeepsYoung(t *testing.T) {
 func TestRunSettlement_PaidStatementLeavesNewCommissionPending(t *testing.T) {
 	f := newDistFixture(t)
 	d, b1, b2 := f.user("d@x.com"), f.user("b1@x.com"), f.user("b2@x.com")
-	_, _ = f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	_, _ = f.certify(d.ID, 1, DistributorInput{})
 	f.aff.inviter[b1.ID], f.aff.inviter[b2.ID] = d.ID, d.ID
 	_, err := f.svc.AccrueForOrder(f.ctx, f.order(b1, 2, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
 	require.NoError(t, err)
@@ -113,7 +114,7 @@ func TestConfirmStatement_CreditsBalanceOnce(t *testing.T) {
 	inv := &recordingInvalidator{}
 	f.svc.authCacheInvalidator = inv
 	d, b := f.user("d@x.com"), f.user("b@x.com")
-	_, _ = f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	_, _ = f.certify(d.ID, 1, DistributorInput{})
 	f.aff.inviter[b.ID] = d.ID
 	_, err := f.svc.AccrueForOrder(f.ctx, f.order(b, 2, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
 	require.NoError(t, err)
@@ -146,7 +147,7 @@ func TestConfirmStatement_CreditsBalanceOnce(t *testing.T) {
 func TestConfirmStatement_NegativeTotalRejected(t *testing.T) {
 	f := newDistFixture(t)
 	d, b := f.user("d@x.com"), f.user("b@x.com")
-	_, _ = f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	_, _ = f.certify(d.ID, 1, DistributorInput{})
 	f.aff.inviter[b.ID] = d.ID
 	_, err := f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
 	require.NoError(t, err)
@@ -167,7 +168,7 @@ func TestConfirmStatement_NegativeTotalRejected(t *testing.T) {
 func TestAddAdjustment_Validation(t *testing.T) {
 	f := newDistFixture(t)
 	d, b := f.user("d@x.com"), f.user("b@x.com")
-	_, _ = f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	_, _ = f.certify(d.ID, 1, DistributorInput{})
 	f.aff.inviter[b.ID] = d.ID
 	_, _ = f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
 	_, _ = f.svc.RunSettlement(f.ctx, day("2026-12-31"))
@@ -204,7 +205,7 @@ func TestDueSettlementDay(t *testing.T) {
 func TestRunSettlement_ConcurrentVoidIsNotOverwritten(t *testing.T) {
 	f := newDistFixture(t)
 	d, b1, b2 := f.user("d@x.com"), f.user("b1@x.com"), f.user("b2@x.com")
-	_, _ = f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	_, _ = f.certify(d.ID, 1, DistributorInput{})
 	f.aff.inviter[b1.ID], f.aff.inviter[b2.ID] = d.ID, d.ID
 	c1, err := f.svc.AccrueForOrder(f.ctx, f.order(b1, 2, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
 	require.NoError(t, err)
@@ -228,7 +229,7 @@ func TestRunSettlement_ConcurrentVoidIsNotOverwritten(t *testing.T) {
 func TestRunSettlement_ConcurrentSettleNotVoided(t *testing.T) {
 	f := newDistFixture(t)
 	d, b := f.user("d@x.com"), f.user("b@x.com")
-	_, _ = f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	_, _ = f.certify(d.ID, 1, DistributorInput{})
 	f.aff.inviter[b.ID] = d.ID
 	o := f.order(b, 1, OrderStatusCompleted, dayUTC("2026-11-01"))
 	c, err := f.svc.AccrueForOrder(f.ctx, o.ID)
@@ -249,7 +250,7 @@ func TestRunSettlement_OneDistributorFailureDoesNotBlockOthers(t *testing.T) {
 	f := newDistFixture(t)
 	d1, d2, b1, b2 := f.user("d1@x.com"), f.user("d2@x.com"), f.user("b1@x.com"), f.user("b2@x.com")
 	for _, d := range []int64{d1.ID, d2.ID} {
-		_, err := f.svc.Certify(f.ctx, d, 1, DistributorInput{})
+		_, err := f.certify(d, 1, DistributorInput{})
 		require.NoError(t, err)
 	}
 	f.aff.inviter[b1.ID], f.aff.inviter[b2.ID] = d1.ID, d2.ID
@@ -293,7 +294,7 @@ func TestConfirmStatement_ZeroTotalNoCredit(t *testing.T) {
 	f.svc.authCacheInvalidator = inv
 	f.svc.billingCache = &BillingCacheService{cache: bc}
 	d, b := f.user("d@x.com"), f.user("b@x.com")
-	_, _ = f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	_, _ = f.certify(d.ID, 1, DistributorInput{})
 	f.aff.inviter[b.ID] = d.ID
 	_, err := f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
 	require.NoError(t, err)
@@ -319,7 +320,7 @@ func TestConfirmStatement_InvalidatesBillingCacheAfterCredit(t *testing.T) {
 	bc := &stubBillingCache{}
 	f.svc.billingCache = &BillingCacheService{cache: bc}
 	d, b := f.user("d@x.com"), f.user("b@x.com")
-	_, _ = f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	_, _ = f.certify(d.ID, 1, DistributorInput{})
 	f.aff.inviter[b.ID] = d.ID
 	_, _ = f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
 	_, _ = f.svc.RunSettlement(f.ctx, day("2026-12-31"))
@@ -330,4 +331,115 @@ func TestConfirmStatement_InvalidatesBillingCacheAfterCredit(t *testing.T) {
 	rc := f.c.RedeemCode.Query().OnlyX(f.ctx)
 	require.NotNil(t, paid.PaidAt)
 	require.True(t, paid.PaidAt.Equal(*rc.UsedAt), "paid_at 与 used_at 同一时刻")
+}
+
+// ---- B4：退款中间态保持 pending ----
+
+func TestRunSettlement_RefundInProgressKeepsPending(t *testing.T) {
+	f := newDistFixture(t)
+	d := f.user("d@x.com")
+	_, err := f.certify(d.ID, 1, DistributorInput{})
+	require.NoError(t, err)
+	ids := map[string]int64{}
+	for i, st := range []string{OrderStatusRefundRequested, OrderStatusRefunding, OrderStatusRefundPending} {
+		b := f.user(fmt.Sprintf("b%d@x.com", i))
+		f.aff.inviter[b.ID] = d.ID
+		o := f.order(b, 1, OrderStatusCompleted, dayUTC("2026-11-01")) // 已满期
+		c, err := f.svc.AccrueForOrder(f.ctx, o.ID)
+		require.NoError(t, err)
+		_, err = f.c.PaymentOrder.UpdateOneID(o.ID).SetStatus(st).Save(f.ctx)
+		require.NoError(t, err)
+		ids[st] = c.ID
+	}
+	res, err := f.svc.RunSettlement(f.ctx, day("2026-12-31"))
+	require.NoError(t, err)
+	require.Equal(t, 0, res.Billed)
+	require.Equal(t, 0, res.Voided)
+	for st, id := range ids {
+		c := f.c.DistributorCommission.GetX(f.ctx, id)
+		require.Equal(t, CommissionStatusPending, c.Status, st)
+		require.Nil(t, c.StatementID, st)
+	}
+}
+
+// ---- B5：确认入账时分销商用户已软删除 ----
+
+func TestConfirmStatement_RejectsSoftDeletedDistributor(t *testing.T) {
+	f := newDistFixture(t)
+	d, b := f.user("d@x.com"), f.user("b@x.com")
+	_, _ = f.certify(d.ID, 1, DistributorInput{})
+	f.aff.inviter[b.ID] = d.ID
+	_, err := f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
+	require.NoError(t, err)
+	_, err = f.svc.RunSettlement(f.ctx, day("2026-12-31"))
+	require.NoError(t, err)
+	st := f.c.DistributorStatement.Query().OnlyX(f.ctx)
+	require.NoError(t, f.c.User.DeleteOneID(d.ID).Exec(f.ctx))
+
+	_, err = f.svc.ConfirmStatement(f.ctx, st.ID, 1)
+	require.ErrorIs(t, err, ErrDistributorUserDeleted)
+	st = f.c.DistributorStatement.GetX(f.ctx, st.ID)
+	require.Equal(t, StatementStatusUnpaid, st.Status)
+	require.Equal(t, 0, f.c.RedeemCode.Query().CountX(f.ctx))
+	require.Equal(t, CommissionStatusBilled, f.c.DistributorCommission.Query().OnlyX(f.ctx).Status)
+}
+
+// ---- B6：调整额上限与两位小数 ----
+
+func TestAddAdjustment_BoundsAndRounding(t *testing.T) {
+	f := newDistFixture(t)
+	d, b := f.user("d@x.com"), f.user("b@x.com")
+	_, _ = f.certify(d.ID, 1, DistributorInput{})
+	f.aff.inviter[b.ID] = d.ID
+	_, _ = f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
+	_, _ = f.svc.RunSettlement(f.ctx, day("2026-12-31"))
+	st := f.c.DistributorStatement.Query().OnlyX(f.ctx)
+
+	for _, amt := range []float64{1000.01, -1000.5, 5000, 0.004} {
+		_, err := f.svc.AddAdjustment(f.ctx, st.ID, 1, amt, "x")
+		require.ErrorIs(t, err, ErrDistributorAdjustmentInvalid, "%v", amt)
+	}
+	st, err := f.svc.AddAdjustment(f.ctx, st.ID, 1, 1.236, "round")
+	require.NoError(t, err)
+	require.Equal(t, 1.24, st.Adjustments[0].AmountUSD)
+	st, err = f.svc.AddAdjustment(f.ctx, st.ID, 1, -1000, "max")
+	require.NoError(t, err)
+	require.Len(t, st.Adjustments, 2)
+	require.InDelta(t, -998.76, st.AdjustmentUsd, 1e-9)
+}
+
+// ---- B7：空账单不可确认 ----
+
+func TestConfirmStatement_RejectsEmptyStatement(t *testing.T) {
+	f := newDistFixture(t)
+	d := f.user("d@x.com")
+	_, _ = f.certify(d.ID, 1, DistributorInput{})
+	st, err := f.c.DistributorStatement.Create().SetDistributorID(d.ID).SetPeriod("2026-12").SetSettleDate("2026-12-31").Save(f.ctx)
+	require.NoError(t, err)
+	_, err = f.svc.ConfirmStatement(f.ctx, st.ID, 1)
+	require.ErrorIs(t, err, ErrDistributorStatementEmpty)
+	require.Equal(t, StatementStatusUnpaid, f.c.DistributorStatement.GetX(f.ctx, st.ID).Status)
+
+	// 有调整额（即使无佣金）则允许确认。
+	_, err = f.svc.AddAdjustment(f.ctx, st.ID, 1, 3, "补发")
+	require.NoError(t, err)
+	paid, err := f.svc.ConfirmStatement(f.ctx, st.ID, 1)
+	require.NoError(t, err)
+	require.Equal(t, StatementStatusPaid, paid.Status)
+	require.InDelta(t, 3, f.c.User.GetX(f.ctx, d.ID).Balance, 1e-9)
+}
+
+func TestConfirmStatement_RejectsStatementEmptiedByVoid(t *testing.T) {
+	f := newDistFixture(t)
+	d, b := f.user("d@x.com"), f.user("b@x.com")
+	_, _ = f.certify(d.ID, 1, DistributorInput{})
+	f.aff.inviter[b.ID] = d.ID
+	c, err := f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
+	require.NoError(t, err)
+	_, err = f.svc.RunSettlement(f.ctx, day("2026-12-31"))
+	require.NoError(t, err)
+	require.NoError(t, f.svc.VoidCommission(f.ctx, c.ID, "x"))
+	st := f.c.DistributorStatement.Query().OnlyX(f.ctx)
+	_, err = f.svc.ConfirmStatement(f.ctx, st.ID, 1)
+	require.ErrorIs(t, err, ErrDistributorStatementEmpty)
 }

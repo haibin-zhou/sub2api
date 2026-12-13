@@ -123,6 +123,8 @@ func TestDistributorEndpoints_StatementOwnershipAndMasking(t *testing.T) {
 	items := body["data"].(map[string]any)["items"].([]any)
 	require.Len(t, items, 1)
 	require.Equal(t, "a***@e***.com", items[0].(map[string]any)["invitee_email"])
+	require.NotContains(t, items[0].(map[string]any), "invitee_user_id", "分销商端不暴露被邀请人 ID")
+	require.NotContains(t, items[0].(map[string]any), "order_id", "分销商端不暴露订单 ID")
 
 	code, body = e.get(t, d1, "/api/v1/distributor/commissions")
 	require.Equal(t, http.StatusOK, code)

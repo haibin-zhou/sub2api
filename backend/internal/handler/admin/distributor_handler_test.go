@@ -103,6 +103,7 @@ func TestDistributorSettingsRejectsInvalid(t *testing.T) {
 		`{"plan_tiers":{"1":"mid"}}`,
 		`{"holidays":["2026/10/01"]}`,
 		`{"eligible_days":-1}`,
+		`{"eligible_days":0}`,
 	} {
 		rec, env := doDistJSON(t, r, http.MethodPut, "/settings", body)
 		require.Equal(t, http.StatusBadRequest, rec.Code, body)

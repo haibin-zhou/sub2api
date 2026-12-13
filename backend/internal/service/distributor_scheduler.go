@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"runtime/debug"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,7 +13,8 @@ import (
 const (
 	distributorSchedulerLockKey = "distributor:settlement:leader"
 	distributorSchedulerLockTTL = 10 * time.Minute
-	distributorBackfillWindow   = 45 * 24 * time.Hour
+	// 补算只兜底履约挂点的偶发失败：每天（UTC+8）最多一次，回看 3 天。
+	distributorBackfillWindow = 3 * 24 * time.Hour
 )
 
 // DistributorScheduler 周期性补算漏记佣金并在月末最后工作日触发结算。
@@ -24,6 +26,8 @@ type DistributorScheduler struct {
 	instanceID string
 	stopCh     chan struct{}
 	now        func() time.Time
+	// lastBackfillDay 最近一次成功补算的日期（UTC+8，YYYY-MM-DD）；仅 tick 协程读写。
+	lastBackfillDay string
 }
 
 func NewDistributorScheduler(svc *DistributorService, lockCache LeaderLockCache, db *sql.DB, interval time.Duration) *DistributorScheduler {
@@ -63,9 +67,12 @@ func (s *DistributorScheduler) Stop() {
 }
 
 func (s *DistributorScheduler) tick(ctx context.Context) {
-	if !s.svc.LoadSettings(ctx).Enabled {
-		return
-	}
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("distributor scheduler tick panicked", "panic", r, "stack", string(debug.Stack()))
+		}
+	}()
+	enabled := s.svc.LoadSettings(ctx).Enabled
 	if s.lockCache != nil || s.db != nil {
 		release, ok := tryAcquireSingletonLeaderLock(ctx, s.lockCache, s.db, distributorSchedulerLockKey, s.instanceID, distributorSchedulerLockTTL)
 		if !ok {
@@ -74,10 +81,16 @@ func (s *DistributorScheduler) tick(ctx context.Context) {
 		defer release()
 	}
 	now := s.now()
-	if n, err := s.svc.BackfillRecent(ctx, now.Add(-distributorBackfillWindow)); err != nil {
-		slog.Warn("distributor backfill failed", "error", err)
-	} else if n > 0 {
-		slog.Info("distributor backfill accrued", "count", n)
+	// 总开关关闭时不再补算新佣金，但存量 pending 佣金仍按期结算/作废。
+	if today := now.In(distributorTZ).Format(distributorDateLayout); enabled && s.lastBackfillDay != today {
+		if n, err := s.svc.BackfillRecent(ctx, now.Add(-distributorBackfillWindow)); err != nil {
+			slog.Warn("distributor backfill failed", "error", err)
+		} else {
+			s.lastBackfillDay = today
+			if n > 0 {
+				slog.Info("distributor backfill accrued", "count", n)
+			}
+		}
 	}
 	if day, ok := s.svc.DueSettlementDay(ctx, now); ok {
 		// RunSettlement 在部分分销商失败时仍返回非空的部分结果与错误：两者都要记录。

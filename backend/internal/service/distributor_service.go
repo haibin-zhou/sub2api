@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"math"
+	"sync"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -27,15 +29,16 @@ const (
 )
 
 var (
-	ErrDistributorNotFound             = infraerrors.NotFound("DISTRIBUTOR_NOT_FOUND", "distributor not found")
-	ErrDistributorExists               = infraerrors.Conflict("DISTRIBUTOR_EXISTS", "user is already a distributor")
-	ErrDistributorInviteeHasOrders     = infraerrors.BadRequest("DISTRIBUTOR_INVITEE_HAS_ORDERS", "invitee already has subscription orders")
-	ErrDistributorInviteeBound         = infraerrors.Conflict("DISTRIBUTOR_INVITEE_BOUND", "invitee already has an inviter")
-	ErrDistributorInvalidInvitee       = infraerrors.BadRequest("DISTRIBUTOR_INVALID_INVITEE", "invalid invitee")
-	ErrDistributorInvalidInput         = infraerrors.BadRequest("DISTRIBUTOR_INVALID_INPUT", "invalid distributor input")
-	ErrDistributorUserNotFound         = infraerrors.NotFound("DISTRIBUTOR_USER_NOT_FOUND", "user not found")
-	ErrDistributorCommissionNotFound   = infraerrors.NotFound("DISTRIBUTOR_COMMISSION_NOT_FOUND", "commission not found")
-	ErrDistributorCommissionNotPending = infraerrors.Conflict("DISTRIBUTOR_COMMISSION_NOT_PENDING", "only pending commissions can be voided")
+	ErrDistributorNotFound              = infraerrors.NotFound("DISTRIBUTOR_NOT_FOUND", "distributor not found")
+	ErrDistributorExists                = infraerrors.Conflict("DISTRIBUTOR_EXISTS", "user is already a distributor")
+	ErrDistributorInviteeHasOrders      = infraerrors.BadRequest("DISTRIBUTOR_INVITEE_HAS_ORDERS", "invitee already has subscription orders")
+	ErrDistributorInviteeBound          = infraerrors.Conflict("DISTRIBUTOR_INVITEE_BOUND", "invitee already has an inviter")
+	ErrDistributorInvalidInvitee        = infraerrors.BadRequest("DISTRIBUTOR_INVALID_INVITEE", "invalid invitee")
+	ErrDistributorInvalidInput          = infraerrors.BadRequest("DISTRIBUTOR_INVALID_INPUT", "invalid distributor input")
+	ErrDistributorUserNotFound          = infraerrors.NotFound("DISTRIBUTOR_USER_NOT_FOUND", "user not found")
+	ErrDistributorCommissionNotFound    = infraerrors.NotFound("DISTRIBUTOR_COMMISSION_NOT_FOUND", "commission not found")
+	ErrDistributorCommissionNotVoidable = infraerrors.Conflict("DISTRIBUTOR_COMMISSION_NOT_VOIDABLE", "only pending or unpaid-billed commissions can be voided")
+	ErrDistributorUserDeleted           = infraerrors.Conflict("DISTRIBUTOR_USER_DELETED", "distributor user has been deleted")
 )
 
 var distributorPaidStatuses = []string{OrderStatusPaid, OrderStatusRecharging, OrderStatusCompleted}
@@ -47,6 +50,8 @@ type DistributorService struct {
 	authCacheInvalidator APIKeyAuthCacheInvalidator
 	billingCache         *BillingCacheService
 	now                  func() time.Time
+	warnMu               sync.Mutex
+	warnedRaw            map[string]string // key -> 最近一次已告警的无效原始值
 	// beforeSettle 仅测试使用：在每个分销商结算事务开始前调用，用于构造并发交错或注入失败。
 	beforeSettle func(ctx context.Context, distID int64) error
 }
@@ -76,13 +81,25 @@ func (s *DistributorService) loadSettings(ctx context.Context) (DistributorSetti
 		}
 		values = m
 	}
-	warnUnparsableDistributorSettings(values)
+	s.warnUnparsableDistributorSettings(values)
 	return parseDistributorSettings(values), nil
 }
 
-func warnUnparsableDistributorSettings(v map[string]string) {
+// warnUnparsableDistributorSettings 对无法解析的 JSON 设置告警；同一 key 的同一原始值只告警一次，避免每次读取刷屏。
+func (s *DistributorService) warnUnparsableDistributorSettings(v map[string]string) {
 	check := func(key string, dst any) {
-		if raw := v[key]; raw != "" && json.Unmarshal([]byte(raw), dst) != nil {
+		raw := v[key]
+		if raw == "" || json.Unmarshal([]byte(raw), dst) == nil {
+			return
+		}
+		s.warnMu.Lock()
+		if s.warnedRaw == nil {
+			s.warnedRaw = map[string]string{}
+		}
+		last, seen := s.warnedRaw[key]
+		s.warnedRaw[key] = raw
+		s.warnMu.Unlock()
+		if !seen || last != raw {
 			slog.Warn("distributor: setting value is not valid JSON, ignored", "key", key)
 		}
 	}
@@ -91,11 +108,20 @@ func warnUnparsableDistributorSettings(v map[string]string) {
 	check(SettingKeyDistributorExtraWorkdays, &[]string{})
 }
 
+// SaveSettings 保存设置；总开关由关变开时记录 distributor_enabled_since，关闭期间完成的订单不追溯计佣。
 func (s *DistributorService) SaveSettings(ctx context.Context, st DistributorSettings) error {
 	if err := validateDistributorSettings(st); err != nil {
 		return infraerrors.BadRequest("DISTRIBUTOR_SETTINGS_INVALID", err.Error())
 	}
-	return s.settingRepo.SetMultiple(ctx, encodeDistributorSettings(st))
+	cur, err := s.loadSettings(ctx)
+	if err != nil {
+		return err
+	}
+	values := encodeDistributorSettings(st)
+	if st.Enabled && !cur.Enabled {
+		values[SettingKeyDistributorEnabledSince] = s.now().UTC().Format(time.RFC3339)
+	}
+	return s.settingRepo.SetMultiple(ctx, values)
 }
 
 type DistributorInput struct {
@@ -151,9 +177,10 @@ func (s *DistributorService) Certify(ctx context.Context, userID, adminID int64,
 	if kind == "" {
 		kind = "other"
 	}
+	now := s.now()
 	d, err := s.entClient.Distributor.Create().SetID(userID).SetStatus(status).SetKind(kind).
 		SetDisplayName(in.DisplayName).SetNotes(in.Notes).SetNillableLowAmountUsd(in.LowAmountUSD).
-		SetNillableHighAmountUsd(in.HighAmountUSD).SetCertifiedBy(adminID).SetCertifiedAt(s.now()).Save(ctx)
+		SetNillableHighAmountUsd(in.HighAmountUSD).SetCertifiedBy(adminID).SetCertifiedAt(now).SetActiveSince(now).Save(ctx)
 	if dbent.IsConstraintError(err) {
 		if exists, qerr := s.entClient.Distributor.Query().Where(distributor.IDEQ(userID)).Exist(ctx); qerr == nil && exists {
 			return nil, ErrDistributorExists
@@ -163,13 +190,23 @@ func (s *DistributorService) Certify(ctx context.Context, userID, adminID int64,
 }
 
 // Update 全量更新可编辑字段；金额传 nil 表示恢复默认值。
+// 从暂停恢复为启用时刷新 active_since，暂停期间完成的订单不追溯计佣。
 func (s *DistributorService) Update(ctx context.Context, userID int64, in DistributorInput) (*dbent.Distributor, error) {
 	if err := validateDistributorInput(in); err != nil {
+		return nil, err
+	}
+	cur, err := s.entClient.Distributor.Get(ctx, userID)
+	if dbent.IsNotFound(err) {
+		return nil, ErrDistributorNotFound
+	} else if err != nil {
 		return nil, err
 	}
 	u := s.entClient.Distributor.UpdateOneID(userID).SetNotes(in.Notes).SetDisplayName(in.DisplayName)
 	if in.Status != "" {
 		u.SetStatus(in.Status)
+		if cur.Status == DistributorStatusSuspended && in.Status == DistributorStatusActive {
+			u.SetActiveSince(s.now())
+		}
 	}
 	if in.Kind != "" {
 		u.SetKind(in.Kind)
@@ -224,6 +261,12 @@ func (s *DistributorService) AccrueForOrder(ctx context.Context, orderID int64) 
 	if o.OrderType != payment.OrderTypeSubscription || o.CompletedAt == nil || !containsString(distributorPaidStatuses, o.Status) {
 		return nil, nil
 	}
+	if o.PayAmount <= 0 { // 免费 / 全额抵扣订单不计佣
+		return nil, nil
+	}
+	if !st.EnabledSince.IsZero() && o.CompletedAt.Before(st.EnabledSince) { // 总开关关闭期间完成的订单不追溯
+		return nil, nil
+	}
 	summary, err := s.affiliateRepo.EnsureUserAffiliate(ctx, o.UserID)
 	if err != nil {
 		return nil, err
@@ -233,6 +276,14 @@ func (s *DistributorService) AccrueForOrder(ctx context.Context, orderID int64) 
 	}
 	d, err := s.entClient.Distributor.Query().Where(distributor.IDEQ(*summary.InviterID), distributor.StatusEQ(DistributorStatusActive)).Only(ctx)
 	if dbent.IsNotFound(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	if o.CompletedAt.Before(d.ActiveSince) { // 认证前或暂停期间完成的订单不追溯
+		return nil, nil
+	}
+	if err := s.userExists(ctx, d.ID); errors.Is(err, ErrDistributorUserNotFound) { // 分销商账号已软删除
 		return nil, nil
 	} else if err != nil {
 		return nil, err
@@ -249,8 +300,12 @@ func (s *DistributorService) AccrueForOrder(ctx context.Context, orderID int64) 
 		slog.Warn("distributor: plan has no commission tier", "plan_id", *o.PlanID, "order_id", o.ID)
 		return nil, nil
 	}
+	amount := roundAmount(st.AmountFor(tier, d))
+	if amount <= 0 {
+		return nil, nil
+	}
 	c, err := s.entClient.DistributorCommission.Create().SetDistributorID(d.ID).SetInviteeUserID(o.UserID).
-		SetOrderID(o.ID).SetPlanID(*o.PlanID).SetTier(tier).SetAmountUsd(st.AmountFor(tier, d)).
+		SetOrderID(o.ID).SetPlanID(*o.PlanID).SetTier(tier).SetAmountUsd(amount).
 		SetOrderCompletedAt(*o.CompletedAt).SetEligibleAt(o.CompletedAt.AddDate(0, 0, st.EligibleDays)).Save(ctx)
 	if dbent.IsConstraintError(err) {
 		existing, qerr := s.entClient.DistributorCommission.Query().Where(distributorcommission.InviteeUserIDEQ(o.UserID)).Only(ctx)
@@ -287,24 +342,62 @@ func (s *DistributorService) BackfillRecent(ctx context.Context, since time.Time
 	return n, nil
 }
 
-func (s *DistributorService) VoidCommission(ctx context.Context, id int64, reason string) error {
-	n, err := s.entClient.DistributorCommission.Update().
-		Where(distributorcommission.IDEQ(id), distributorcommission.StatusEQ(CommissionStatusPending)).
-		SetStatus(CommissionStatusVoid).SetVoidReason(reason).Save(ctx)
+// VoidCommission 作废佣金：pending 直接作废；billed 仅当所属账单未入账时作废，并脱离账单、重算账单汇总。
+// settled 或所属账单已入账的佣金不可作废。
+func (s *DistributorService) VoidCommission(ctx context.Context, id int64, reason string) (err error) {
+	tx, err := s.entClient.Tx(ctx)
 	if err != nil {
 		return err
 	}
-	if n == 0 {
-		exists, err := s.entClient.DistributorCommission.Query().Where(distributorcommission.IDEQ(id)).Exist(ctx)
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	c, err := tx.DistributorCommission.Get(ctx, id)
+	if dbent.IsNotFound(err) {
+		return ErrDistributorCommissionNotFound
+	} else if err != nil {
+		return err
+	}
+	switch {
+	case c.Status == CommissionStatusPending:
+		var n int
+		n, err = tx.DistributorCommission.Update().
+			Where(distributorcommission.IDEQ(id), distributorcommission.StatusEQ(CommissionStatusPending)).
+			SetStatus(CommissionStatusVoid).SetVoidReason(reason).Save(ctx)
 		if err != nil {
 			return err
 		}
-		if !exists {
-			return ErrDistributorCommissionNotFound
+		if n == 0 { // 并发被结算/作废
+			return ErrDistributorCommissionNotVoidable
 		}
-		return ErrDistributorCommissionNotPending
+	case c.Status == CommissionStatusBilled && c.StatementID != nil:
+		var stmt *dbent.DistributorStatement
+		if stmt, err = lockStatement(ctx, tx.Client(), *c.StatementID); err != nil {
+			return err
+		}
+		if stmt.Status != StatementStatusUnpaid {
+			return ErrDistributorCommissionNotVoidable
+		}
+		var n int
+		n, err = tx.DistributorCommission.Update().
+			Where(distributorcommission.IDEQ(id), distributorcommission.StatusEQ(CommissionStatusBilled),
+				distributorcommission.StatementIDEQ(stmt.ID)).
+			SetStatus(CommissionStatusVoid).SetVoidReason(reason).ClearStatementID().Save(ctx)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrDistributorCommissionNotVoidable
+		}
+		if _, err = recalcStatement(ctx, tx.Client(), stmt); err != nil {
+			return err
+		}
+	default:
+		return ErrDistributorCommissionNotVoidable
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *DistributorService) BindInvitee(ctx context.Context, distributorID, inviteeID int64) error {

@@ -11,6 +11,7 @@ import (
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/distributorcommission"
 	"github.com/Wei-Shaw/sub2api/ent/distributorstatement"
+	"github.com/Wei-Shaw/sub2api/ent/user"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
@@ -19,17 +20,23 @@ const (
 	StatementStatusUnpaid = "unpaid"
 	StatementStatusPaid   = "paid"
 	distributorSettleHour = 10
+	// distributorMaxAdjustmentUSD 单笔手动调整额上限（绝对值）。
+	distributorMaxAdjustmentUSD = 1000
 )
 
 var (
 	ErrDistributorStatementNotUnpaid = infraerrors.Conflict("DISTRIBUTOR_STATEMENT_NOT_UNPAID", "statement is not unpaid")
 	ErrDistributorStatementNegative  = infraerrors.BadRequest("DISTRIBUTOR_STATEMENT_NEGATIVE", "statement total is negative")
 	ErrDistributorStatementNotFound  = infraerrors.NotFound("DISTRIBUTOR_STATEMENT_NOT_FOUND", "statement not found")
-	ErrDistributorAdjustmentInvalid  = infraerrors.BadRequest("DISTRIBUTOR_ADJUSTMENT_INVALID", "amount and reason are required")
+	ErrDistributorAdjustmentInvalid  = infraerrors.BadRequest("DISTRIBUTOR_ADJUSTMENT_INVALID", "reason is required and amount must be non-zero within ±1000")
+	ErrDistributorStatementEmpty     = infraerrors.Conflict("DISTRIBUTOR_STATEMENT_EMPTY", "statement has no commissions or adjustments")
 )
 
-var distributorRefundStatuses = []string{OrderStatusRefundRequested, OrderStatusRefunding, OrderStatusRefundPending,
-	OrderStatusPartiallyRefunded, OrderStatusRefunded}
+// distributorRefundedStatuses 已退款（含部分退款）：佣金作废。
+var distributorRefundedStatuses = []string{OrderStatusPartiallyRefunded, OrderStatusRefunded}
+
+// distributorRefundInProgressStatuses 退款处理中：佣金保持 pending，等退款结果再定（不计入账单也不作废）。
+var distributorRefundInProgressStatuses = []string{OrderStatusRefundRequested, OrderStatusRefunding, OrderStatusRefundPending}
 
 type SettlementResult struct {
 	Period     string `json:"period"`
@@ -114,7 +121,10 @@ func (s *DistributorService) settleOne(ctx context.Context, distID int64, list [
 		if e != nil {
 			return 0, 0, e
 		}
-		if containsString(distributorRefundStatuses, o.Status) {
+		if containsString(distributorRefundInProgressStatuses, o.Status) {
+			continue
+		}
+		if containsString(distributorRefundedStatuses, o.Status) {
 			var n int
 			n, err = tx.DistributorCommission.Update().
 				Where(distributorcommission.IDEQ(cur.ID), distributorcommission.StatusEQ(CommissionStatusPending)).
@@ -198,7 +208,11 @@ func recalcStatement(ctx context.Context, c *dbent.Client, stmt *dbent.Distribut
 }
 
 func (s *DistributorService) AddAdjustment(ctx context.Context, statementID, adminID int64, amountUSD float64, reason string) (*dbent.DistributorStatement, error) {
-	if reason == "" || amountUSD == 0 || math.IsNaN(amountUSD) || math.IsInf(amountUSD, 0) {
+	if reason == "" || math.IsNaN(amountUSD) || math.IsInf(amountUSD, 0) {
+		return nil, ErrDistributorAdjustmentInvalid
+	}
+	amountUSD = roundAmount(amountUSD)
+	if amountUSD == 0 || math.Abs(amountUSD) > distributorMaxAdjustmentUSD {
 		return nil, ErrDistributorAdjustmentInvalid
 	}
 	tx, err := s.entClient.Tx(ctx)
@@ -272,10 +286,21 @@ func (s *DistributorService) ConfirmStatement(ctx context.Context, statementID, 
 	if stmt, err = recalcStatement(ctx, tx.Client(), stmt); err != nil {
 		return fail(err)
 	}
+	if stmt.CommissionCount == 0 && len(stmt.Adjustments) == 0 {
+		return fail(ErrDistributorStatementEmpty)
+	}
 	if stmt.TotalUsd < 0 {
 		return fail(ErrDistributorStatementNegative)
 	}
 	if stmt.TotalUsd > 0 {
+		// 默认查询会过滤软删除用户：账号已删除则拒绝入账，避免把佣金记到已删除账户。
+		alive, err := tx.User.Query().Where(user.IDEQ(stmt.DistributorID)).Exist(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		if !alive {
+			return fail(ErrDistributorUserDeleted)
+		}
 		if _, err := tx.User.UpdateOneID(stmt.DistributorID).AddBalance(stmt.TotalUsd).Save(ctx); err != nil {
 			return fail(err)
 		}

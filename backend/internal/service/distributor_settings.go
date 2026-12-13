@@ -18,6 +18,8 @@ const (
 	SettingKeyDistributorPlanTiers      = "distributor_plan_tiers"
 	SettingKeyDistributorHolidays       = "distributor_holidays"
 	SettingKeyDistributorExtraWorkdays  = "distributor_extra_workdays"
+	// SettingKeyDistributorEnabledSince 总开关最近一次由关到开的时间（RFC3339），仅服务端维护。
+	SettingKeyDistributorEnabledSince = "distributor_enabled_since"
 
 	DistributorTierLow  = "low"
 	DistributorTierHigh = "high"
@@ -26,7 +28,7 @@ const (
 var distributorSettingKeys = []string{
 	SettingKeyDistributorEnabled, SettingKeyDistributorDefaultLowUSD, SettingKeyDistributorDefaultHighUSD,
 	SettingKeyDistributorEligibleDays, SettingKeyDistributorPlanTiers, SettingKeyDistributorHolidays,
-	SettingKeyDistributorExtraWorkdays,
+	SettingKeyDistributorExtraWorkdays, SettingKeyDistributorEnabledSince,
 }
 
 type DistributorSettings struct {
@@ -37,12 +39,17 @@ type DistributorSettings struct {
 	PlanTiers      map[int64]string `json:"plan_tiers"`
 	Holidays       map[string]bool  `json:"-"`
 	ExtraWorkdays  map[string]bool  `json:"-"`
+	// EnabledSince 总开关最近一次开启时间；零值表示未记录（不限制）。只读，SaveSettings 不按此字段写入。
+	EnabledSince time.Time `json:"-"`
 }
 
 func parseDistributorSettings(v map[string]string) DistributorSettings {
 	st := DistributorSettings{DefaultLowUSD: 5, DefaultHighUSD: 10, EligibleDays: 30,
 		PlanTiers: map[int64]string{}, Holidays: map[string]bool{}, ExtraWorkdays: map[string]bool{}}
 	st.Enabled = v[SettingKeyDistributorEnabled] == "true"
+	if t, err := time.Parse(time.RFC3339, v[SettingKeyDistributorEnabledSince]); err == nil {
+		st.EnabledSince = t
+	}
 	if f, err := strconv.ParseFloat(v[SettingKeyDistributorDefaultLowUSD], 64); err == nil {
 		st.DefaultLowUSD = f
 	}
@@ -75,8 +82,8 @@ func validateDistributorSettings(st DistributorSettings) error {
 	if st.DefaultLowUSD < 0 || st.DefaultHighUSD < 0 || st.DefaultLowUSD > 1000 || st.DefaultHighUSD > 1000 {
 		return fmt.Errorf("default amounts must be within 0-1000")
 	}
-	if st.EligibleDays < 0 || st.EligibleDays > 365 {
-		return fmt.Errorf("eligible_days must be within 0-365")
+	if st.EligibleDays < 1 || st.EligibleDays > 365 {
+		return fmt.Errorf("eligible_days must be within 1-365")
 	}
 	for id, t := range st.PlanTiers {
 		if t != DistributorTierLow && t != DistributorTierHigh {

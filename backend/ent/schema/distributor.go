@@ -32,5 +32,7 @@ func (Distributor) Fields() []ent.Field {
 		field.String("notes").SchemaType(map[string]string{dialect.Postgres: "text"}).Default(""),
 		field.Int64("certified_by").Optional().Nillable(),
 		field.Time("certified_at").Default(time.Now).SchemaType(map[string]string{dialect.Postgres: "timestamptz"}),
+		// active_since 佣金生效起点：认证或从暂停恢复时刷新，之前完成的订单不计佣。
+		field.Time("active_since").Default(time.Now).SchemaType(map[string]string{dialect.Postgres: "timestamptz"}),
 	}
 }

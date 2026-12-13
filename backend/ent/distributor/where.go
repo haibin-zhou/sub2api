@@ -104,6 +104,11 @@ func CertifiedAt(v time.Time) predicate.Distributor {
 	return predicate.Distributor(sql.FieldEQ(FieldCertifiedAt, v))
 }
 
+// ActiveSince applies equality check predicate on the "active_since" field. It's identical to ActiveSinceEQ.
+func ActiveSince(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldActiveSince, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Distributor {
 	return predicate.Distributor(sql.FieldEQ(FieldCreatedAt, v))
@@ -632,6 +637,46 @@ func CertifiedAtLT(v time.Time) predicate.Distributor {
 // CertifiedAtLTE applies the LTE predicate on the "certified_at" field.
 func CertifiedAtLTE(v time.Time) predicate.Distributor {
 	return predicate.Distributor(sql.FieldLTE(FieldCertifiedAt, v))
+}
+
+// ActiveSinceEQ applies the EQ predicate on the "active_since" field.
+func ActiveSinceEQ(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldActiveSince, v))
+}
+
+// ActiveSinceNEQ applies the NEQ predicate on the "active_since" field.
+func ActiveSinceNEQ(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNEQ(FieldActiveSince, v))
+}
+
+// ActiveSinceIn applies the In predicate on the "active_since" field.
+func ActiveSinceIn(vs ...time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldIn(FieldActiveSince, vs...))
+}
+
+// ActiveSinceNotIn applies the NotIn predicate on the "active_since" field.
+func ActiveSinceNotIn(vs ...time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNotIn(FieldActiveSince, vs...))
+}
+
+// ActiveSinceGT applies the GT predicate on the "active_since" field.
+func ActiveSinceGT(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGT(FieldActiveSince, v))
+}
+
+// ActiveSinceGTE applies the GTE predicate on the "active_since" field.
+func ActiveSinceGTE(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGTE(FieldActiveSince, v))
+}
+
+// ActiveSinceLT applies the LT predicate on the "active_since" field.
+func ActiveSinceLT(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLT(FieldActiveSince, v))
+}
+
+// ActiveSinceLTE applies the LTE predicate on the "active_since" field.
+func ActiveSinceLTE(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLTE(FieldActiveSince, v))
 }
 
 // And groups predicates with the AND operator between them.

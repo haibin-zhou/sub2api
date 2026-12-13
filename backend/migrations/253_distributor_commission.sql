@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS distributors (
   notes            TEXT NOT NULL DEFAULT '',
   certified_by     BIGINT,
   certified_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  active_since     TIMESTAMPTZ NOT NULL DEFAULT NOW(), -- 佣金生效起点：认证/从暂停恢复时刷新
   created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

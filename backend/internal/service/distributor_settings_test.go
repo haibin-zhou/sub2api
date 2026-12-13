@@ -45,4 +45,12 @@ func TestValidateDistributorSettings(t *testing.T) {
 	bad = ok
 	bad.Holidays = map[string]bool{"2027/01/01": true}
 	require.Error(t, validateDistributorSettings(bad))
+	bad = ok
+	bad.EligibleDays = 0
+	require.Error(t, validateDistributorSettings(bad), "满期天数至少 1 天")
+	bad.EligibleDays = 366
+	require.Error(t, validateDistributorSettings(bad))
+	good := ok
+	good.EligibleDays = 1
+	require.NoError(t, validateDistributorSettings(good))
 }

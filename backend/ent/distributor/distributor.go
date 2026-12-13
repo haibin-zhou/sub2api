@@ -33,6 +33,8 @@ const (
 	FieldCertifiedBy = "certified_by"
 	// FieldCertifiedAt holds the string denoting the certified_at field in the database.
 	FieldCertifiedAt = "certified_at"
+	// FieldActiveSince holds the string denoting the active_since field in the database.
+	FieldActiveSince = "active_since"
 	// Table holds the table name of the distributor in the database.
 	Table = "distributors"
 )
@@ -50,6 +52,7 @@ var Columns = []string{
 	FieldNotes,
 	FieldCertifiedBy,
 	FieldCertifiedAt,
+	FieldActiveSince,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -85,6 +88,8 @@ var (
 	DefaultNotes string
 	// DefaultCertifiedAt holds the default value on creation for the "certified_at" field.
 	DefaultCertifiedAt func() time.Time
+	// DefaultActiveSince holds the default value on creation for the "active_since" field.
+	DefaultActiveSince func() time.Time
 )
 
 // OrderOption defines the ordering options for the Distributor queries.
@@ -143,4 +148,9 @@ func ByCertifiedBy(opts ...sql.OrderTermOption) OrderOption {
 // ByCertifiedAt orders the results by the certified_at field.
 func ByCertifiedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCertifiedAt, opts...).ToFunc()
+}
+
+// ByActiveSince orders the results by the active_since field.
+func ByActiveSince(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldActiveSince, opts...).ToFunc()
 }

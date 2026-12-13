@@ -162,6 +162,20 @@ func (_c *DistributorCreate) SetNillableCertifiedAt(v *time.Time) *DistributorCr
 	return _c
 }
 
+// SetActiveSince sets the "active_since" field.
+func (_c *DistributorCreate) SetActiveSince(v time.Time) *DistributorCreate {
+	_c.mutation.SetActiveSince(v)
+	return _c
+}
+
+// SetNillableActiveSince sets the "active_since" field if the given value is not nil.
+func (_c *DistributorCreate) SetNillableActiveSince(v *time.Time) *DistributorCreate {
+	if v != nil {
+		_c.SetActiveSince(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *DistributorCreate) SetID(v int64) *DistributorCreate {
 	_c.mutation.SetID(v)
@@ -231,6 +245,10 @@ func (_c *DistributorCreate) defaults() {
 		v := distributor.DefaultCertifiedAt()
 		_c.mutation.SetCertifiedAt(v)
 	}
+	if _, ok := _c.mutation.ActiveSince(); !ok {
+		v := distributor.DefaultActiveSince()
+		_c.mutation.SetActiveSince(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -270,6 +288,9 @@ func (_c *DistributorCreate) check() error {
 	}
 	if _, ok := _c.mutation.CertifiedAt(); !ok {
 		return &ValidationError{Name: "certified_at", err: errors.New(`ent: missing required field "Distributor.certified_at"`)}
+	}
+	if _, ok := _c.mutation.ActiveSince(); !ok {
+		return &ValidationError{Name: "active_since", err: errors.New(`ent: missing required field "Distributor.active_since"`)}
 	}
 	return nil
 }
@@ -343,6 +364,10 @@ func (_c *DistributorCreate) createSpec() (*Distributor, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.CertifiedAt(); ok {
 		_spec.SetField(distributor.FieldCertifiedAt, field.TypeTime, value)
 		_node.CertifiedAt = value
+	}
+	if value, ok := _c.mutation.ActiveSince(); ok {
+		_spec.SetField(distributor.FieldActiveSince, field.TypeTime, value)
+		_node.ActiveSince = value
 	}
 	return _node, _spec
 }
@@ -537,6 +562,18 @@ func (u *DistributorUpsert) SetCertifiedAt(v time.Time) *DistributorUpsert {
 // UpdateCertifiedAt sets the "certified_at" field to the value that was provided on create.
 func (u *DistributorUpsert) UpdateCertifiedAt() *DistributorUpsert {
 	u.SetExcluded(distributor.FieldCertifiedAt)
+	return u
+}
+
+// SetActiveSince sets the "active_since" field.
+func (u *DistributorUpsert) SetActiveSince(v time.Time) *DistributorUpsert {
+	u.Set(distributor.FieldActiveSince, v)
+	return u
+}
+
+// UpdateActiveSince sets the "active_since" field to the value that was provided on create.
+func (u *DistributorUpsert) UpdateActiveSince() *DistributorUpsert {
+	u.SetExcluded(distributor.FieldActiveSince)
 	return u
 }
 
@@ -756,6 +793,20 @@ func (u *DistributorUpsertOne) SetCertifiedAt(v time.Time) *DistributorUpsertOne
 func (u *DistributorUpsertOne) UpdateCertifiedAt() *DistributorUpsertOne {
 	return u.Update(func(s *DistributorUpsert) {
 		s.UpdateCertifiedAt()
+	})
+}
+
+// SetActiveSince sets the "active_since" field.
+func (u *DistributorUpsertOne) SetActiveSince(v time.Time) *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetActiveSince(v)
+	})
+}
+
+// UpdateActiveSince sets the "active_since" field to the value that was provided on create.
+func (u *DistributorUpsertOne) UpdateActiveSince() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateActiveSince()
 	})
 }
 
@@ -1141,6 +1192,20 @@ func (u *DistributorUpsertBulk) SetCertifiedAt(v time.Time) *DistributorUpsertBu
 func (u *DistributorUpsertBulk) UpdateCertifiedAt() *DistributorUpsertBulk {
 	return u.Update(func(s *DistributorUpsert) {
 		s.UpdateCertifiedAt()
+	})
+}
+
+// SetActiveSince sets the "active_since" field.
+func (u *DistributorUpsertBulk) SetActiveSince(v time.Time) *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetActiveSince(v)
+	})
+}
+
+// UpdateActiveSince sets the "active_since" field to the value that was provided on create.
+func (u *DistributorUpsertBulk) UpdateActiveSince() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateActiveSince()
 	})
 }
 

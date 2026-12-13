@@ -185,6 +185,20 @@ func (_u *DistributorUpdate) SetNillableCertifiedAt(v *time.Time) *DistributorUp
 	return _u
 }
 
+// SetActiveSince sets the "active_since" field.
+func (_u *DistributorUpdate) SetActiveSince(v time.Time) *DistributorUpdate {
+	_u.mutation.SetActiveSince(v)
+	return _u
+}
+
+// SetNillableActiveSince sets the "active_since" field if the given value is not nil.
+func (_u *DistributorUpdate) SetNillableActiveSince(v *time.Time) *DistributorUpdate {
+	if v != nil {
+		_u.SetActiveSince(*v)
+	}
+	return _u
+}
+
 // Mutation returns the DistributorMutation object of the builder.
 func (_u *DistributorUpdate) Mutation() *DistributorMutation {
 	return _u.mutation
@@ -302,6 +316,9 @@ func (_u *DistributorUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	}
 	if value, ok := _u.mutation.CertifiedAt(); ok {
 		_spec.SetField(distributor.FieldCertifiedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.ActiveSince(); ok {
+		_spec.SetField(distributor.FieldActiveSince, field.TypeTime, value)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -480,6 +497,20 @@ func (_u *DistributorUpdateOne) SetNillableCertifiedAt(v *time.Time) *Distributo
 	return _u
 }
 
+// SetActiveSince sets the "active_since" field.
+func (_u *DistributorUpdateOne) SetActiveSince(v time.Time) *DistributorUpdateOne {
+	_u.mutation.SetActiveSince(v)
+	return _u
+}
+
+// SetNillableActiveSince sets the "active_since" field if the given value is not nil.
+func (_u *DistributorUpdateOne) SetNillableActiveSince(v *time.Time) *DistributorUpdateOne {
+	if v != nil {
+		_u.SetActiveSince(*v)
+	}
+	return _u
+}
+
 // Mutation returns the DistributorMutation object of the builder.
 func (_u *DistributorUpdateOne) Mutation() *DistributorMutation {
 	return _u.mutation
@@ -627,6 +658,9 @@ func (_u *DistributorUpdateOne) sqlSave(ctx context.Context) (_node *Distributor
 	}
 	if value, ok := _u.mutation.CertifiedAt(); ok {
 		_spec.SetField(distributor.FieldCertifiedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.ActiveSince(); ok {
+		_spec.SetField(distributor.FieldActiveSince, field.TypeTime, value)
 	}
 	_node = &Distributor{config: _u.config}
 	_spec.Assign = _node.assignValues
