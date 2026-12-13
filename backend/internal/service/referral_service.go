@@ -217,7 +217,7 @@ func (s *ReferralService) BackfillRecent(ctx context.Context, since time.Time) (
 }
 
 // IssueDueRewards 处理 pending 奖励（spec 三.4）：订单已退款（含部分退款）→ 作废；退款处理中 → 保持；
-// 满期且订单不处于退款类状态（COMPLETED / REFUND_FAILED 等，同分销结算）→ 同一事务建券并置 issued。每条奖励独立处理，单条失败不阻断其余。
+// 满期且订单为 COMPLETED / REFUND_FAILED → 同一事务建券并置 issued；其他状态保持 pending 并每次运行汇总告警一次。每条奖励独立处理，单条失败不阻断其余。
 // 开关关闭时仍执行：开启期间获得的奖励照常兑现。
 func (s *ReferralService) IssueDueRewards(ctx context.Context, now time.Time) (*ReferralIssueResult, error) {
 	res := &ReferralIssueResult{}
@@ -231,6 +231,7 @@ func (s *ReferralService) IssueDueRewards(ctx context.Context, now time.Time) (*
 		return res, err
 	}
 	var errs []error
+	var abnormal []int64
 	for _, r := range pending {
 		o, err := s.entClient.PaymentOrder.Get(ctx, r.OrderID)
 		if err != nil {
@@ -246,7 +247,9 @@ func (s *ReferralService) IssueDueRewards(ctx context.Context, now time.Time) (*
 				errs = append(errs, err)
 			}
 			res.Voided += n
-		case !r.EligibleAt.After(now): // 其余状态（COMPLETED / REFUND_FAILED 等）订单成立，同分销结算
+		case !referralIssuableStatus(o.Status):
+			abnormal = append(abnormal, r.ID) // 异常状态：不发券也不作废，留待人工处理
+		case !r.EligibleAt.After(now):
 			ok, err := s.issueOne(ctx, r, st, now)
 			if err != nil {
 				slog.Error("referral: issue coupon failed", "reward_id", r.ID, "error", err)
@@ -256,7 +259,15 @@ func (s *ReferralService) IssueDueRewards(ctx context.Context, now time.Time) (*
 			}
 		}
 	}
+	if len(abnormal) > 0 {
+		slog.Warn("referral: pending rewards with unexpected order status, kept pending", "reward_ids", abnormal)
+	}
 	return res, errors.Join(errs...)
+}
+
+// referralIssuableStatus 订单仍成立、可发券：已完成，或退款失败（退款未发生）。
+func referralIssuableStatus(status string) bool {
+	return status == OrderStatusCompleted || status == OrderStatusRefundFailed
 }
 
 func (s *ReferralService) voidPendingReward(ctx context.Context, id int64, reason string) (int, error) {

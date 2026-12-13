@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -289,7 +290,8 @@ func TestIssueDueRewards_RefundStatuses(t *testing.T) {
 		OrderStatusRefundRequested:   ReferralRewardStatusPending,
 		OrderStatusRefunding:         ReferralRewardStatusPending,
 		OrderStatusRefundPending:     ReferralRewardStatusPending,
-		OrderStatusRefundFailed:      ReferralRewardStatusIssued, // 退款失败，订单成立
+		OrderStatusRefundFailed:      ReferralRewardStatusIssued,  // 退款失败，订单成立
+		OrderStatusFailed:            ReferralRewardStatusPending, // 异常状态：不发不作废
 	}
 	rewards := map[string]*dbent.ReferralReward{}
 	for st := range cases {
@@ -330,6 +332,23 @@ func TestIssueDueRewards_IssuedCouponNotClawedBackOnLaterRefund(t *testing.T) {
 	got := f.reload(r)
 	require.Equal(t, ReferralRewardStatusIssued, got.Status)
 	require.Equal(t, SubscriptionCouponStatusAvailable, f.c.SubscriptionCoupon.GetX(f.ctx, *got.CouponID).Status)
+}
+
+func TestIssueDueRewards_AbnormalStatusesWarnOncePerRun(t *testing.T) {
+	f := newRefFixture(t)
+	r1, o1 := f.pendingReward()
+	r2, o2 := f.pendingReward()
+	f.c.PaymentOrder.UpdateOneID(o1.ID).SetStatus(OrderStatusCancelled).ExecX(f.ctx)
+	f.c.PaymentOrder.UpdateOneID(o2.ID).SetStatus(OrderStatusPaid).ExecX(f.ctx)
+	buf := captureSlog(t)
+	res, err := f.rs.IssueDueRewards(f.ctx, f.now.AddDate(0, 0, 31))
+	require.NoError(t, err)
+	require.Zero(t, res.Issued)
+	require.Zero(t, res.Voided)
+	require.Equal(t, ReferralRewardStatusPending, f.reload(r1).Status)
+	require.Equal(t, ReferralRewardStatusPending, f.reload(r2).Status)
+	require.Zero(t, f.c.SubscriptionCoupon.Query().CountX(f.ctx))
+	require.Equal(t, 1, strings.Count(buf.String(), "unexpected order status"), "每次运行只告警一次")
 }
 
 // 扫描后、发券前奖励被并发作废：issueOne 条件更新影响 0 行 → 回滚，不建券，奖励保持 void。
