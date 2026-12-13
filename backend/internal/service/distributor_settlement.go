@@ -1,0 +1,292 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"time"
+
+	dbent "github.com/Wei-Shaw/sub2api/ent"
+	"github.com/Wei-Shaw/sub2api/ent/distributorcommission"
+	"github.com/Wei-Shaw/sub2api/ent/distributorstatement"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+)
+
+const (
+	StatementStatusUnpaid = "unpaid"
+	StatementStatusPaid   = "paid"
+	distributorSettleHour = 10
+)
+
+var (
+	ErrDistributorStatementNotUnpaid = infraerrors.Conflict("DISTRIBUTOR_STATEMENT_NOT_UNPAID", "statement is not unpaid")
+	ErrDistributorStatementNegative  = infraerrors.BadRequest("DISTRIBUTOR_STATEMENT_NEGATIVE", "statement total is negative")
+	ErrDistributorStatementNotFound  = infraerrors.NotFound("DISTRIBUTOR_STATEMENT_NOT_FOUND", "statement not found")
+	ErrDistributorAdjustmentInvalid  = infraerrors.BadRequest("DISTRIBUTOR_ADJUSTMENT_INVALID", "amount and reason are required")
+)
+
+var distributorRefundStatuses = []string{OrderStatusRefundRequested, OrderStatusRefunding, OrderStatusRefundPending,
+	OrderStatusPartiallyRefunded, OrderStatusRefunded}
+
+type SettlementResult struct {
+	Period     string `json:"period"`
+	SettleDate string `json:"settle_date"`
+	Statements int    `json:"statements"`
+	Billed     int    `json:"billed"`
+	Voided     int    `json:"voided"`
+}
+
+// DueSettlementDay 当 now 为当月最后工作日且已过 10:00（UTC+8）时返回当天 00:00。
+func (s *DistributorService) DueSettlementDay(ctx context.Context, now time.Time) (time.Time, bool) {
+	st := s.LoadSettings(ctx)
+	local := now.In(distributorTZ)
+	last := DistributorLastWorkdayOfMonth(local.Year(), local.Month(), st.Holidays, st.ExtraWorkdays)
+	if local.Format(distributorDateLayout) != last.Format(distributorDateLayout) || local.Hour() < distributorSettleHour {
+		return time.Time{}, false
+	}
+	return last, true
+}
+
+// RunSettlement 把满期佣金归入分销商本期账单、作废已退款订单的佣金。每个分销商一个事务，幂等。
+func (s *DistributorService) RunSettlement(ctx context.Context, settleDay time.Time) (*SettlementResult, error) {
+	settleDay = settleDay.In(distributorTZ)
+	cutoff := time.Date(settleDay.Year(), settleDay.Month(), settleDay.Day(), 23, 59, 59, 0, distributorTZ)
+	res := &SettlementResult{Period: DistributorPeriod(settleDay), SettleDate: settleDay.Format(distributorDateLayout)}
+
+	pending, err := s.entClient.DistributorCommission.Query().
+		Where(distributorcommission.StatusEQ(CommissionStatusPending)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byDist := map[int64][]*dbent.DistributorCommission{}
+	var order []int64
+	for _, c := range pending {
+		if _, ok := byDist[c.DistributorID]; !ok {
+			order = append(order, c.DistributorID)
+		}
+		byDist[c.DistributorID] = append(byDist[c.DistributorID], c)
+	}
+	for _, distID := range order {
+		billed, voided, err := s.settleOne(ctx, distID, byDist[distID], res.Period, res.SettleDate, cutoff)
+		if err != nil {
+			return nil, fmt.Errorf("settle distributor %d: %w", distID, err)
+		}
+		res.Billed += billed
+		res.Voided += voided
+		if billed > 0 {
+			res.Statements++
+		}
+	}
+	return res, nil
+}
+
+func (s *DistributorService) settleOne(ctx context.Context, distID int64, list []*dbent.DistributorCommission,
+	period, settleDate string, cutoff time.Time) (billed, voided int, err error) {
+	tx, err := s.entClient.Tx(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	var stmt *dbent.DistributorStatement
+	for _, c := range list {
+		// 事务内按当前状态重新确认仍是 pending（并发作废/结算不会重复处理）。
+		cur, e := tx.DistributorCommission.Get(ctx, c.ID)
+		if e != nil {
+			return 0, 0, e
+		}
+		if cur.Status != CommissionStatusPending {
+			continue
+		}
+		o, e := tx.PaymentOrder.Get(ctx, cur.OrderID)
+		if e != nil {
+			return 0, 0, e
+		}
+		if containsString(distributorRefundStatuses, o.Status) {
+			if _, err = tx.DistributorCommission.UpdateOneID(cur.ID).SetStatus(CommissionStatusVoid).SetVoidReason("refunded").Save(ctx); err != nil {
+				return
+			}
+			voided++
+			continue
+		}
+		if cur.EligibleAt.After(cutoff) {
+			continue
+		}
+		if stmt == nil {
+			stmt, err = tx.DistributorStatement.Query().
+				Where(distributorstatement.DistributorIDEQ(distID), distributorstatement.PeriodEQ(period)).Only(ctx)
+			if err == nil {
+				stmt, err = lockStatement(ctx, tx.Client(), stmt.ID)
+			} else if dbent.IsNotFound(err) {
+				stmt, err = tx.DistributorStatement.Create().SetDistributorID(distID).SetPeriod(period).SetSettleDate(settleDate).Save(ctx)
+			}
+			if err != nil {
+				return
+			}
+		}
+		if stmt.Status != StatementStatusUnpaid {
+			continue // 本期账单已入账，留到下期
+		}
+		if _, err = tx.DistributorCommission.UpdateOneID(cur.ID).SetStatus(CommissionStatusBilled).SetStatementID(stmt.ID).Save(ctx); err != nil {
+			return
+		}
+		billed++
+	}
+	if billed > 0 {
+		if _, err = recalcStatement(ctx, tx.Client(), stmt); err != nil {
+			return
+		}
+	}
+	err = tx.Commit()
+	return
+}
+
+// lockStatement 用一次无副作用的写取得账单行锁（Postgres 下持锁至事务结束）并返回锁后的最新行。
+// 不用 SELECT ... FOR UPDATE，是为了在 SQLite 单测中同样可运行。
+func lockStatement(ctx context.Context, c *dbent.Client, id int64) (*dbent.DistributorStatement, error) {
+	n, err := c.DistributorStatement.Update().Where(distributorstatement.IDEQ(id)).AddCommissionCount(0).Save(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if n == 0 {
+		return nil, &dbent.NotFoundError{}
+	}
+	return c.DistributorStatement.Get(ctx, id)
+}
+
+// recalcStatement 依据账单下 billed 佣金与 adjustments 重算汇总字段。
+func recalcStatement(ctx context.Context, c *dbent.Client, stmt *dbent.DistributorStatement) (*dbent.DistributorStatement, error) {
+	items, err := c.DistributorCommission.Query().
+		Where(distributorcommission.StatementIDEQ(stmt.ID), distributorcommission.StatusEQ(CommissionStatusBilled)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sum := 0.0
+	for _, it := range items {
+		sum += it.AmountUsd
+	}
+	adj := 0.0
+	for _, a := range stmt.Adjustments {
+		adj += a.AmountUSD
+	}
+	return c.DistributorStatement.UpdateOneID(stmt.ID).SetCommissionCount(len(items)).SetCommissionUsd(roundAmount(sum)).
+		SetAdjustmentUsd(roundAmount(adj)).SetTotalUsd(roundAmount(sum + adj)).Save(ctx)
+}
+
+func (s *DistributorService) AddAdjustment(ctx context.Context, statementID, adminID int64, amountUSD float64, reason string) (*dbent.DistributorStatement, error) {
+	if reason == "" || amountUSD == 0 || math.IsNaN(amountUSD) || math.IsInf(amountUSD, 0) {
+		return nil, ErrDistributorAdjustmentInvalid
+	}
+	tx, err := s.entClient.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// 行锁串行化并发调整，避免读-改-写丢失。
+	stmt, err := lockStatement(ctx, tx.Client(), statementID)
+	if err != nil {
+		_ = tx.Rollback()
+		if dbent.IsNotFound(err) {
+			return nil, ErrDistributorStatementNotFound
+		}
+		return nil, err
+	}
+	if stmt.Status != StatementStatusUnpaid {
+		_ = tx.Rollback()
+		return nil, ErrDistributorStatementNotUnpaid
+	}
+	adjs := make([]domain.StatementAdjustment, 0, len(stmt.Adjustments)+1)
+	adjs = append(adjs, stmt.Adjustments...)
+	adjs = append(adjs, domain.StatementAdjustment{AmountUSD: amountUSD, Reason: reason, By: adminID, At: s.now()})
+	stmt, err = tx.DistributorStatement.UpdateOneID(statementID).SetAdjustments(adjs).Save(ctx)
+	if err != nil {
+		_ = tx.Rollback()
+		return nil, err
+	}
+	out, err := recalcStatement(ctx, tx.Client(), stmt)
+	if err != nil {
+		_ = tx.Rollback()
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ConfirmStatement 确认入账：账单置 paid、总额记入分销商余额并写一条 redeem 记录、佣金置 settled。
+// 缓存失效在事务提交之后执行。
+func (s *DistributorService) ConfirmStatement(ctx context.Context, statementID, adminID int64) (*dbent.DistributorStatement, error) {
+	tx, err := s.entClient.Tx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	fail := func(e error) (*dbent.DistributorStatement, error) { _ = tx.Rollback(); return nil, e }
+
+	// 状态守卫：只有 unpaid 才能被更新为 paid，并发/重复确认只会有一个生效。
+	n, err := tx.DistributorStatement.Update().
+		Where(distributorstatement.IDEQ(statementID), distributorstatement.StatusEQ(StatementStatusUnpaid)).
+		SetStatus(StatementStatusPaid).SetPaidAt(s.now()).SetPaidBy(adminID).Save(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	if n == 0 {
+		exists, err := tx.DistributorStatement.Query().Where(distributorstatement.IDEQ(statementID)).Exist(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		if !exists {
+			return fail(ErrDistributorStatementNotFound)
+		}
+		return fail(ErrDistributorStatementNotUnpaid)
+	}
+	// 更新已持有行锁；在锁内重读并重算，保证入账金额与账单明细一致。
+	stmt, err := tx.DistributorStatement.Get(ctx, statementID)
+	if err != nil {
+		return fail(err)
+	}
+	if stmt, err = recalcStatement(ctx, tx.Client(), stmt); err != nil {
+		return fail(err)
+	}
+	if stmt.TotalUsd < 0 {
+		return fail(ErrDistributorStatementNegative)
+	}
+	if stmt.TotalUsd > 0 {
+		if _, err := tx.User.UpdateOneID(stmt.DistributorID).AddBalance(stmt.TotalUsd).Save(ctx); err != nil {
+			return fail(err)
+		}
+		code, err := GenerateRedeemCode()
+		if err != nil {
+			return fail(err)
+		}
+		rc, err := tx.RedeemCode.Create().SetCode(code).SetType(RedeemTypeDistributor).SetValue(stmt.TotalUsd).
+			SetStatus(StatusUsed).SetUsedBy(stmt.DistributorID).SetUsedAt(s.now()).
+			SetNotes(fmt.Sprintf("分销佣金 %s 账单#%d", stmt.Period, stmt.ID)).Save(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		if _, err := tx.DistributorStatement.UpdateOneID(statementID).SetBalanceRecordID(rc.ID).Save(ctx); err != nil {
+			return fail(err)
+		}
+	}
+	if _, err := tx.DistributorCommission.Update().
+		Where(distributorcommission.StatementIDEQ(statementID), distributorcommission.StatusEQ(CommissionStatusBilled)).
+		SetStatus(CommissionStatusSettled).Save(ctx); err != nil {
+		return fail(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	if stmt.TotalUsd > 0 {
+		if s.authCacheInvalidator != nil {
+			s.authCacheInvalidator.InvalidateAuthCacheByUserID(ctx, stmt.DistributorID)
+		}
+		if s.billingCache != nil {
+			_ = s.billingCache.InvalidateUserBalance(ctx, stmt.DistributorID)
+		}
+	}
+	return s.entClient.DistributorStatement.Get(ctx, statementID)
+}
