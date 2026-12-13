@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { toDisplayPlans } from '../landingPlans'
+import { FALLBACK_PLANS, toDisplayPlans } from '../landingPlans'
+import { buildPlanMatrix } from '@/components/payment/planMatrix'
 
 const base = { description: '', features: '', sort_order: 0, validity_days: 30, validity_unit: 'days' }
 
@@ -16,7 +17,7 @@ describe('toDisplayPlans', () => {
     ])
     expect([usd.symbol, usd.priceText]).toEqual(['$', '45'])
     expect([cny.symbol, cny.priceText]).toEqual(['¥', '99.50'])
-    expect(other.symbol).toBe('SGD ')
+    expect(other.symbol).toBe('S$')
   })
 
   it('adds a USD reference only for HKD plans', () => {
@@ -50,7 +51,21 @@ describe('toDisplayPlans', () => {
     expect(p.features).toEqual(['一', '二', '三'])
   })
 
-  it('does not feature a lone plan', () => {
-    expect(toDisplayPlans([{ ...base, id: 1, name: 'A', price: 1 }])[0].featured).toBe(false)
+})
+
+describe('FALLBACK_PLANS', () => {
+  it('covers all eight convention names with the confirmed HKD prices', () => {
+    const { cards, unmatched } = buildPlanMatrix(FALLBACK_PLANS)
+    expect(unmatched).toEqual([])
+    const [standard, premium] = cards
+    expect(standard.seatOptions).toEqual([1, 2, 3])
+    expect([1, 2, 3].map((n) => standard.normal[n].price)).toEqual([350, 700, 1050])
+    expect([1, 2, 3].map((n) => standard.warranty[n].price)).toEqual([499, 998, 1497])
+    expect([premium.normal[1].price, premium.warranty[1].price]).toEqual([1400, 1799])
+    expect(FALLBACK_PLANS.every((p) => p.currency === 'HKD')).toBe(true)
+  })
+
+  it('uses non-positive ids so they are never sent as a real plan id', () => {
+    expect(FALLBACK_PLANS.every((p) => p.id <= 0)).toBe(true)
   })
 })

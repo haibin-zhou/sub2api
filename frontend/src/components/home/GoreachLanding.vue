@@ -11,233 +11,193 @@
           >Goreach</router-link
         >
         <nav class="nav-links" aria-label="页面导航">
-          <a href="#compare">风险对比</a>
-          <a href="#pricing">价格</a>
-          <a href="#how">使用方式</a>
-          <a href="#faq">常见问题</a>
+          <a v-for="item in NAV" :key="item.id" :href="`#${item.id}`">{{ item.label }}</a>
         </nav>
         <div class="nav-auth">
           <router-link v-if="isAuthenticated" class="gr-btn gr-btn-primary gr-btn-sm" :to="dashboardPath"
             >进入控制台</router-link
           >
           <template v-else>
-            <router-link class="gr-btn gr-btn-plain gr-btn-sm" to="/login">登录</router-link>
+            <router-link class="gr-btn gr-btn-sm" to="/login">登录</router-link>
             <router-link class="gr-btn gr-btn-primary gr-btn-sm" to="/register">注册</router-link>
           </template>
         </div>
       </div>
     </header>
 
-    <main>
-      <section class="hero">
-        <div class="wrap hero-grid">
-          <div>
-            <span class="eyebrow">100% 官方订阅 · 托管账号环境</span>
-            <h1>官方账号，从开通到稳定使用，由 <span class="latin">Goreach</span> 托管</h1>
-            <p class="lede">
-              境外主体注册、企业商业卡统一支付、办公室固定出口 IP。用量可在官方后台核验，代码与对话零留存。
-            </p>
-            <div class="hero-cta">
-              <a v-if="isAuthenticated" class="gr-btn gr-btn-primary" href="#pricing">查看档位</a>
-              <router-link v-else class="gr-btn gr-btn-primary" to="/register">注册并选择档位</router-link>
-              <a class="gr-btn gr-btn-ghost" href="#compare">先看风险对比</a>
-              <span v-if="isAuthenticated" class="signin"
-                >已登录，<router-link :to="dashboardPath">进入控制台</router-link></span
-              >
-              <span v-else class="signin">已有账号？<router-link to="/login">登录</router-link></span>
+    <main class="wrap">
+      <!-- 01 核心利益点 -->
+      <section id="top" class="intro-sec">
+        <div class="intro">
+          <span class="intag"><i aria-hidden="true"></i>{{ INTRO.tag }}</span>
+          <h1>{{ INTRO.title }}</h1>
+          <p class="intro-sub">{{ INTRO.sub }}</p>
+          <div class="iig">
+            <div v-for="item in ADVANTAGES" :key="item.title" class="ii">
+              <Icon :name="item.icon" size="lg" :stroke-width="1.7" class="ii-ic" aria-hidden="true" />
+              <h3>{{ item.title }}</h3>
+              <p>{{ item.desc }}</p>
             </div>
           </div>
-
-          <div class="seat-wrap" aria-label="Goreach 托管席位包含的内容">
-            <div class="seat-card">
-              <div class="seat-head">
-                <span class="seat-issuer">Goreach · 托管席位</span>
-                <span class="seat-status">官方订阅</span>
-              </div>
-              <p class="seat-plan">Claude Enterprise<small>官方企业版订阅席位，非按量计费中转</small></p>
-              <div class="seat-perf" aria-hidden="true"></div>
-              <dl class="seat-rows">
-                <div><dt>席位</dt><dd>独立席位，一人一号</dd></div>
-                <div><dt>出口</dt><dd>办公室固定 IP，不与他人共用</dd></div>
-                <div><dt>支付</dt><dd>境外主体 + 企业商业卡</dd></div>
-                <div><dt>用量</dt><dd>可在官方后台直接核验</dd></div>
-                <div><dt>留存</dt><dd>不接触、不留存业务数据</dd></div>
-              </dl>
-              <div class="seat-foot">
-                <span class="seat-no">可选档位<b>Standard / Premium</b></span>
-                <span class="barcode" aria-hidden="true"></span>
-              </div>
-            </div>
-            <p class="seat-caption">每个订阅对应一个独立的官方席位</p>
-          </div>
-        </div>
-
-        <div class="wrap">
-          <p class="notice" role="note">
-            <b>开通提示</b
-            ><span>近期上游风控趋严，账号开通流程明显变慢，新订单预计一周以上才能开通；已有订阅不受影响。</span>
-          </p>
         </div>
       </section>
 
-      <section id="compare" class="block">
-        <div class="wrap">
-          <p class="kicker">风险与对比</p>
-          <h2>为什么自己开的号容易出问题</h2>
-          <p class="section-lede">
-            把常见的账号异常诱因逐条摊开对照。下表为方案说明，具体以官方政策与实际服务条款为准。
-          </p>
+      <!-- 02 订阅价格 -->
+      <section id="pricing">
+        <p class="k"><b>02</b>订阅价格</p>
+        <h2>{{ PRICING.title }}</h2>
+        <p class="sub">{{ PRICING.sub }}</p>
+        <div v-if="matrix.cards.length" class="plan-grid">
+          <GoreachPlanCard
+            v-for="card in matrix.cards"
+            :key="card.tier"
+            :card="card"
+            :cta-text="isAuthenticated ? GOREACH_PLAN_CTA : '注册并开通'"
+            @select="onSelectPlan"
+          />
+        </div>
+        <div v-if="extraPlans.length" class="extra-grid">
+          <article v-for="plan in extraPlans" :key="plan.key" class="plan-extra">
+            <h3>{{ plan.name }}</h3>
+            <p v-if="plan.description" class="extra-desc">{{ plan.description }}</p>
+            <p class="extra-pr">
+              <span class="cur">{{ plan.symbol }}</span><b class="num">{{ plan.priceText }}</b
+              ><span class="per">/ {{ plan.period }}</span><span v-if="plan.usdText" class="usd">≈ {{ plan.usdText }}</span>
+            </p>
+            <p v-if="plan.originalText" class="was">原价 {{ plan.symbol }}{{ plan.originalText }}</p>
+            <ul v-if="plan.features.length">
+              <li v-for="(f, i) in plan.features" :key="i">{{ f }}</li>
+            </ul>
+            <router-link class="gr-btn gr-btn-primary extra-cta" :to="planLink(plan.id)">{{
+              isAuthenticated ? GOREACH_PLAN_CTA : '注册并开通'
+            }}</router-link>
+          </article>
+        </div>
+        <p class="foot">{{ PRICING.foot }}</p>
+      </section>
 
-          <div class="policy">
-            <span class="policy-tag">须知</span>
-            <div>
-              <h3>上游政策风险</h3>
-              <p>
-                本方案依赖上游厂商的地区与账号政策。2026 年 11 月 12
-                日生效的地区与实控穿透规则可能直接影响可用性，此类变化不受服务方控制。付费前请确认你已理解这一点。
-              </p>
-            </div>
+      <!-- 03 售后服务 -->
+      <section id="service">
+        <p class="k"><b>03</b>售后服务</p>
+        <h2>{{ SVC.title }}</h2>
+        <p class="sub">{{ SVC.sub }}</p>
+        <div class="svc-grid">
+          <div v-for="v in SVC.versions" :key="v.title" class="svc-box">
+            <h3><span class="ico" aria-hidden="true">{{ v.mark }}</span>{{ v.title }}</h3>
+            <p>{{ v.desc }}</p>
           </div>
+        </div>
+        <div class="svc-box svc-wide">
+          <h3>{{ SVC.share.title }}</h3>
+          <p v-for="line in SVC.share.lines" :key="line">{{ line }}</p>
+        </div>
+        <div class="svc-grid svc-wide">
+          <div v-for="m in [SVC.refund, SVC.reseat]" :key="m.title" class="svc-box">
+            <h3>{{ m.title }}</h3>
+            <p>{{ m.formula }}</p>
+            <span class="svc-formula">{{ m.note }}</span>
+          </div>
+        </div>
+        <div class="svc-callout">
+          <p v-for="line in SVC.choice" :key="line">{{ line }}</p>
+        </div>
+        <div class="svc-example">
+          <div>
+            <h3>{{ SVC.example.title }}</h3>
+            <p v-for="line in SVC.example.lines" :key="line">{{ line }}</p>
+          </div>
+          <div class="svc-eg-num">
+            <div>{{ SVC.example.refundLabel }} <b>{{ SVC.example.refund }}</b></div>
+            <div>{{ SVC.example.reseatLabel }} <b>{{ SVC.example.reseat }}</b></div>
+          </div>
+        </div>
+        <div class="svc-rules">
+          <h3>{{ SVC.exclusions.title }}</h3>
+          <ul>
+            <li v-for="item in SVC.exclusions.items" :key="item">{{ item }}</li>
+          </ul>
+        </div>
+        <div class="svc-foot">
+          <div v-for="f in SVC.footnotes" :key="f">{{ f }}</div>
+        </div>
+      </section>
 
+      <!-- 04 方案对比 -->
+      <section id="risk">
+        <p class="k"><b>04</b>方案对比</p>
+        <h2>{{ COMPARE.title }}</h2>
+        <p class="sub">{{ COMPARE.sub }}</p>
+        <div class="warn" role="note">
+          <h3>{{ POLICY.title }}</h3>
+          <p>{{ POLICY.text }}</p>
+        </div>
+        <div class="tw">
           <table class="compare">
             <thead>
               <tr>
                 <th scope="col">风险点</th>
                 <th scope="col">自行注册</th>
                 <th scope="col">普通中转 / 合租</th>
-                <th scope="col" class="ours">Goreach 方案</th>
+                <th scope="col">Goreach 方案</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in compareRows" :key="row.risk">
+              <tr v-for="row in COMPARE_ROWS" :key="row.risk">
                 <th scope="row">{{ row.risk }}</th>
-                <td data-label="自行注册">{{ row.self }}</td>
-                <td data-label="普通中转">{{ row.relay }}</td>
-                <td class="ours">{{ row.ours }}</td>
+                <td>{{ row.self }}</td>
+                <td>{{ row.relay }}</td>
+                <td>{{ row.ours }}</td>
               </tr>
             </tbody>
           </table>
         </div>
       </section>
 
-      <section id="pricing" class="block">
-        <div class="wrap">
-          <p class="kicker">价格</p>
-          <h2>两档月订阅，都是官方企业版席位</h2>
-          <p class="plans-intro">
-            Goreach 提供的是 Claude 官方企业版账号，按 Anthropic 官方定价：<b
-              >Standard 档用量约为 Pro 的 1.25 倍，Premium 档约为 6.25 倍</b
-            >。不是按量计费的 API 中转。
-          </p>
-
-          <div class="plans">
-            <article v-for="plan in displayPlans" :key="plan.key" class="plan" :class="{ featured: plan.featured }">
-              <span v-if="plan.featured" class="plan-badge">推荐</span>
-              <h3>{{ plan.name }}</h3>
-              <p v-if="plan.description" class="ratio">{{ plan.description }}</p>
-              <div class="price">
-                <span class="cur">{{ plan.symbol }}</span><span class="num">{{ plan.priceText }}</span
-                ><span class="per">/ {{ plan.period }}</span>
-              </div>
-              <p v-if="plan.usdText" class="usd-ref">≈ {{ plan.usdText }} / {{ plan.period }}</p>
-              <p v-if="plan.originalText" class="was">原价 {{ plan.symbol }}{{ plan.originalText }} / {{ plan.period }}</p>
-              <ul v-if="plan.features.length">
-                <li v-for="(f, i) in plan.features" :key="i">{{ f }}</li>
-              </ul>
-              <router-link
-                class="gr-btn"
-                :class="plan.featured ? 'gr-btn-primary' : 'gr-btn-ghost'"
-                :to="planLink(plan)"
-                >{{ isAuthenticated ? `订阅 ${plan.name}` : `注册并订阅 ${plan.name}` }}</router-link
-              >
-            </article>
-          </div>
-          <p class="plans-note">
-            按月订阅，可随时取消。退款按服务条款执行，退款将扣除订单金额的 25% 作为已发生成本。
-          </p>
-        </div>
-      </section>
-
-      <section id="how" class="block">
-        <div class="wrap">
-          <p class="kicker">使用方式</p>
-          <h2>四步开始使用</h2>
-          <p class="section-lede">不需要在机器上安装额外的代理软件或导入配置文件，也无需切换 AI 工作台。</p>
-          <ol class="steps">
-            <li>
-              <h3>选择档位并支付</h3>
-              <p>下单后完成支付，支持境内银行卡、支付宝和微信支付，按交易时汇率结算人民币。</p>
-            </li>
-            <li>
-              <h3>等待账号开通</h3>
-              <p>由我们完成账号注册、支付绑定与环境配置；风控趋严时预计一周以上。</p>
-            </li>
-            <li>
-              <h3>登录 Goreach</h3>
-              <p>通过系统代理完成登录，查看订阅信息、模型用量监控与模型基础配置。</p>
-            </li>
-            <li>
-              <h3>在常用工具里调用</h3>
-              <p>直接接入你正在用的工具，无需切换工作台。</p>
-              <div class="tools">
-                <span>Claude Code</span><span>Claude 桌面端</span><span>WorkBuddy</span><span>CC Switch</span>
-              </div>
-            </li>
-          </ol>
-        </div>
-      </section>
-
-      <section id="faq" class="block">
-        <div class="wrap">
-          <p class="kicker">常见疑问</p>
-          <h2>先回答最常被问到的几个</h2>
-          <p class="section-lede">关于账号、支付、退款与开通。</p>
-          <div class="faq">
-            <details v-for="(item, index) in faqs" :key="item.q" :open="index === 0">
-              <summary>{{ item.q }}</summary>
-              <p>{{ item.a }}</p>
-            </details>
-          </div>
-        </div>
-      </section>
-
-      <section id="reading" class="block">
-        <div class="wrap">
-          <p class="kicker">延伸阅读</p>
-          <h2>做决定之前，建议一起看完</h2>
-          <p class="section-lede">政策、定价、合规与条款的原始材料。</p>
-          <div class="reading">
-            <a
-              v-for="item in readings"
-              :key="item.title"
-              :href="item.href"
-              :target="item.external ? '_blank' : undefined"
-              :rel="item.external ? 'noopener' : undefined"
-              ><span class="tag">{{ item.tag }}</span><b>{{ item.title }}</b
-              ><span class="desc">{{ item.desc }}</span
-              ><span v-if="item.todo" class="todo">{{ item.todo }}</span></a
-            >
-          </div>
-        </div>
-      </section>
-
-      <section class="closing">
-        <div class="wrap">
-          <div class="box">
-            <div>
-              <h2>准备好了就注册，选好档位再付款</h2>
-              <p>开通进度、订阅信息和模型用量，都在 Goreach 控制台里查看。</p>
+      <!-- 05 使用方式 -->
+      <section id="how">
+        <p class="k"><b>05</b>使用方式</p>
+        <h2>{{ HOW.title }}</h2>
+        <p class="sub">{{ HOW.sub }}</p>
+        <ol class="steps">
+          <li v-for="(step, i) in HOW_STEPS" :key="step.title" class="step">
+            <span class="sn">{{ i + 1 }}</span>
+            <h3>{{ step.title }}</h3>
+            <p>{{ step.desc }}</p>
+          </li>
+        </ol>
+        <div class="bridge">
+          <h3>{{ WORKBENCH.title }}</h3>
+          <p class="bdesc">{{ WORKBENCH.desc }}</p>
+          <div class="flow">
+            <div class="fcard">
+              <div class="fic" aria-hidden="true">G</div>
+              <div class="ft">{{ WORKBENCH.hub.name }}</div>
+              <div class="fd">{{ WORKBENCH.hub.desc }}</div>
+              <span class="fb">{{ WORKBENCH.hub.badge }}</span>
             </div>
-            <div class="hero-cta">
-              <router-link v-if="isAuthenticated" class="gr-btn gr-btn-primary" :to="dashboardPath"
-                >进入控制台</router-link
-              >
-              <template v-else>
-                <router-link class="gr-btn gr-btn-primary" to="/register">注册</router-link>
-                <router-link class="gr-btn gr-btn-ghost" to="/login">登录</router-link>
-              </template>
+            <div class="fmid" aria-hidden="true"><i></i><span>{{ WORKBENCH.link }}</span></div>
+            <div class="fapps">
+              <div v-for="app in WORKBENCH.apps" :key="app.key" class="fapp">
+                <span :class="['ai', `ai-${app.key}`]" aria-hidden="true">{{ app.mark }}</span>
+                <div>
+                  <b>{{ app.name }}</b><em>{{ app.desc }}</em>
+                </div>
+              </div>
             </div>
           </div>
+          <p class="fnote">{{ WORKBENCH.note }}</p>
+        </div>
+      </section>
+
+      <!-- 06 常见问题 -->
+      <section id="faq">
+        <p class="k"><b>06</b>FAQ</p>
+        <div class="faq-wrap">
+          <h2>{{ FAQ_TITLE }}</h2>
+          <details v-for="(item, index) in FAQS" :key="item.q" :open="index === 0">
+            <summary>{{ item.q }}</summary>
+            <p class="ans">{{ item.a }}</p>
+          </details>
         </div>
       </section>
     </main>
@@ -245,13 +205,12 @@
     <footer>
       <div class="wrap">
         <span>© 2026 Goreach</span>
-        <span
-          ><a href="#reading">服务条款</a
-          ><router-link v-if="isAuthenticated" :to="dashboardPath">进入控制台</router-link
-          ><template v-else
-            ><router-link to="/login">登录</router-link><router-link to="/register">注册</router-link></template
-          ></span
-        >
+        <span class="foot-links">
+          <router-link v-if="isAuthenticated" :to="dashboardPath">进入控制台</router-link>
+          <template v-else>
+            <router-link to="/login">登录</router-link><router-link to="/register">注册</router-link>
+          </template>
+        </span>
       </div>
     </footer>
   </div>
@@ -259,9 +218,27 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { paymentAPI } from '@/api/payment'
-import { FALLBACK_PLANS, toDisplayPlans, type DisplayPlan } from './landingPlans'
-import { GOREACH_COMPARE_ROWS, GOREACH_FAQS } from './goreachContent'
+import { useRouter } from 'vue-router'
+import { paymentAPI, type PublicPlan } from '@/api/payment'
+import Icon from '@/components/icons/Icon.vue'
+import GoreachPlanCard from '@/components/payment/GoreachPlanCard.vue'
+import { buildPlanMatrix } from '@/components/payment/planMatrix'
+import { FALLBACK_PLANS, toDisplayPlans } from './landingPlans'
+import {
+  GOREACH_ADVANTAGES as ADVANTAGES,
+  GOREACH_AFTER_SALES as SVC,
+  GOREACH_COMPARE_INTRO as COMPARE,
+  GOREACH_COMPARE_ROWS as COMPARE_ROWS,
+  GOREACH_FAQ_TITLE as FAQ_TITLE,
+  GOREACH_FAQS as FAQS,
+  GOREACH_HOW_INTRO as HOW,
+  GOREACH_HOW_STEPS as HOW_STEPS,
+  GOREACH_INTRO as INTRO,
+  GOREACH_PLAN_CTA,
+  GOREACH_POLICY_RISK as POLICY,
+  GOREACH_PRICING_INTRO as PRICING,
+  GOREACH_WORKBENCH as WORKBENCH,
+} from './goreachContent'
 
 const props = withDefaults(
   defineProps<{
@@ -273,81 +250,44 @@ const props = withDefaults(
   { siteLogo: '' },
 )
 
+const NAV = [
+  { id: 'top', label: '核心利益点' },
+  { id: 'pricing', label: '订阅价格' },
+  { id: 'service', label: '售后服务' },
+  { id: 'risk', label: '方案对比' },
+  { id: 'how', label: '使用方式' },
+  { id: 'faq', label: '常见问题' },
+]
+
+const router = useRouter()
 const rootEl = ref<HTMLElement | null>(null)
 
-const remotePlans = ref<DisplayPlan[] | null>(null)
-const displayPlans = computed(() => (remotePlans.value && remotePlans.value.length ? remotePlans.value : FALLBACK_PLANS))
-
-function planLink(plan: DisplayPlan): string {
-  const target = plan.id != null ? `/purchase?tab=subscription&plan=${plan.id}` : '/purchase?tab=subscription'
-  return props.isAuthenticated ? target : `/register?redirect=${encodeURIComponent(target)}`
-}
+// 在售套餐读取失败或为空时，使用内置的 8 个约定套餐（id ≤ 0，不会作为真实套餐 id 下发）
+const remotePlans = ref<PublicPlan[]>([])
+const matrix = computed(() => buildPlanMatrix(remotePlans.value.length ? remotePlans.value : FALLBACK_PLANS))
+const extraPlans = computed(() => toDisplayPlans(matrix.value.unmatched))
 
 onMounted(async () => {
   try {
     const res = await paymentAPI.getPublicPlans()
-    remotePlans.value = toDisplayPlans(Array.isArray(res.data) ? res.data : [])
+    remotePlans.value = Array.isArray(res.data) ? res.data : []
   } catch {
-    remotePlans.value = null
+    remotePlans.value = []
   }
 })
 
-const compareRows = GOREACH_COMPARE_ROWS
-const faqs = GOREACH_FAQS
+/** 已登录直达购买页订阅区（带上套餐 id）；访客先注册，注册后回到同一目标 */
+function planLink(id: number): string {
+  const target = id > 0 ? `/purchase?tab=subscription&plan=${id}` : '/purchase?tab=subscription'
+  return props.isAuthenticated ? target : `/register?redirect=${encodeURIComponent(target)}`
+}
 
-const readings = [
-  {
-    href: 'https://support.anthropic.com/',
-    external: true,
-    tag: '政策',
-    title: '上游地区与账号政策说明（2026.11.12 生效）',
-    desc: '使用者物理位置、实控穿透与转售限制的关键条款，直接影响服务可用性。',
-    todo: '链接待替换为具体条款页',
-  },
-  {
-    href: 'https://www.anthropic.com/pricing',
-    external: true,
-    tag: '定价',
-    title: '官方订阅档位与用量规格',
-    desc: 'Pro / Team / Max 各档用量与价格的官方说明，可用于核对席位规格。',
-    todo: '',
-  },
-  {
-    href: '#',
-    external: false,
-    tag: '自查',
-    title: '账号环境风险自查清单',
-    desc: '支付地区、出口 IP、共享特征、客户端来源四项对照，判断自己是否适合托管方案。',
-    todo: '链接待补',
-  },
-  {
-    href: '#',
-    external: false,
-    tag: '合规',
-    title: '生成式 AI 服务与跨境使用提示',
-    desc: '境内提供生成式 AI 服务的备案要求、国际联网相关规定与数据出境注意事项。',
-    todo: '链接待补',
-  },
-  {
-    href: '#',
-    external: false,
-    tag: '条款',
-    title: '服务条款与退款细则',
-    desc: '订阅周期、取消方式、退款扣费比例与争议处理方式的完整文本。',
-    todo: '链接待补',
-  },
-  {
-    href: '#',
-    external: false,
-    tag: '替代',
-    title: '合规渠道与替代方案对比',
-    desc: '云厂商官方 API 渠道、国产模型工具链的成本与体验对照。',
-    todo: '链接待补',
-  },
-]
+function onSelectPlan(plan: PublicPlan) {
+  void router.push(planLink(plan.id))
+}
 
 /**
- * In-page anchors (#compare, #pricing ...) would otherwise change location.hash,
+ * In-page anchors (#pricing, #faq ...) would otherwise change location.hash,
  * which Vue Router (web history) picks up via popstate and then applies the
  * global scrollBehavior ({ top: 0 }), jumping back to the top. Handle them here.
  */
@@ -368,35 +308,57 @@ function onAnchorClick(event: MouseEvent) {
 </script>
 
 <style scoped>
+/* 配色取参考稿「Anthropic 风格：浅色科技简洁」；暗色跟随站点 html.dark */
 .goreach {
-  --ink: #14162b;
-  --ink-soft: #4a4e68;
-  --ink-faint: #8a8ea6;
-  --paper: #f6f7fb;
-  --card: #ffffff;
-  --line: #e3e5ef;
-  --seat: #3d4bd8;
-  --seat-deep: #2a35a8;
-  --seat-wash: #eceefc;
-  --verified: #12936b;
-  --verified-wash: #e7f5ef;
-  --caution: #9a6412;
-  --caution-wash: #fbf3e4;
-  --danger: #b4322e;
-  --radius: 14px;
-  --sans: 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, -apple-system,
-    'Segoe UI', sans-serif;
-  --latin: 'Avenir Next', 'Segoe UI', 'Helvetica Neue', var(--sans);
-  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --bg: #f6f8f7;
+  --p: #ffffff;
+  --p2: #f1f6f4;
+  --bd: #e3eae6;
+  --bd2: #ccd9d2;
+  --tx: #1b211e;
+  --mu: #5d6a64;
+  --a: #e2652a;
+  --g: #0e8a6d;
+  --w: #b8791f;
+  --r: #c1493a;
+  --s1: #e9f5f1;
+  --s2: #eef7f3;
+  --bar: rgba(255, 255, 255, 0.86);
+  --intro-bg: linear-gradient(128deg, #e2f3ee 0%, #eef8f5 38%, #ffffff 100%);
+  --intro-bd: #d8e9e2;
+  --intag-bg: #d8f0e8;
+  --intag-tx: #0d7a60;
+  --intag-bd: #c3e6da;
 
-  /* self-contained light theme, independent of the app's dark mode / Tailwind base */
   color-scheme: light;
   min-height: 100vh;
-  margin: 0;
-  background: var(--paper);
-  color: var(--ink);
-  font: 16px/1.7 var(--sans);
+  background: var(--bg);
+  color: var(--tx);
+  font: 15px/1.7 -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  letter-spacing: 0.005em;
   -webkit-font-smoothing: antialiased;
+}
+:global(html.dark .goreach) {
+  --bg: #0d1117;
+  --p: #161e2a;
+  --p2: #1c2635;
+  --bd: #273245;
+  --bd2: #3a4a62;
+  --tx: #e9eef6;
+  --mu: #98a6ba;
+  --a: #f08a4b;
+  --g: #4fd1b0;
+  --w: #e8c07a;
+  --r: #ef9a9a;
+  --s1: #1c2540;
+  --s2: #12302a;
+  --bar: rgba(22, 30, 42, 0.9);
+  --intro-bg: linear-gradient(128deg, #122a26, #16202b 60%, #161e2a);
+  --intro-bd: #273245;
+  --intag-bg: #173b33;
+  --intag-tx: #6fdcbc;
+  --intag-bd: #245246;
+  color-scheme: dark;
 }
 .goreach *,
 .goreach *::before,
@@ -405,890 +367,847 @@ function onAnchorClick(event: MouseEvent) {
 }
 a {
   color: inherit;
+  text-decoration: none;
 }
-/* section anchors land below the sticky nav */
-section[id] {
-  scroll-margin-top: 64px;
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+}
+ul,
+ol {
+  padding: 0;
+  list-style: none;
 }
 :focus-visible {
-  outline: 3px solid var(--seat);
+  outline: 2px solid var(--a);
   outline-offset: 3px;
   border-radius: 6px;
 }
 .wrap {
-  width: min(1120px, 100% - 48px);
-  margin-inline: auto;
+  max-width: 1080px;
+  margin: auto;
+  padding: 0 24px;
 }
 
-/* ---------- nav ---------- */
+/* ---- 顶栏 ---- */
 .nav {
   position: sticky;
   top: 0;
-  z-index: 10;
-  background: rgba(246, 247, 251, 0.86);
-  backdrop-filter: saturate(1.4) blur(10px);
-  border-bottom: 1px solid var(--line);
+  z-index: 60;
+  background: var(--bar);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--bd);
 }
 .nav .wrap {
+  height: 62px;
   display: flex;
   align-items: center;
-  gap: 32px;
-  height: 64px;
+  gap: 24px;
 }
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  text-decoration: none;
-  font: 700 19px/1 var(--latin);
-  letter-spacing: -0.01em;
+  font-size: 17px;
+  font-weight: 600;
 }
 .brand-logo {
-  display: block;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
+  height: 24px;
+  width: auto;
+  max-width: 120px;
   object-fit: contain;
 }
 .brand-mark {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: var(--seat);
-  display: grid;
-  place-items: center;
-}
-.brand-mark::after {
-  content: '';
-  width: 10px;
-  height: 10px;
-  border: 2.5px solid #fff;
-  border-radius: 50%;
-  border-right-color: transparent;
-  transform: rotate(-45deg);
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--a);
 }
 .nav-links {
+  margin-left: auto;
   display: flex;
-  gap: 26px;
-  margin-right: auto;
-}
-.nav-links a {
-  text-decoration: none;
-  font-size: 15px;
-  color: var(--ink-soft);
+  gap: 24px;
+  color: var(--mu);
+  font-size: 13px;
 }
 .nav-links a:hover {
-  color: var(--ink);
+  color: var(--tx);
 }
 .nav-auth {
   display: flex;
-  gap: 10px;
-  align-items: center;
+  gap: 8px;
 }
-
-/* prefixed to avoid colliding with the app's global .btn* component classes */
 .gr-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0 20px;
-  border-radius: 10px;
-  font: 600 15px/1 var(--sans);
-  text-decoration: none;
+  border: 1px solid var(--bd2);
+  background: var(--p);
+  color: var(--tx);
+  border-radius: 8px;
+  padding: 7px 13px;
+  font-size: 13px;
+  cursor: pointer;
   white-space: nowrap;
-  border: 1px solid transparent;
-  transition:
-    background 0.15s,
-    border-color 0.15s,
-    transform 0.15s;
 }
-.gr-btn-sm {
-  height: 38px;
-  padding: 0 16px;
-  font-size: 14px;
+.gr-btn:hover {
+  border-color: var(--a);
+  color: var(--a);
 }
 .gr-btn-primary {
-  background: var(--seat);
+  background: var(--a);
+  border-color: var(--a);
   color: #fff;
+  font-weight: 600;
 }
 .gr-btn-primary:hover {
-  background: var(--seat-deep);
+  opacity: 0.9;
+  color: #fff;
 }
-.gr-btn-ghost {
-  background: transparent;
-  color: var(--ink);
-  border-color: var(--line);
-}
-.gr-btn-ghost:hover {
-  border-color: var(--ink-faint);
-  background: var(--card);
-}
-.gr-btn-plain {
-  color: var(--ink-soft);
-  padding: 0 8px;
-}
-.gr-btn-plain:hover {
-  color: var(--ink);
+.gr-btn-sm {
+  padding: 5px 12px;
+  font-size: 12.5px;
 }
 
-/* ---------- hero ---------- */
-.hero {
-  padding: 88px 0 56px;
-  overflow-x: clip;
+/* ---- 板块通用 ---- */
+section {
+  padding: 76px 0;
+  border-bottom: 1px solid var(--bd);
+  scroll-margin-top: 62px;
 }
-.hero-grid {
-  display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 64px;
+.k {
+  color: var(--g);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  margin-bottom: 14px;
+}
+.k b {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
   align-items: center;
+  justify-content: center;
+  border: 1px solid var(--bd2);
+  border-radius: 5px;
+  margin-right: 8px;
+  font-weight: 400;
 }
-.eyebrow {
+h2 {
+  font-size: clamp(26px, 3.2vw, 32px);
+  font-weight: 650;
+  margin: 0 0 12px;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+}
+.sub {
+  color: var(--mu);
+  font-size: 14.5px;
+  line-height: 1.8;
+  max-width: 760px;
+  margin: 0 0 32px;
+}
+
+/* ---- 01 核心利益点 ---- */
+.intro-sec {
+  padding: 48px 0 74px;
+  border-bottom: none;
+}
+.intro {
+  background: var(--intro-bg);
+  border: 1px solid var(--intro-bd);
+  border-radius: 20px;
+  padding: 40px 44px 6px;
+  box-shadow: 0 1px 3px rgba(20, 60, 45, 0.04);
+}
+.intag {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--verified);
+  gap: 7px;
+  background: var(--intag-bg);
+  color: var(--intag-tx);
+  border: 1px solid var(--intag-bd);
+  border-radius: 99px;
+  padding: 5px 13px;
+  font-size: 12px;
   font-weight: 600;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--verified-wash);
+  margin-bottom: 22px;
 }
-.eyebrow::before {
+.intag i {
+  width: 13px;
+  height: 13px;
+  border: 1.6px solid currentColor;
+  border-radius: 50%;
+  display: inline-block;
+  position: relative;
+}
+.intag i::after {
+  content: '';
+  position: absolute;
+  left: 2.5px;
+  top: -4px;
+  width: 4px;
+  height: 4px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.intro h1 {
+  font-size: clamp(25px, 3.1vw, 33px);
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  margin: 0 0 12px;
+}
+.intro-sub {
+  color: var(--mu);
+  font-size: 14px;
+  line-height: 1.8;
+  max-width: 900px;
+}
+.iig {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 34px;
+  border-top: 1px dashed var(--bd2);
+}
+.ii {
+  padding: 24px 20px 24px 0;
+  border-bottom: 1px dashed var(--bd2);
+}
+.ii:not(:nth-child(3n)) {
+  border-right: 1px dashed var(--bd2);
+  padding-right: 24px;
+}
+.ii:not(:nth-child(3n + 1)) {
+  padding-left: 24px;
+}
+.ii:nth-last-child(-n + 3) {
+  border-bottom: none;
+}
+.ii-ic {
+  display: block;
+  color: var(--g);
+  margin-bottom: 12px;
+}
+.ii h3 {
+  font-size: 14.5px;
+  font-weight: 650;
+  margin: 0 0 6px;
+  letter-spacing: -0.01em;
+}
+.ii p {
+  color: var(--mu);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+
+/* ---- 02 订阅价格 ---- */
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.extra-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 20px;
+  margin-top: 20px;
+}
+.plan-extra {
+  display: flex;
+  flex-direction: column;
+  background: var(--p);
+  border: 1px solid var(--bd);
+  border-top: 3px solid var(--bd2);
+  border-radius: 14px;
+  padding: 22px 24px;
+}
+.plan-extra h3 {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.extra-desc {
+  color: var(--mu);
+  font-size: 12.5px;
+  margin-top: 4px;
+}
+.extra-pr {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.extra-pr .cur,
+.extra-pr .per,
+.extra-pr .usd {
+  font-size: 12.5px;
+  color: var(--mu);
+}
+.extra-pr .num {
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--a);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.extra-pr .usd {
+  margin-left: auto;
+}
+.was {
+  color: var(--mu);
+  font-size: 12px;
+  text-decoration: line-through;
+  margin-top: 2px;
+}
+.plan-extra ul {
+  flex: 1;
+  margin: 14px 0;
+  padding-top: 12px;
+  border-top: 1px dashed var(--bd);
+}
+.plan-extra li,
+.svc-rules li {
+  display: flex;
+  gap: 10px;
+  color: var(--mu);
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin-bottom: 6px;
+}
+.plan-extra li::before,
+.svc-rules li::before {
   content: '';
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--verified);
+  background: var(--g);
+  flex: none;
+  margin-top: 7px;
 }
-h1 {
-  margin: 22px 0 20px;
-  font-size: clamp(36px, 5.2vw, 60px);
-  line-height: 1.12;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+.extra-cta {
+  width: 100%;
+  padding: 10px;
 }
-h1 .latin {
-  font-family: var(--latin);
-  color: var(--seat);
-  letter-spacing: -0.03em;
-}
-.lede {
-  font-size: 18px;
-  color: var(--ink-soft);
-  max-width: 34em;
-  margin: 0 0 32px;
-}
-.hero-cta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-}
-.hero-cta .signin {
-  font-size: 14px;
-  color: var(--ink-faint);
-  margin-left: 6px;
-}
-.hero-cta .signin a {
-  color: var(--seat);
-  font-weight: 600;
-  text-decoration: none;
-}
-.hero-cta .signin a:hover {
-  text-decoration: underline;
-}
-
-/* ---------- signature: seat card ---------- */
-.seat-card {
-  position: relative;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  box-shadow:
-    0 1px 0 #fff inset,
-    0 30px 60px -28px rgba(42, 53, 168, 0.35),
-    0 8px 18px -10px rgba(20, 22, 43, 0.12);
-  padding: 26px 28px 22px;
-  transform: rotate(-1.6deg);
-  animation: settle 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes settle {
-  from {
-    transform: translateY(18px) rotate(-4deg);
-  }
-  to {
-    opacity: 1;
-    transform: rotate(-1.6deg);
-  }
-}
-.seat-card::before,
-.seat-card::after {
-  /* ticket notches */
-  content: '';
-  position: absolute;
-  top: 118px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--paper);
-  border: 1px solid var(--line);
-}
-.seat-card::before {
-  left: -12px;
-  clip-path: inset(0 0 0 50%);
-}
-.seat-card::after {
-  right: -12px;
-  clip-path: inset(0 50% 0 0);
-}
-.seat-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-}
-.seat-issuer {
-  font: 600 12px/1.4 var(--mono);
-  letter-spacing: 0.12em;
-  color: var(--ink-faint);
-  text-transform: uppercase;
-}
-.seat-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--verified);
-}
-.seat-status::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--verified);
-  box-shadow: 0 0 0 4px var(--verified-wash);
-}
-.seat-plan {
-  margin: 10px 0 0;
-  font: 700 26px/1.2 var(--latin);
-  letter-spacing: -0.02em;
-}
-.seat-plan small {
-  display: block;
-  font: 500 13px/1.6 var(--sans);
-  color: var(--ink-soft);
-  letter-spacing: 0;
-}
-.seat-perf {
-  margin: 22px -28px 18px;
-  border-top: 2px dashed var(--line);
-}
-.seat-rows {
-  margin: 0;
-  display: grid;
-  gap: 12px;
-}
-.seat-rows div {
-  display: grid;
-  grid-template-columns: 64px 1fr;
-  gap: 12px;
-  align-items: baseline;
-}
-.seat-rows dt {
-  font: 600 12px/1.6 var(--mono);
-  color: var(--ink-faint);
-  letter-spacing: 0.08em;
-}
-.seat-rows dd {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-.seat-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
+.foot {
+  color: var(--mu);
+  font-size: 12.5px;
   margin-top: 22px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-.seat-no {
-  font: 500 12px/1.5 var(--mono);
-  color: var(--ink-faint);
-}
-.seat-no b {
-  display: block;
-  font-size: 15px;
-  color: var(--ink);
-  letter-spacing: 0.06em;
-}
-.barcode {
-  width: 120px;
-  height: 34px;
-  background: repeating-linear-gradient(
-    90deg,
-    var(--ink) 0 2px,
-    transparent 2px 4px,
-    var(--ink) 4px 5px,
-    transparent 5px 8px,
-    var(--ink) 8px 11px,
-    transparent 11px 12px,
-    var(--ink) 12px 13px,
-    transparent 13px 16px
-  );
-  opacity: 0.85;
-}
-.seat-caption {
-  margin: 14px 0 1em;
   text-align: center;
-  font-size: 12px;
-  color: var(--ink-faint);
-  transform: rotate(-1.6deg);
 }
 
-/* ---------- notice ---------- */
-.notice {
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-  padding: 16px 20px;
-  margin: 56px 0 1em; /* browser default p bottom margin, as in the prototype */
-  background: var(--caution-wash);
-  border-radius: var(--radius);
-  color: #5e4416;
-  font-size: 15px;
+/* ---- 03 售后服务 ---- */
+.svc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
 }
-.notice b {
-  color: var(--caution);
+.svc-box {
+  border: 1px solid var(--bd);
+  background: var(--p);
+  border-radius: 14px;
+  padding: 20px 22px;
+}
+.svc-box h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.svc-box .ico {
+  color: var(--w);
+}
+.svc-box p {
+  color: var(--mu);
+  font-size: 13px;
+  line-height: 1.75;
+}
+.svc-wide {
+  margin-top: 16px;
+}
+.svc-formula {
+  display: block;
+  margin-top: 10px;
+  background: var(--p2);
+  border-radius: 8px;
+  padding: 9px 12px;
+  color: var(--g);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.svc-callout {
+  margin-top: 16px;
+  border: 1px solid var(--bd2);
+  background: var(--s1);
+  border-radius: 14px;
+  padding: 16px 20px;
+  text-align: center;
+  font-size: 13.5px;
+  line-height: 1.8;
+}
+.svc-example {
+  margin-top: 16px;
+  border: 1px solid var(--bd);
+  background: var(--p);
+  border-radius: 14px;
+  padding: 20px 22px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 18px;
+  align-items: center;
+}
+.svc-example h3 {
+  font-size: 14px;
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+.svc-example p {
+  color: var(--mu);
+  font-size: 12.5px;
+  line-height: 1.9;
+}
+.svc-eg-num {
+  text-align: right;
   white-space: nowrap;
 }
-
-/* ---------- sections ---------- */
-section.block {
-  padding: 88px 0;
-  border-top: 1px solid var(--line);
+.svc-eg-num div {
+  font-size: 13px;
+  color: var(--mu);
+  margin-bottom: 8px;
 }
-.kicker {
-  font-size: 14px;
+.svc-eg-num b {
+  font-size: 22px;
+  color: var(--w);
   font-weight: 600;
-  color: var(--seat);
+  margin-left: 6px;
+}
+.svc-rules {
+  margin-top: 16px;
+  border-left: 3px solid var(--r);
+  background: var(--p);
+  border-radius: 12px;
+  padding: 18px 22px;
+}
+.svc-rules h3 {
+  font-size: 14px;
   margin: 0 0 10px;
+  font-weight: 600;
 }
-h2 {
-  margin: 0 0 14px;
-  font-size: clamp(28px, 3.4vw, 38px);
-  line-height: 1.25;
-  font-weight: 800;
-  letter-spacing: -0.015em;
-}
-.section-lede {
-  margin: 0 0 40px;
-  color: var(--ink-soft);
-  max-width: 40em;
-}
-
-/* risk */
-.policy {
+.svc-foot {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 18px;
-  align-items: start;
-  padding: 22px 24px;
-  margin-bottom: 28px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-left: 4px solid var(--danger);
-  border-radius: var(--radius);
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 16px;
 }
-.policy h3 {
-  margin: 0 0 4px;
-  font-size: 17px;
-  font-weight: 700;
-}
-.policy p {
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: 15px;
-}
-.policy-tag {
-  font: 600 12px/1 var(--mono);
-  color: var(--danger);
-  padding: 6px 8px;
-  border: 1px solid #ebc7c5;
-  border-radius: 6px;
-  margin-top: 2px;
+.svc-foot div {
+  border: 1px solid var(--bd);
+  background: var(--p);
+  border-radius: 10px;
+  padding: 12px 16px;
+  color: var(--mu);
+  font-size: 12px;
 }
 
+/* ---- 04 方案对比 ---- */
+.warn {
+  background: var(--p);
+  border: 1px solid var(--bd);
+  border-left: 3px solid var(--r);
+  border-radius: 12px;
+  padding: 20px 24px;
+  margin-bottom: 26px;
+}
+.warn h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.warn p {
+  color: var(--mu);
+  font-size: 13.5px;
+}
+.tw {
+  overflow-x: auto;
+  border: 1px solid var(--bd);
+  border-radius: 14px;
+  background: var(--p);
+}
 .compare {
   width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
-  font-size: 15px;
+  border-collapse: collapse;
+  min-width: 720px;
 }
 .compare th,
 .compare td {
-  padding: 18px 22px;
+  padding: 14px 18px;
   text-align: left;
+  font-size: 13.5px;
+  border-bottom: 1px solid var(--bd);
   vertical-align: top;
-  border-bottom: 1px solid var(--line);
-}
-.compare tr:last-child td,
-.compare tr:last-child th {
-  border-bottom: 0;
 }
 .compare thead th {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink-faint);
-  background: #fafbfd;
+  color: var(--mu);
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--p2);
 }
 .compare tbody th {
-  font-weight: 700;
-  width: 22%;
+  font-weight: 600;
+  width: 25%;
 }
 .compare td {
-  color: var(--ink-soft);
+  color: var(--mu);
 }
-.compare .ours {
-  background: var(--verified-wash);
-  color: #0b5e45;
-  font-weight: 600;
+.compare td:last-child,
+.compare th:last-child {
+  color: var(--g);
+  background: var(--s2);
 }
-.compare thead .ours {
-  color: var(--verified);
-  background: #ddf0e7;
-}
-.compare td.ours::before {
-  content: '✓ ';
-  color: var(--verified);
+.compare tbody tr:last-child > * {
+  border-bottom: none;
 }
 
-/* pricing */
-.plans {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-  max-width: 880px;
-}
-.plan {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  padding: 30px;
-}
-.plan.featured {
-  border: 2px solid var(--seat);
-  box-shadow: 0 24px 50px -30px rgba(42, 53, 168, 0.45);
-}
-.plan-badge {
-  position: absolute;
-  top: -13px;
-  left: 28px;
-  background: var(--seat);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 12px;
-  border-radius: 999px;
-}
-.plan h3 {
-  margin: 0;
-  font: 700 22px/1.3 var(--latin);
-}
-.plan .ratio {
-  margin: 4px 0 20px;
-  color: var(--verified);
-  font-size: 14px;
-  font-weight: 600;
-}
-.price {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-}
-.price .cur {
-  font: 600 20px/1 var(--latin);
-  color: var(--ink-soft);
-}
-.price .num {
-  font: 700 56px/1 var(--latin);
-  letter-spacing: -0.03em;
-}
-.price .per {
-  color: var(--ink-faint);
-  font-size: 15px;
-}
-.usd-ref {
-  margin: 6px 0 0;
-  color: var(--ink-faint);
-  font-size: 14px;
-}
-.was {
-  margin: 6px 0 22px;
-  color: var(--ink-faint);
-  font-size: 14px;
-  text-decoration: line-through;
-}
-.plan ul {
-  margin: 0 0 26px;
-  padding: 20px 0 0;
-  border-top: 1px solid var(--line);
-  list-style: none;
-  flex: 1;
-}
-.plan li {
-  position: relative;
-  padding-left: 18px;
-  color: var(--ink-soft);
-  font-size: 15px;
-}
-.plan li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0.7em;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--verified);
-}
-.plan .gr-btn {
-  width: 100%;
-}
-.plans-note {
-  margin: 24px 0 0;
-  font-size: 14px;
-  color: var(--ink-faint);
-}
-.plans-intro {
-  margin: 0 0 40px;
-  color: var(--ink-soft);
-  max-width: 44em;
-}
-.plans-intro b {
-  color: var(--ink);
-  font-weight: 700;
-}
-
-/* steps */
+/* ---- 05 使用方式 ---- */
 .steps {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 0;
-  counter-reset: step;
-  list-style: none;
-  padding: 0;
-  margin: 0;
+  gap: 16px;
 }
-.steps li {
-  position: relative;
-  padding: 0 24px 0 0;
-  counter-increment: step;
+.step {
+  background: var(--p);
+  border: 1px solid var(--bd);
+  border-radius: 14px;
+  padding: 24px;
+  box-shadow: 0 1px 2px rgba(20, 40, 30, 0.03);
 }
-.steps li::before {
-  content: counter(step);
+.sn {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--s1);
+  color: var(--a);
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+.step h3 {
+  font-size: 14.5px;
+  font-weight: 600;
+  margin: 0 0 8px;
+  line-height: 1.45;
+}
+.step p {
+  color: var(--mu);
+  font-size: 12.5px;
+}
+.bridge {
+  margin-top: 34px;
+  border: 1px solid var(--bd);
+  border-radius: 16px;
+  background: var(--p);
+  padding: 26px 24px;
+}
+.bridge h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.bdesc {
+  color: var(--mu);
+  font-size: 13px;
+  margin: 0 0 22px;
+  max-width: 660px;
+}
+.flow {
+  display: grid;
+  grid-template-columns: 1fr auto 1.9fr;
+  gap: 6px;
+  align-items: center;
+}
+.fcard {
+  border: 1px solid var(--bd2);
+  border-radius: 14px;
+  background: var(--s1);
+  padding: 18px 16px;
+  text-align: center;
+}
+.fic {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  margin: 0 auto 10px;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--card);
-  border: 2px solid var(--seat);
-  color: var(--seat);
-  font: 700 15px/1 var(--latin);
-  position: relative;
-  z-index: 1;
-  margin-bottom: 18px;
-}
-.steps li:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  top: 17px;
-  left: 36px;
-  right: 0;
-  border-top: 2px dashed #c9cdf3;
-}
-.steps h3 {
-  margin: 0 0 8px;
-  font-size: 17px;
   font-weight: 700;
-}
-.steps p {
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: 15px;
-}
-.tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-.tools span {
-  font: 500 12px/1 var(--mono);
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--seat-wash);
-  color: var(--seat-deep);
-}
-
-/* faq */
-.faq {
-  display: grid;
-  gap: 12px;
-  max-width: 880px;
-}
-.faq details {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-.faq summary {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 20px 24px;
-  cursor: pointer;
-  list-style: none;
-  font-weight: 600;
   font-size: 16px;
+  background: var(--a);
+  color: #fff;
 }
-.faq summary::-webkit-details-marker {
-  display: none;
+.ft {
+  font-weight: 600;
+  font-size: 14.5px;
 }
-.faq summary::after {
-  content: '+';
-  font: 400 22px/1 var(--latin);
-  color: var(--seat);
-  transition: transform 0.2s;
+.fd {
+  color: var(--mu);
+  font-size: 11.5px;
+  line-height: 1.5;
+  margin-top: 4px;
 }
-.faq details[open] summary::after {
-  transform: rotate(45deg);
+.fb {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--g);
+  background: var(--s2);
+  border-radius: 99px;
+  padding: 2px 9px;
 }
-.faq details p {
-  margin: 0;
-  padding: 0 24px 22px;
-  color: var(--ink-soft);
-  font-size: 15px;
-}
-
-/* reading */
-.reading {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-}
-.reading a {
+.fmid {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 22px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  text-decoration: none;
-  transition:
-    border-color 0.15s,
-    transform 0.15s;
-}
-.reading a:hover {
-  border-color: var(--seat);
-  transform: translateY(-2px);
-}
-.reading .tag {
-  align-self: flex-start;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--verified);
-  background: var(--verified-wash);
-  padding: 3px 8px;
-  border-radius: 6px;
-}
-.reading b {
-  font-size: 16px;
-  font-weight: 700;
-}
-.reading span.desc {
-  color: var(--ink-soft);
-  font-size: 14px;
-}
-.reading .todo {
-  font: 500 12px/1.4 var(--mono);
-  color: var(--caution);
-}
-
-/* closing CTA */
-.closing {
-  padding: 80px 0;
-}
-.closing .box {
-  display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 32px;
-  flex-wrap: wrap;
-  background: var(--ink);
+  gap: 6px;
+  padding: 0 16px;
+}
+.fmid i {
+  display: block;
+  width: 56px;
+  height: 2px;
+  background: var(--bd2);
+  position: relative;
+}
+.fmid i::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  top: -4px;
+  border: 5px solid transparent;
+  border-left-color: var(--bd2);
+}
+.fmid span {
+  font-size: 11.5px;
+  color: var(--g);
+  white-space: nowrap;
+}
+.fapps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.fapp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+  background: var(--bg);
+  padding: 10px 12px;
+}
+.fapp b {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.fapp em {
+  display: block;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--mu);
+  line-height: 1.4;
+  margin-top: 1px;
+}
+.ai {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.ai-ps {
+  background: #0c2d48;
+  color: #7fd4ff;
+}
+.ai-cc {
+  background: #d97757;
   color: #fff;
-  border-radius: 22px;
-  padding: 44px 48px;
 }
-.closing h2 {
-  color: #fff;
-  margin: 0 0 6px;
-  font-size: clamp(24px, 2.8vw, 32px);
+.ai-sw {
+  background: #2b3a55;
+  color: #9fb4ff;
 }
-.closing p {
-  margin: 0;
-  color: #b7bad3;
+.ai-wb {
+  background: linear-gradient(135deg, #2aa8ff, #00d6b2);
+  color: #04202c;
 }
-.closing .gr-btn-ghost {
-  color: #fff;
-  border-color: #3a3e5c;
-}
-.closing .gr-btn-ghost:hover {
-  background: #22253f;
-  border-color: #5a5e80;
-}
-.closing .gr-btn-primary {
-  background: #fff;
-  color: var(--ink);
-}
-.closing .gr-btn-primary:hover {
-  background: var(--seat-wash);
+.fnote {
+  color: var(--mu);
+  font-size: 11px;
+  margin: 18px 0 0;
+  opacity: 0.8;
 }
 
+/* ---- 06 常见问题 ---- */
+#faq {
+  border-bottom: none;
+}
+.faq-wrap {
+  border: 1px solid var(--bd);
+  border-radius: 16px;
+  background: var(--p);
+  padding: 24px 34px 10px;
+  box-shadow: 0 1px 3px rgba(20, 40, 30, 0.03);
+}
+.faq-wrap h2 {
+  font-size: 19px;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+details {
+  position: relative;
+  border-bottom: 1px solid var(--bd);
+}
+details:last-child {
+  border-bottom: none;
+}
+summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 17px 30px 15px 0;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: '\2304';
+  position: absolute;
+  right: 2px;
+  top: 15px;
+  color: var(--mu);
+  font-size: 16px;
+}
+details[open] summary::after {
+  content: '\2303';
+}
+.ans {
+  padding: 0 0 18px;
+  color: var(--mu);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+/* ---- 页脚 ---- */
 footer {
-  border-top: 1px solid var(--line);
-  padding: 28px 0 40px;
-  font-size: 14px;
-  color: var(--ink-faint);
+  padding: 36px 0 52px;
+  border-top: 1px solid var(--bd);
+  color: var(--mu);
+  font-size: 12.5px;
 }
 footer .wrap {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
+  gap: 20px;
   flex-wrap: wrap;
 }
-footer a {
-  text-decoration: none;
-  margin-left: 18px;
+.foot-links {
+  display: flex;
+  gap: 16px;
 }
-footer a:hover {
-  color: var(--ink);
+.foot-links a:hover {
+  color: var(--tx);
 }
 
-/* ---------- responsive ---------- */
-@media (max-width: 960px) {
-  .hero-grid {
-    grid-template-columns: 1fr;
-    gap: 48px;
-  }
-  .seat-wrap {
-    max-width: 420px;
-  }
-  .steps {
-    grid-template-columns: 1fr 1fr;
-    row-gap: 36px;
-  }
-  .steps li:nth-child(2)::after {
-    display: none;
-  }
-  .reading {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-@media (max-width: 720px) {
+@media (max-width: 860px) {
   .nav-links {
     display: none;
   }
-  .nav .wrap {
-    gap: 12px;
-    justify-content: space-between;
+  .nav-auth {
+    margin-left: auto;
   }
-  .hero {
-    padding-top: 56px;
+  section {
+    padding: 54px 0;
   }
-  .plans {
+  .plan-grid,
+  .svc-grid,
+  .svc-foot,
+  .svc-example,
+  .flow {
     grid-template-columns: 1fr;
-    gap: 32px;
+  }
+  .svc-eg-num {
+    text-align: left;
   }
   .steps {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, 1fr);
   }
-  .steps li::after {
-    display: none;
+  .fmid {
+    flex-direction: row;
+    padding: 12px 0;
   }
-  .reading {
-    grid-template-columns: 1fr;
+  .fmid i {
+    width: 40px;
   }
-  .closing .box {
-    padding: 32px 26px;
+  .iig {
+    grid-template-columns: repeat(2, 1fr);
   }
-  section.block {
-    padding: 64px 0;
+  .ii,
+  .ii:not(:nth-child(3n)),
+  .ii:not(:nth-child(3n + 1)),
+  .ii:nth-last-child(-n + 3) {
+    border-right: none;
+    border-bottom: 1px dashed var(--bd2);
+    padding: 22px 0;
   }
-  /* comparison table → stacked cards */
-  .compare,
-  .compare tbody,
-  .compare tr,
-  .compare th,
-  .compare td {
-    display: block;
-    width: 100%;
+  .ii:nth-child(odd) {
+    padding-right: 20px;
+    border-right: 1px dashed var(--bd2);
   }
-  .compare {
-    border: 0;
-    background: transparent;
+  .ii:nth-child(even) {
+    padding-left: 20px;
   }
-  .compare thead {
-    display: none;
-  }
-  .compare tr {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    margin-bottom: 12px;
-    overflow: hidden;
-  }
-  .compare tbody th {
-    width: auto;
-    padding-bottom: 6px;
-    border: 0;
-  }
-  .compare td {
-    border: 0;
-    padding: 4px 22px;
-  }
-  .compare td::before {
-    content: attr(data-label) '：';
-    color: var(--ink-faint);
-    font-weight: 500;
-  }
-  .compare td.ours {
-    padding: 10px 22px 14px;
-    margin-top: 6px;
-  }
-  .compare td.ours::before {
-    content: 'Goreach：✓ ';
+  .ii:nth-last-child(-n + 2) {
+    border-bottom: none;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .goreach,
-  .goreach *,
-  .goreach *::before,
-  .goreach *::after {
-    animation: none !important;
-    transition: none !important;
+@media (max-width: 520px) {
+  .intro {
+    padding: 28px 24px 4px;
+  }
+  .iig,
+  .steps,
+  .fapps {
+    grid-template-columns: 1fr;
+  }
+  .ii,
+  .ii:nth-child(odd),
+  .ii:nth-child(even) {
+    padding: 20px 0;
+    border-right: none;
+  }
+  .ii:nth-last-child(-n + 2) {
+    border-bottom: 1px dashed var(--bd2);
+  }
+  .ii:last-child {
+    border-bottom: none;
+  }
+  .faq-wrap {
+    padding: 20px 20px 8px;
   }
 }
 </style>

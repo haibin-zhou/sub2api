@@ -1,10 +1,28 @@
 import type { PublicPlan } from '@/api/payment'
-import { usdReferenceText } from '@/components/payment/currency'
+import { currencySymbol, usdReferenceText } from '@/components/payment/currency'
 
-// ---- 价格区：优先读取后台「订阅套餐」中在售的套餐，读取失败时回退到内置文案 ----
+// ---- 价格区：优先读取后台「订阅套餐」中在售的套餐（按命名约定归并为 Goreach 价格卡），
+// 读取失败或为空时回退到下面的内置套餐。内置套餐 id 均 ≤ 0，点击时不会作为真实套餐 id 传给购买页。
+const fallbackPlan = (id: number, name: string, price: number, sortOrder: number): PublicPlan => ({
+  id, name, price, currency: 'HKD', description: '', features: '', sort_order: sortOrder,
+  validity_days: 30, validity_unit: 'days',
+})
+
+export const FALLBACK_PLANS: PublicPlan[] = [
+  fallbackPlan(0, 'Standard', 350, 1),
+  fallbackPlan(-1, 'Standard x 2', 700, 2),
+  fallbackPlan(-2, 'Standard x 3', 1050, 3),
+  fallbackPlan(-3, 'Premium', 1400, 4),
+  fallbackPlan(-4, 'Standard 质保', 499, 5),
+  fallbackPlan(-5, 'Standard x 2 质保', 998, 6),
+  fallbackPlan(-6, 'Standard x 3 质保', 1497, 7),
+  fallbackPlan(-7, 'Premium 质保', 1799, 8),
+]
+
+/** 不符合命名约定的在售套餐：在首页以简单卡片兜底显示 */
 export interface DisplayPlan {
   key: string
-  id: number | null
+  id: number
   name: string
   description: string
   symbol: string
@@ -13,17 +31,7 @@ export interface DisplayPlan {
   usdText: string // 港币套餐的美元参考价，非港币为空
   period: string
   features: string[]
-  featured: boolean
 }
-
-export const FALLBACK_PLANS: DisplayPlan[] = [
-  { key: 'fallback-standard', id: null, name: 'Standard', description: '约 1.25× Pro 用量', symbol: '$', priceText: '45',
-    originalText: '60', usdText: '', period: '月', features: ['适合日常单项目，常规调用频次'], featured: false },
-  { key: 'fallback-premium', id: null, name: 'Premium', description: '约 6.25× Pro 用量', symbol: '$', priceText: '180',
-    originalText: '220', usdText: '', period: '月', features: ['适合高频调用，多项目并行；优先开通，优先异常协助排查'], featured: true },
-]
-
-const CURRENCY_SYMBOLS: Record<string, string> = { USD: '$', CNY: '¥', EUR: '€', GBP: '£', HKD: 'HK$', JPY: '¥' }
 
 function formatAmount(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(2)
@@ -48,8 +56,6 @@ function splitFeatures(raw: string): string[] {
 }
 
 export function toDisplayPlans(plans: PublicPlan[]): DisplayPlan[] {
-  if (!plans.length) return []
-  const maxPrice = Math.max(...plans.map((p) => p.price))
   const sorted = [...plans].sort((a, b) => a.sort_order - b.sort_order || a.price - b.price)
   return sorted.map((p) => {
     const code = (p.currency || 'USD').toUpperCase()
@@ -58,13 +64,12 @@ export function toDisplayPlans(plans: PublicPlan[]): DisplayPlan[] {
       id: p.id,
       name: p.name,
       description: p.description || '',
-      symbol: CURRENCY_SYMBOLS[code] ?? `${code} `,
+      symbol: currencySymbol(code),
       priceText: formatAmount(p.price),
       originalText: p.original_price && p.original_price > p.price ? formatAmount(p.original_price) : '',
       usdText: usdReferenceText(p.price, code),
       period: formatPeriod(p.validity_days, p.validity_unit),
       features: splitFeatures(p.features),
-      featured: plans.length > 1 && p.price === maxPrice,
     }
   })
 }

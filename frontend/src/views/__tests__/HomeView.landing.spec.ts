@@ -30,6 +30,13 @@ vi.mock('@/stores/app', () => ({
   useAppStore: () => appStore,
 }))
 
+// GoreachLanding 会拉取在售套餐并用路由跳转下单：此处只验证 HomeView 的挂载逻辑，统一桩掉
+vi.mock('@/api/payment', () => ({ paymentAPI: { getPublicPlans: vi.fn().mockRejectedValue(new Error('offline')) } }))
+vi.mock('vue-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-router')>()),
+  useRouter: () => ({ push: vi.fn() }),
+}))
+
 vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
   return {
