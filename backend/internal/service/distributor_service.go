@@ -47,6 +47,8 @@ type DistributorService struct {
 	authCacheInvalidator APIKeyAuthCacheInvalidator
 	billingCache         *BillingCacheService
 	now                  func() time.Time
+	// beforeSettle 仅测试使用：在每个分销商结算事务开始前调用，用于构造并发交错或注入失败。
+	beforeSettle func(ctx context.Context, distID int64) error
 }
 
 func NewDistributorService(entClient *dbent.Client, settingRepo SettingRepository, affiliateRepo AffiliateRepository,

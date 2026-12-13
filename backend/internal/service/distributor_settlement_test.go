@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -197,4 +198,136 @@ func TestDueSettlementDay(t *testing.T) {
 	require.Equal(t, day("2026-12-31"), d)
 	_, ok = f.svc.DueSettlementDay(f.ctx, at("2026-12-30 12:00"))
 	require.False(t, ok)
+}
+
+// 并发交错：候选列表算出后、结算事务开始前，一条佣金被管理员作废；结算不得把它计入账单。
+func TestRunSettlement_ConcurrentVoidIsNotOverwritten(t *testing.T) {
+	f := newDistFixture(t)
+	d, b1, b2 := f.user("d@x.com"), f.user("b1@x.com"), f.user("b2@x.com")
+	_, _ = f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	f.aff.inviter[b1.ID], f.aff.inviter[b2.ID] = d.ID, d.ID
+	c1, err := f.svc.AccrueForOrder(f.ctx, f.order(b1, 2, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
+	require.NoError(t, err)
+	c2, err := f.svc.AccrueForOrder(f.ctx, f.order(b2, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
+	require.NoError(t, err)
+	f.svc.beforeSettle = func(ctx context.Context, _ int64) error {
+		return f.svc.VoidCommission(ctx, c1.ID, "manual")
+	}
+
+	res, err := f.svc.RunSettlement(f.ctx, day("2026-12-31"))
+	require.NoError(t, err)
+	require.Equal(t, 1, res.Billed)
+	require.Equal(t, CommissionStatusVoid, f.c.DistributorCommission.GetX(f.ctx, c1.ID).Status)
+	require.Equal(t, CommissionStatusBilled, f.c.DistributorCommission.GetX(f.ctx, c2.ID).Status)
+	st := f.c.DistributorStatement.Query().OnlyX(f.ctx)
+	require.Equal(t, 1, st.CommissionCount)
+	require.InDelta(t, 5, st.TotalUsd, 1e-9)
+}
+
+// 反向交错：候选是 pending 的退款佣金，事务开始前已被他人结算为 billed/settled，不得被改回 void。
+func TestRunSettlement_ConcurrentSettleNotVoided(t *testing.T) {
+	f := newDistFixture(t)
+	d, b := f.user("d@x.com"), f.user("b@x.com")
+	_, _ = f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	f.aff.inviter[b.ID] = d.ID
+	o := f.order(b, 1, OrderStatusCompleted, dayUTC("2026-11-01"))
+	c, err := f.svc.AccrueForOrder(f.ctx, o.ID)
+	require.NoError(t, err)
+	_, err = f.c.PaymentOrder.UpdateOneID(o.ID).SetStatus(OrderStatusRefunded).Save(f.ctx)
+	require.NoError(t, err)
+	f.svc.beforeSettle = func(ctx context.Context, _ int64) error {
+		_, err := f.c.DistributorCommission.UpdateOneID(c.ID).SetStatus(CommissionStatusSettled).Save(ctx)
+		return err
+	}
+	res, err := f.svc.RunSettlement(f.ctx, day("2026-12-31"))
+	require.NoError(t, err)
+	require.Equal(t, 0, res.Voided)
+	require.Equal(t, CommissionStatusSettled, f.c.DistributorCommission.GetX(f.ctx, c.ID).Status)
+}
+
+func TestRunSettlement_OneDistributorFailureDoesNotBlockOthers(t *testing.T) {
+	f := newDistFixture(t)
+	d1, d2, b1, b2 := f.user("d1@x.com"), f.user("d2@x.com"), f.user("b1@x.com"), f.user("b2@x.com")
+	for _, d := range []int64{d1.ID, d2.ID} {
+		_, err := f.svc.Certify(f.ctx, d, 1, DistributorInput{})
+		require.NoError(t, err)
+	}
+	f.aff.inviter[b1.ID], f.aff.inviter[b2.ID] = d1.ID, d2.ID
+	_, err := f.svc.AccrueForOrder(f.ctx, f.order(b1, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
+	require.NoError(t, err)
+	_, err = f.svc.AccrueForOrder(f.ctx, f.order(b2, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
+	require.NoError(t, err)
+	f.svc.beforeSettle = func(_ context.Context, id int64) error {
+		if id == d1.ID {
+			return errors.New("boom")
+		}
+		return nil
+	}
+	res, err := f.svc.RunSettlement(f.ctx, day("2026-12-31"))
+	require.Error(t, err)
+	require.NotNil(t, res)
+	require.Equal(t, 1, res.Billed)
+	require.Equal(t, 1, res.Statements)
+	st := f.c.DistributorStatement.Query().OnlyX(f.ctx)
+	require.Equal(t, d2.ID, st.DistributorID)
+	// 失败的分销商下次运行可补结
+	f.svc.beforeSettle = nil
+	res, err = f.svc.RunSettlement(f.ctx, day("2026-12-31"))
+	require.NoError(t, err)
+	require.Equal(t, 1, res.Billed)
+}
+
+type stubBillingCache struct {
+	BillingCache
+	invalidated []int64
+}
+
+func (s *stubBillingCache) InvalidateUserBalance(_ context.Context, id int64) error {
+	s.invalidated = append(s.invalidated, id)
+	return nil
+}
+
+func TestConfirmStatement_ZeroTotalNoCredit(t *testing.T) {
+	f := newDistFixture(t)
+	inv, bc := &recordingInvalidator{}, &stubBillingCache{}
+	f.svc.authCacheInvalidator = inv
+	f.svc.billingCache = &BillingCacheService{cache: bc}
+	d, b := f.user("d@x.com"), f.user("b@x.com")
+	_, _ = f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	f.aff.inviter[b.ID] = d.ID
+	_, err := f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
+	require.NoError(t, err)
+	_, err = f.svc.RunSettlement(f.ctx, day("2026-12-31"))
+	require.NoError(t, err)
+	st := f.c.DistributorStatement.Query().OnlyX(f.ctx)
+	_, err = f.svc.AddAdjustment(f.ctx, st.ID, 1, -5, "抵消")
+	require.NoError(t, err)
+
+	paid, err := f.svc.ConfirmStatement(f.ctx, st.ID, 1)
+	require.NoError(t, err)
+	require.Equal(t, "paid", paid.Status)
+	require.Nil(t, paid.BalanceRecordID)
+	require.InDelta(t, 0, f.c.User.GetX(f.ctx, d.ID).Balance, 1e-9)
+	require.Equal(t, 0, f.c.RedeemCode.Query().CountX(f.ctx))
+	require.Empty(t, inv.ids)
+	require.Empty(t, bc.invalidated)
+	require.Equal(t, 1, f.c.DistributorCommission.Query().Where(distributorcommission.StatusEQ(CommissionStatusSettled)).CountX(f.ctx))
+}
+
+func TestConfirmStatement_InvalidatesBillingCacheAfterCredit(t *testing.T) {
+	f := newDistFixture(t)
+	bc := &stubBillingCache{}
+	f.svc.billingCache = &BillingCacheService{cache: bc}
+	d, b := f.user("d@x.com"), f.user("b@x.com")
+	_, _ = f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	f.aff.inviter[b.ID] = d.ID
+	_, _ = f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, dayUTC("2026-11-01")).ID)
+	_, _ = f.svc.RunSettlement(f.ctx, day("2026-12-31"))
+	st := f.c.DistributorStatement.Query().OnlyX(f.ctx)
+	paid, err := f.svc.ConfirmStatement(f.ctx, st.ID, 1)
+	require.NoError(t, err)
+	require.Equal(t, []int64{d.ID}, bc.invalidated)
+	rc := f.c.RedeemCode.Query().OnlyX(f.ctx)
+	require.NotNil(t, paid.PaidAt)
+	require.True(t, paid.PaidAt.Equal(*rc.UsedAt), "paid_at 与 used_at 同一时刻")
 }

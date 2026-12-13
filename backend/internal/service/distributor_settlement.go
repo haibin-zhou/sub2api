@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"time"
 
@@ -67,10 +69,21 @@ func (s *DistributorService) RunSettlement(ctx context.Context, settleDay time.T
 		}
 		byDist[c.DistributorID] = append(byDist[c.DistributorID], c)
 	}
+	var errs []error
 	for _, distID := range order {
-		billed, voided, err := s.settleOne(ctx, distID, byDist[distID], res.Period, res.SettleDate, cutoff)
+		var billed, voided int
+		err := error(nil)
+		if s.beforeSettle != nil {
+			err = s.beforeSettle(ctx, distID)
+		}
+		if err == nil {
+			billed, voided, err = s.settleOne(ctx, distID, byDist[distID], res.Period, res.SettleDate, cutoff)
+		}
 		if err != nil {
-			return nil, fmt.Errorf("settle distributor %d: %w", distID, err)
+			// 单个分销商失败不阻断其余分销商；已回滚的事务不产生部分结果。
+			slog.Error("distributor: settle failed", "distributor_id", distID, "error", err)
+			errs = append(errs, fmt.Errorf("settle distributor %d: %w", distID, err))
+			continue
 		}
 		res.Billed += billed
 		res.Voided += voided
@@ -78,7 +91,7 @@ func (s *DistributorService) RunSettlement(ctx context.Context, settleDay time.T
 			res.Statements++
 		}
 	}
-	return res, nil
+	return res, errors.Join(errs...)
 }
 
 func (s *DistributorService) settleOne(ctx context.Context, distID int64, list []*dbent.DistributorCommission,
@@ -94,23 +107,24 @@ func (s *DistributorService) settleOne(ctx context.Context, distID int64, list [
 	}()
 	var stmt *dbent.DistributorStatement
 	for _, c := range list {
-		// 事务内按当前状态重新确认仍是 pending（并发作废/结算不会重复处理）。
-		cur, e := tx.DistributorCommission.Get(ctx, c.ID)
-		if e != nil {
-			return 0, 0, e
-		}
-		if cur.Status != CommissionStatusPending {
-			continue
-		}
+		// 候选列表可能已过期（并发作废等）：下面两处状态写入都带 status=pending 条件，
+		// 影响 0 行即表示已被他人处理，跳过且不计数。
+		cur := c
 		o, e := tx.PaymentOrder.Get(ctx, cur.OrderID)
 		if e != nil {
 			return 0, 0, e
 		}
 		if containsString(distributorRefundStatuses, o.Status) {
-			if _, err = tx.DistributorCommission.UpdateOneID(cur.ID).SetStatus(CommissionStatusVoid).SetVoidReason("refunded").Save(ctx); err != nil {
+			var n int
+			n, err = tx.DistributorCommission.Update().
+				Where(distributorcommission.IDEQ(cur.ID), distributorcommission.StatusEQ(CommissionStatusPending)).
+				SetStatus(CommissionStatusVoid).SetVoidReason("refunded").Save(ctx)
+			if err != nil {
 				return
 			}
-			voided++
+			if n > 0 {
+				voided++
+			}
 			continue
 		}
 		if cur.EligibleAt.After(cutoff) {
@@ -131,10 +145,16 @@ func (s *DistributorService) settleOne(ctx context.Context, distID int64, list [
 		if stmt.Status != StatementStatusUnpaid {
 			continue // 本期账单已入账，留到下期
 		}
-		if _, err = tx.DistributorCommission.UpdateOneID(cur.ID).SetStatus(CommissionStatusBilled).SetStatementID(stmt.ID).Save(ctx); err != nil {
+		var n int
+		n, err = tx.DistributorCommission.Update().
+			Where(distributorcommission.IDEQ(cur.ID), distributorcommission.StatusEQ(CommissionStatusPending)).
+			SetStatus(CommissionStatusBilled).SetStatementID(stmt.ID).Save(ctx)
+		if err != nil {
 			return
 		}
-		billed++
+		if n > 0 {
+			billed++
+		}
 	}
 	if billed > 0 {
 		if _, err = recalcStatement(ctx, tx.Client(), stmt); err != nil {
@@ -145,7 +165,7 @@ func (s *DistributorService) settleOne(ctx context.Context, distID int64, list [
 	return
 }
 
-// lockStatement 用一次无副作用的写取得账单行锁（Postgres 下持锁至事务结束）并返回锁后的最新行。
+// lockStatement 用一次写取得账单行锁（该写会顺带刷新 updated_at，属已知且可接受的副作用）取得账单行锁（Postgres 下持锁至事务结束）并返回锁后的最新行。
 // 不用 SELECT ... FOR UPDATE，是为了在 SQLite 单测中同样可运行。
 func lockStatement(ctx context.Context, c *dbent.Client, id int64) (*dbent.DistributorStatement, error) {
 	n, err := c.DistributorStatement.Update().Where(distributorstatement.IDEQ(id)).AddCommissionCount(0).Save(ctx)
@@ -227,9 +247,10 @@ func (s *DistributorService) ConfirmStatement(ctx context.Context, statementID, 
 	fail := func(e error) (*dbent.DistributorStatement, error) { _ = tx.Rollback(); return nil, e }
 
 	// 状态守卫：只有 unpaid 才能被更新为 paid，并发/重复确认只会有一个生效。
+	now := s.now()
 	n, err := tx.DistributorStatement.Update().
 		Where(distributorstatement.IDEQ(statementID), distributorstatement.StatusEQ(StatementStatusUnpaid)).
-		SetStatus(StatementStatusPaid).SetPaidAt(s.now()).SetPaidBy(adminID).Save(ctx)
+		SetStatus(StatementStatusPaid).SetPaidAt(now).SetPaidBy(adminID).Save(ctx)
 	if err != nil {
 		return fail(err)
 	}
@@ -263,7 +284,7 @@ func (s *DistributorService) ConfirmStatement(ctx context.Context, statementID, 
 			return fail(err)
 		}
 		rc, err := tx.RedeemCode.Create().SetCode(code).SetType(RedeemTypeDistributor).SetValue(stmt.TotalUsd).
-			SetStatus(StatusUsed).SetUsedBy(stmt.DistributorID).SetUsedAt(s.now()).
+			SetStatus(StatusUsed).SetUsedBy(stmt.DistributorID).SetUsedAt(now).
 			SetNotes(fmt.Sprintf("分销佣金 %s 账单#%d", stmt.Period, stmt.ID)).Save(ctx)
 		if err != nil {
 			return fail(err)
