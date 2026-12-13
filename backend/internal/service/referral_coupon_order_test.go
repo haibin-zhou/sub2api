@@ -621,11 +621,15 @@ func TestReferralScheduler_TickSweepsStuckCouponsEvenWhenDisabled(t *testing.T) 
 // ---- 取消后迟到支付（B1）：仅在网关确认关单后立即释放券 ----
 
 // nonCancelableProvider 不实现 CancelableProvider 的网关。
-type nonCancelableProvider struct{ inner *paymentOrderLifecycleQueryProvider }
+type nonCancelableProvider struct {
+	inner *paymentOrderLifecycleQueryProvider
+}
 
-func (p nonCancelableProvider) Name() string                          { return p.inner.Name() }
-func (p nonCancelableProvider) ProviderKey() string                   { return p.inner.ProviderKey() }
-func (p nonCancelableProvider) SupportedTypes() []payment.PaymentType { return p.inner.SupportedTypes() }
+func (p nonCancelableProvider) Name() string        { return p.inner.Name() }
+func (p nonCancelableProvider) ProviderKey() string { return p.inner.ProviderKey() }
+func (p nonCancelableProvider) SupportedTypes() []payment.PaymentType {
+	return p.inner.SupportedTypes()
+}
 func (p nonCancelableProvider) CreatePayment(ctx context.Context, r payment.CreatePaymentRequest) (*payment.CreatePaymentResponse, error) {
 	return p.inner.CreatePayment(ctx, r)
 }
