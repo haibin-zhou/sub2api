@@ -233,6 +233,17 @@ type AffiliateService struct {
 	settingService       *SettingService
 	authCacheInvalidator APIKeyAuthCacheInvalidator
 	billingCacheService  *BillingCacheService
+	distributorChecker   DistributorChecker
+}
+
+// DistributorChecker 判断用户是否为已认证的活跃分销商（避免 AffiliateService 直接依赖 DistributorService）。
+type DistributorChecker interface {
+	IsActiveDistributor(ctx context.Context, userID int64) (bool, error)
+}
+
+// SetDistributorChecker 注入分销商判定；邀请返利总开关关闭时，分销商邀请码仍可绑定。
+func (s *AffiliateService) SetDistributorChecker(c DistributorChecker) {
+	s.distributorChecker = c
 }
 
 func NewAffiliateService(repo AffiliateRepository, settingService *SettingService, authCacheInvalidator APIKeyAuthCacheInvalidator, billingCacheService *BillingCacheService) *AffiliateService {
@@ -298,12 +309,31 @@ func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, 
 	if s == nil || s.repo == nil {
 		return infraerrors.ServiceUnavailable("SERVICE_UNAVAILABLE", "affiliate service unavailable")
 	}
-	// 总开关关闭时，注册阶段静默忽略 aff 参数（不报错，避免阻断注册流程）
-	if !s.IsEnabled(ctx) {
+	// 总开关关闭时，注册阶段静默忽略 aff 参数（不报错，避免阻断注册流程）；
+	// 仅当邀请码属于已认证的活跃分销商时才继续绑定。
+	enabled := s.IsEnabled(ctx)
+	if !enabled && s.distributorChecker == nil {
 		return nil
 	}
 	if !isValidAffiliateCodeFormat(code) {
+		if !enabled {
+			return nil
+		}
 		return ErrAffiliateCodeInvalid
+	}
+
+	var inviterSummary *AffiliateSummary
+	if !enabled {
+		// 开关关闭：先只读解析邀请码并校验分销商身份，通过后才写入任何数据。
+		var err error
+		inviterSummary, err = s.repo.GetAffiliateByCode(ctx, code)
+		if err != nil || inviterSummary == nil || inviterSummary.UserID <= 0 || inviterSummary.UserID == userID {
+			return nil
+		}
+		ok, err := s.distributorChecker.IsActiveDistributor(ctx, inviterSummary.UserID)
+		if err != nil || !ok {
+			return nil
+		}
 	}
 
 	selfSummary, err := s.repo.EnsureUserAffiliate(ctx, userID)
@@ -314,15 +344,17 @@ func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, 
 		return nil
 	}
 
-	inviterSummary, err := s.repo.GetAffiliateByCode(ctx, code)
-	if err != nil {
-		if errors.Is(err, ErrAffiliateProfileNotFound) {
+	if inviterSummary == nil {
+		inviterSummary, err = s.repo.GetAffiliateByCode(ctx, code)
+		if err != nil {
+			if errors.Is(err, ErrAffiliateProfileNotFound) {
+				return ErrAffiliateCodeInvalid
+			}
+			return err
+		}
+		if inviterSummary == nil || inviterSummary.UserID <= 0 || inviterSummary.UserID == userID {
 			return ErrAffiliateCodeInvalid
 		}
-		return err
-	}
-	if inviterSummary == nil || inviterSummary.UserID <= 0 || inviterSummary.UserID == userID {
-		return ErrAffiliateCodeInvalid
 	}
 
 	bound, err := s.repo.BindInviter(ctx, userID, inviterSummary.UserID)

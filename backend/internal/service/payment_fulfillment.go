@@ -593,7 +593,21 @@ func (s *PaymentService) doSub(ctx context.Context, o *dbent.PaymentOrder, lease
 	if err := s.applyAffiliateRebateForOrder(ctx, o); err != nil {
 		return err
 	}
-	return s.markCompleted(ctx, o, lease, "SUBSCRIPTION_SUCCESS")
+	if err := s.markCompleted(ctx, o, lease, "SUBSCRIPTION_SUCCESS"); err != nil {
+		return err
+	}
+	s.accrueDistributorCommission(ctx, o.ID)
+	return nil
+}
+
+// accrueDistributorCommission 订单完成后记分销佣金；失败只记日志，由每日补算兜底，不影响履约。
+func (s *PaymentService) accrueDistributorCommission(ctx context.Context, orderID int64) {
+	if s.distributorService == nil {
+		return
+	}
+	if _, err := s.distributorService.AccrueForOrder(ctx, orderID); err != nil {
+		slog.Warn("distributor commission accrue failed", "order_id", orderID, "error", err)
+	}
 }
 
 func (s *PaymentService) ensurePaymentSubscriptionAssigned(ctx context.Context, o *dbent.PaymentOrder, groupID int64, days int) error {

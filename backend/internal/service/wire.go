@@ -963,6 +963,8 @@ var ProviderSet = wire.NewSet(
 	ProvideClaudeCodeVersionSyncService,
 	ProvideProxyExpiryService,
 	ProvideSubscriptionExpiryService,
+	ProvideDistributorService,
+	ProvideDistributorScheduler,
 	ProvideTimingWheelService,
 	ProvideDashboardAggregationService,
 	ProvideUsageCleanupService,
@@ -1104,5 +1106,22 @@ func ProvideChannelMonitorV2Aggregator(repo ChannelMonitorV2Repository, db *sql.
 func ProvideClaudeResetCreditService(accounts AccountRepository, tokens *ClaudeTokenProvider, proxies ProxyRepository, settings *SettingService, idem *IdempotencyCoordinator, locks LeaderLockCache) *ClaudeResetCreditService {
 	s := NewClaudeResetCreditService(accounts, tokens, proxies, settings)
 	s.ConfigureRedemption(idem, locks)
+	return s
+}
+
+// ProvideDistributorService 创建分销服务，并注入到邀请绑定与支付履约。
+func ProvideDistributorService(entClient *dbent.Client, settingRepo SettingRepository, affiliateRepo AffiliateRepository,
+	authCacheInvalidator APIKeyAuthCacheInvalidator, billingCache *BillingCacheService,
+	affiliateService *AffiliateService, paymentService *PaymentService) *DistributorService {
+	svc := NewDistributorService(entClient, settingRepo, affiliateRepo, authCacheInvalidator, billingCache)
+	affiliateService.SetDistributorChecker(svc)
+	paymentService.SetDistributorService(svc)
+	return svc
+}
+
+// ProvideDistributorScheduler 启动分销结算/补算定时任务（10 分钟一次，leader lock）。
+func ProvideDistributorScheduler(svc *DistributorService, lockCache LeaderLockCache, db *sql.DB) *DistributorScheduler {
+	s := NewDistributorScheduler(svc, lockCache, db, 10*time.Minute)
+	s.Start()
 	return s
 }

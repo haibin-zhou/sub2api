@@ -297,3 +297,7 @@ func TestVoidCommission_NotFound(t *testing.T) {
 	f := newDistFixture(t)
 	require.ErrorIs(t, f.svc.VoidCommission(f.ctx, 424242, "x"), ErrDistributorCommissionNotFound)
 }
+
+func TestPaymentService_AccrueHookIgnoresNilService(t *testing.T) {
+	require.NotPanics(t, func() { (&PaymentService{}).accrueDistributorCommission(context.Background(), 1) })
+}
