@@ -19,6 +19,15 @@ describe('toDisplayPlans', () => {
     expect(other.symbol).toBe('SGD ')
   })
 
+  it('adds a USD reference only for HKD plans', () => {
+    const [hkd, usd] = toDisplayPlans([
+      { ...base, id: 1, name: 'A', price: 350, currency: 'HKD', sort_order: 1 },
+      { ...base, id: 2, name: 'B', price: 45, currency: 'USD', sort_order: 2 },
+    ])
+    expect(hkd.usdText).toBe('US$45')
+    expect(usd.usdText).toBe('')
+  })
+
   it('shows the original price only when it is higher than the price', () => {
     const [a, b] = toDisplayPlans([
       { ...base, id: 1, name: 'A', price: 45, original_price: 60, sort_order: 1 },

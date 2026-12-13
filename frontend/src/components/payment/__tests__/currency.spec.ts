@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { currencySymbol, formatPaymentAmount } from '../currency'
+import { currencySymbol, formatPaymentAmount, usdReferenceText } from '../currency'
 
 describe('formatPaymentAmount', () => {
   it('uses the currency default fraction digits', () => {
@@ -16,5 +16,21 @@ describe('currencySymbol', () => {
     expect(currencySymbol('EUR')).toBe('€')
     expect(currencySymbol('')).toBe('¥')
     expect(currencySymbol('XYZ')).toBe('XYZ')
+  })
+})
+
+describe('usdReferenceText', () => {
+  it('converts HKD prices at 350 HKD = 45 USD, rounded to whole dollars', () => {
+    expect(usdReferenceText(350, 'HKD')).toBe('US$45')
+    expect(usdReferenceText(700, 'hkd')).toBe('US$90')
+    expect(usdReferenceText(1400, 'HKD')).toBe('US$180')
+    expect(usdReferenceText(500, 'HKD')).toBe('US$64')
+  })
+
+  it('returns empty text for non-HKD or invalid amounts', () => {
+    expect(usdReferenceText(350, 'USD')).toBe('')
+    expect(usdReferenceText(350, '')).toBe('')
+    expect(usdReferenceText(0, 'HKD')).toBe('')
+    expect(usdReferenceText(Number.NaN, 'HKD')).toBe('')
   })
 })

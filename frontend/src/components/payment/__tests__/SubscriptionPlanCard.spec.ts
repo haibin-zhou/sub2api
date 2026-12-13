@@ -87,6 +87,13 @@ describe("SubscriptionPlanCard", () => {
     expect(mountPlanCard("openai", { currency: "" }).text()).toContain("$10");
   });
 
+  it("shows a USD reference next to HKD prices only", () => {
+    const hkd = mountPlanCard("anthropic", { currency: "HKD", price: 700 });
+    expect(hkd.text()).toContain("HK$700HKD");
+    expect(hkd.get('[data-testid="plan-usd-reference"]').text()).toBe("≈ US$90");
+    expect(mountPlanCard("openai", { currency: "USD" }).find('[data-testid="plan-usd-reference"]').exists()).toBe(false);
+  });
+
   it.each([
     ["long Chinese", "企业全球加速专业订阅套餐（含高级模型与优先支持）"],
     ["long English", "Enterprise Global Acceleration Subscription with Priority Support"],

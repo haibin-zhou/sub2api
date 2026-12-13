@@ -30,6 +30,7 @@
             <span :class="['text-2xl font-extrabold tracking-tight', textClass]">{{ plan.price }}</span>
             <span v-if="plan.currency" class="text-xs font-medium text-gray-400 dark:text-dark-500">{{ plan.currency }}</span>
           </div>
+          <div v-if="usdReference" data-testid="plan-usd-reference" class="text-xs font-medium text-gray-500 dark:text-dark-400">≈ {{ usdReference }}</div>
           <div class="flex items-center justify-end gap-1">
             <span :class="['inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium', badgeLightClass]">
               {{ pLabel }}
@@ -112,7 +113,7 @@ import type { UserSubscription } from '@/types'
 import { useAppStore } from '@/stores/app'
 import { hasPeakRate as groupHasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import { planValiditySuffix } from './validity'
-import { currencySymbol } from '@/components/payment/currency'
+import { currencySymbol, usdReferenceText } from '@/components/payment/currency'
 import {
   platformAccentBarClass,
   platformBadgeLightClass,
@@ -158,6 +159,7 @@ const rateDisplay = computed(() => {
 
 const appStore = useAppStore()
 const planCurrencySymbol = computed(() => currencySymbol(props.plan.currency || 'USD'))
+const usdReference = computed(() => usdReferenceText(props.plan.price, props.plan.currency))
 
 const hasPeakRate = computed(() => groupHasPeakRate(props.plan))
 

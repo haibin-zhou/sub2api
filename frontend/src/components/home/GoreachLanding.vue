@@ -139,6 +139,7 @@
                 <span class="cur">{{ plan.symbol }}</span><span class="num">{{ plan.priceText }}</span
                 ><span class="per">/ {{ plan.period }}</span>
               </div>
+              <p v-if="plan.usdText" class="usd-ref">≈ {{ plan.usdText }} / {{ plan.period }}</p>
               <p v-if="plan.originalText" class="was">原价 {{ plan.symbol }}{{ plan.originalText }} / {{ plan.period }}</p>
               <ul v-if="plan.features.length">
                 <li v-for="(f, i) in plan.features" :key="i">{{ f }}</li>
@@ -925,6 +926,11 @@ h2 {
 .price .per {
   color: var(--ink-faint);
   font-size: 15px;
+}
+.usd-ref {
+  margin: 6px 0 0;
+  color: var(--ink-faint);
+  font-size: 14px;
 }
 .was {
   margin: 6px 0 22px;

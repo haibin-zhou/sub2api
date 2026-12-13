@@ -1,4 +1,5 @@
 import type { PublicPlan } from '@/api/payment'
+import { usdReferenceText } from '@/components/payment/currency'
 
 // ---- 价格区：优先读取后台「订阅套餐」中在售的套餐，读取失败时回退到内置文案 ----
 export interface DisplayPlan {
@@ -9,6 +10,7 @@ export interface DisplayPlan {
   symbol: string
   priceText: string
   originalText: string
+  usdText: string // 港币套餐的美元参考价，非港币为空
   period: string
   features: string[]
   featured: boolean
@@ -16,9 +18,9 @@ export interface DisplayPlan {
 
 export const FALLBACK_PLANS: DisplayPlan[] = [
   { key: 'fallback-standard', id: null, name: 'Standard', description: '约 1.25× Pro 用量', symbol: '$', priceText: '45',
-    originalText: '60', period: '月', features: ['适合日常单项目，常规调用频次'], featured: false },
+    originalText: '60', usdText: '', period: '月', features: ['适合日常单项目，常规调用频次'], featured: false },
   { key: 'fallback-premium', id: null, name: 'Premium', description: '约 6.25× Pro 用量', symbol: '$', priceText: '180',
-    originalText: '220', period: '月', features: ['适合高频调用，多项目并行；优先开通，优先异常协助排查'], featured: true },
+    originalText: '220', usdText: '', period: '月', features: ['适合高频调用，多项目并行；优先开通，优先异常协助排查'], featured: true },
 ]
 
 const CURRENCY_SYMBOLS: Record<string, string> = { USD: '$', CNY: '¥', EUR: '€', GBP: '£', HKD: 'HK$', JPY: '¥' }
@@ -59,6 +61,7 @@ export function toDisplayPlans(plans: PublicPlan[]): DisplayPlan[] {
       symbol: CURRENCY_SYMBOLS[code] ?? `${code} `,
       priceText: formatAmount(p.price),
       originalText: p.original_price && p.original_price > p.price ? formatAmount(p.original_price) : '',
+      usdText: usdReferenceText(p.price, code),
       period: formatPeriod(p.validity_days, p.validity_unit),
       features: splitFeatures(p.features),
       featured: plans.length > 1 && p.price === maxPrice,
