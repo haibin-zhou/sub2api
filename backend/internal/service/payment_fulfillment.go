@@ -597,7 +597,18 @@ func (s *PaymentService) doSub(ctx context.Context, o *dbent.PaymentOrder, lease
 		return err
 	}
 	s.accrueDistributorCommission(ctx, o.ID)
+	s.recordReferralReward(ctx, o.ID)
 	return nil
+}
+
+// recordReferralReward 订单完成后记裂变邀请奖励；失败只记日志，由每日补算兜底，不影响履约。
+func (s *PaymentService) recordReferralReward(ctx context.Context, orderID int64) {
+	if s.referralService == nil {
+		return
+	}
+	if _, err := s.referralService.RecordRewardForOrder(ctx, orderID); err != nil {
+		slog.Warn("referral reward record failed", "order_id", orderID, "error", err)
+	}
 }
 
 // accrueDistributorCommission 订单完成后记分销佣金；失败只记日志，由每日补算兜底，不影响履约。

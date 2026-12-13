@@ -235,6 +235,7 @@ type AffiliateService struct {
 	authCacheInvalidator APIKeyAuthCacheInvalidator
 	billingCacheService  *BillingCacheService
 	distributorChecker   DistributorChecker
+	referralChecker      ReferralInviterChecker
 }
 
 // DistributorChecker 判断用户是否为已认证的活跃分销商（避免 AffiliateService 直接依赖 DistributorService）。
@@ -245,6 +246,41 @@ type DistributorChecker interface {
 // SetDistributorChecker 注入分销商判定；邀请返利总开关关闭时，分销商邀请码仍可绑定。
 func (s *AffiliateService) SetDistributorChecker(c DistributorChecker) {
 	s.distributorChecker = c
+}
+
+// ReferralInviterChecker 判断用户能否作为裂变邀请人（裂变开启、非生效分销商、有过已付款订阅单）。
+type ReferralInviterChecker interface {
+	IsEligibleInviter(ctx context.Context, userID int64) (bool, error)
+}
+
+// SetReferralInviterChecker 注入裂变邀请人判定；邀请返利总开关关闭时，有资格的老用户邀请码仍可绑定。
+func (s *AffiliateService) SetReferralInviterChecker(c ReferralInviterChecker) {
+	s.referralChecker = c
+}
+
+// allowInviterWhileDisabled 返利开关关闭时判断邀请人能否绑定：生效分销商或有裂变资格。只读；检查失败只记日志并视为不允许。
+func (s *AffiliateService) allowInviterWhileDisabled(ctx context.Context, userID, inviterID int64) bool {
+	if s.distributorChecker != nil {
+		ok, err := s.distributorChecker.IsActiveDistributor(ctx, inviterID)
+		if err != nil {
+			slog.Warn("affiliate: distributor check failed while affiliate disabled", "user_id", userID,
+				"inviter_id", inviterID, "error", err)
+		}
+		if err == nil && ok {
+			return true
+		}
+	}
+	if s.referralChecker != nil {
+		ok, err := s.referralChecker.IsEligibleInviter(ctx, inviterID)
+		if err != nil {
+			slog.Warn("affiliate: referral inviter check failed while affiliate disabled", "user_id", userID,
+				"inviter_id", inviterID, "error", err)
+		}
+		if err == nil && ok {
+			return true
+		}
+	}
+	return false
 }
 
 func NewAffiliateService(repo AffiliateRepository, settingService *SettingService, authCacheInvalidator APIKeyAuthCacheInvalidator, billingCacheService *BillingCacheService) *AffiliateService {
@@ -311,9 +347,9 @@ func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, 
 		return infraerrors.ServiceUnavailable("SERVICE_UNAVAILABLE", "affiliate service unavailable")
 	}
 	// 总开关关闭时，注册阶段静默忽略 aff 参数（不报错，避免阻断注册流程）；
-	// 仅当邀请码属于已认证的活跃分销商时才继续绑定。
+	// 仅当邀请码属于已认证的活跃分销商、或有裂变资格的老用户时才继续绑定。
 	enabled := s.IsEnabled(ctx)
-	if !enabled && s.distributorChecker == nil {
+	if !enabled && s.distributorChecker == nil && s.referralChecker == nil {
 		return nil
 	}
 	if !isValidAffiliateCodeFormat(code) {
@@ -325,7 +361,7 @@ func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, 
 
 	var inviterSummary *AffiliateSummary
 	if !enabled {
-		// 开关关闭：先只读解析邀请码并校验分销商身份，通过后才写入任何数据。
+		// 开关关闭：先只读解析邀请码并校验分销商身份或裂变资格，通过后才写入任何数据。
 		var err error
 		inviterSummary, err = s.repo.GetAffiliateByCode(ctx, code)
 		if err != nil && !errors.Is(err, ErrAffiliateProfileNotFound) {
@@ -334,12 +370,7 @@ func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, 
 		if err != nil || inviterSummary == nil || inviterSummary.UserID <= 0 || inviterSummary.UserID == userID {
 			return nil
 		}
-		ok, err := s.distributorChecker.IsActiveDistributor(ctx, inviterSummary.UserID)
-		if err != nil {
-			slog.Warn("affiliate: distributor check failed while affiliate disabled", "user_id", userID,
-				"inviter_id", inviterSummary.UserID, "error", err)
-		}
-		if err != nil || !ok {
+		if !s.allowInviterWhileDisabled(ctx, userID, inviterSummary.UserID) {
 			return nil
 		}
 	}

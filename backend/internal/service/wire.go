@@ -965,6 +965,8 @@ var ProviderSet = wire.NewSet(
 	ProvideSubscriptionExpiryService,
 	ProvideDistributorService,
 	ProvideDistributorScheduler,
+	ProvideReferralService,
+	ProvideReferralScheduler,
 	ProvideTimingWheelService,
 	ProvideDashboardAggregationService,
 	ProvideUsageCleanupService,
@@ -1122,6 +1124,22 @@ func ProvideDistributorService(entClient *dbent.Client, settingRepo SettingRepos
 // ProvideDistributorScheduler 启动分销结算/补算定时任务（10 分钟一次，leader lock）。
 func ProvideDistributorScheduler(svc *DistributorService, lockCache LeaderLockCache, db *sql.DB) *DistributorScheduler {
 	s := NewDistributorScheduler(svc, lockCache, db, 10*time.Minute)
+	s.Start()
+	return s
+}
+
+// ProvideReferralService 创建裂变服务，并注入到邀请绑定与支付履约。
+func ProvideReferralService(entClient *dbent.Client, settingRepo SettingRepository, affiliateRepo AffiliateRepository,
+	affiliateService *AffiliateService, paymentService *PaymentService) *ReferralService {
+	svc := NewReferralService(entClient, settingRepo, affiliateRepo)
+	affiliateService.SetReferralInviterChecker(svc)
+	paymentService.SetReferralService(svc)
+	return svc
+}
+
+// ProvideReferralScheduler 启动裂变补记/发券/券到期定时任务（10 分钟一次，leader lock）。
+func ProvideReferralScheduler(svc *ReferralService, lockCache LeaderLockCache, db *sql.DB) *ReferralScheduler {
+	s := NewReferralScheduler(svc, lockCache, db, 10*time.Minute)
 	s.Start()
 	return s
 }

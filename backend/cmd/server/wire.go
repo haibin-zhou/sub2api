@@ -103,6 +103,7 @@ func provideCleanup(
 	proxyExpiry *service.ProxyExpiryService,
 	subscriptionExpiry *service.SubscriptionExpiryService,
 	distributorScheduler *service.DistributorScheduler,
+	referralScheduler *service.ReferralScheduler,
 	usageCleanup *service.UsageCleanupService,
 	idempotencyCleanup *service.IdempotencyCleanupService,
 	geminiCachedContent *service.GeminiCachedContentService,
@@ -311,6 +312,10 @@ func provideCleanup(
 			}},
 			{"DistributorScheduler", func() error {
 				distributorScheduler.Stop()
+				return nil
+			}},
+			{"ReferralScheduler", func() error {
+				referralScheduler.Stop()
 				return nil
 			}},
 			{"SubscriptionService", func() error {
