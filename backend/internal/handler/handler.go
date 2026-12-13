@@ -44,6 +44,7 @@ type AdminHandlers struct {
 	Compliance             *admin.ComplianceHandler
 	AuditLog               *admin.AuditLogHandler
 	Distributor            *admin.DistributorHandler
+	Referral               *admin.ReferralHandler
 }
 
 // Handlers contains all HTTP handlers
@@ -72,6 +73,7 @@ type Handlers struct {
 	BatchImage        *BatchImageHandler
 	SubscriptionUsage *SubscriptionUsageHandler
 	Distributor       *DistributorHandler
+	Referral          *ReferralHandler
 }
 
 // BuildInfo contains build-time information

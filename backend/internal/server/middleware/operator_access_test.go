@@ -107,6 +107,13 @@ func TestOperatorRouteAllowed(t *testing.T) {
 		"GET /api/v1/admin/distribution/statements/export",
 		"PUT /api/v1/admin/distribution/settings",
 		"POST /api/v1/admin/distribution/settlement/run",
+		// 邀请裂变：仅超级管理员
+		"GET /api/v1/admin/referral/rewards",
+		"POST /api/v1/admin/referral/rewards/:id/void",
+		"GET /api/v1/admin/referral/coupons",
+		"POST /api/v1/admin/referral/coupons/:id/void",
+		"GET /api/v1/admin/referral/settings",
+		"PUT /api/v1/admin/referral/settings",
 		// 前缀不能误匹配
 		"GET /api/v1/admin/accountsX",
 		"GET /api/v1/admin/groupsettings",
@@ -161,6 +168,8 @@ func TestAdminAuthOperatorRole(t *testing.T) {
 	admin.GET("/settings", ok)
 	admin.PUT("/users/:id", ok)
 	admin.DELETE("/users/:id", ok)
+	admin.GET("/referral/rewards", ok)
+	admin.PUT("/referral/settings", ok)
 
 	call := func(t *testing.T, userID int64, method, path string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -182,6 +191,15 @@ func TestAdminAuthOperatorRole(t *testing.T) {
 		w := call(t, 2, http.MethodGet, "/api/v1/admin/settings")
 		require.Equal(t, http.StatusForbidden, w.Code)
 		require.Contains(t, w.Body.String(), "OPERATOR_FORBIDDEN")
+	})
+	t.Run("operator_denied_referral", func(t *testing.T) {
+		for _, r := range [][2]string{{http.MethodGet, "/api/v1/admin/referral/rewards"}, {http.MethodPut, "/api/v1/admin/referral/settings"}} {
+			w := call(t, 2, r[0], r[1])
+			require.Equal(t, http.StatusForbidden, w.Code, r[1])
+			require.Contains(t, w.Body.String(), "OPERATOR_FORBIDDEN")
+			w = call(t, 1, r[0], r[1])
+			require.Equal(t, http.StatusOK, w.Code, "超级管理员可访问 "+r[1])
+		}
 	})
 	t.Run("operator_allowed_user_update", func(t *testing.T) {
 		w := call(t, 2, http.MethodPut, "/api/v1/admin/users/3")

@@ -133,6 +133,9 @@ func RegisterAdminRoutes(
 		// 渠道分销（分销商认证、佣金、月度账单、设置与手动结算）
 		registerDistributorRoutes(admin, h)
 
+		// 邀请裂变（奖励明细、减免券、设置）
+		registerReferralRoutes(admin, h)
+
 		// 操作审计日志
 		registerAuditLogRoutes(admin, h, stepUpAuth)
 	}
@@ -876,6 +879,19 @@ func registerDistributorRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		dist.GET("/settings", h.Admin.Distributor.GetSettings)
 		dist.PUT("/settings", h.Admin.Distributor.UpdateSettings)
 		dist.POST("/settlement/run", h.Admin.Distributor.RunSettlement)
+	}
+}
+
+// registerReferralRoutes 注册邀请裂变管理端路由。仅超级管理员：运营角色与受限管理密钥默认拒绝（未登记）。
+func registerReferralRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	ref := admin.Group("/referral")
+	{
+		ref.GET("/rewards", h.Admin.Referral.ListRewards)
+		ref.POST("/rewards/:id/void", h.Admin.Referral.VoidReward)
+		ref.GET("/coupons", h.Admin.Referral.ListCoupons)
+		ref.POST("/coupons/:id/void", h.Admin.Referral.VoidCoupon)
+		ref.GET("/settings", h.Admin.Referral.GetSettings)
+		ref.PUT("/settings", h.Admin.Referral.UpdateSettings)
 	}
 }
 

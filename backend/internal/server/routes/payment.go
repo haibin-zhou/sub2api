@@ -50,6 +50,8 @@ func RegisterPaymentRoutes(
 		authenticated.GET("/checkout-info", paymentHandler.GetCheckoutInfo)
 		authenticated.GET("/plans", paymentHandler.GetPlans)
 		authenticated.GET("/limits", paymentHandler.GetLimits)
+		// 订阅报价（与下单同一计价路径，不建单、不预占券）
+		authenticated.POST("/subscription-quote", paymentHandler.QuoteSubscription)
 
 		orders := authenticated.Group("/orders")
 		{

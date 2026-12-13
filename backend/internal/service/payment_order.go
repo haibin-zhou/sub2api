@@ -60,6 +60,53 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 	if s.notificationEmailService != nil {
 		s.notificationEmailService.RememberRecipientLocale(ctx, req.UserID, user.Email, req.Locale)
 	}
+	pr, err := s.priceOrderRequest(ctx, req, cfg, plan)
+	if err != nil {
+		return nil, err
+	}
+	feeRate, limitAmount, orderAmount, bonusAmount := pr.feeRate, pr.limitAmount, pr.orderAmount, pr.bonusAmount
+	payAmountStr, payAmount, couponQuote, sel := pr.payAmountStr, pr.payAmount, pr.couponQuote, pr.sel
+	req.couponQuote = couponQuote
+	oauthResp, err := s.maybeBuildWeChatOAuthRequiredResponseForSelection(ctx, req, limitAmount, payAmount, feeRate, sel)
+	if err != nil {
+		return nil, err
+	}
+	if oauthResp != nil {
+		if couponQuote != nil {
+			oauthResp.DiscountAmount = couponQuote.total
+		}
+		return oauthResp, nil
+	}
+	order, err := s.createOrderInTx(ctx, req, user, plan, cfg, orderAmount, limitAmount, feeRate, payAmount, bonusAmount, sel)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := s.invokeProvider(ctx, order, req, cfg, limitAmount, payAmountStr, payAmount, plan, sel)
+	if err != nil {
+		s.markCreateOrderFailed(ctx, order)
+		return nil, err
+	}
+	return resp, nil
+}
+
+// createOrderPricing 是 CreateOrder 与订阅报价（QuoteSubscription）共用的计价结果。
+type createOrderPricing struct {
+	feeRate        float64
+	methodCurrency string
+	currency       string // 最终网关币种（所选实例币种）
+	orderAmount    float64
+	limitAmount    float64
+	bonusAmount    float64
+	payAmountStr   string
+	payAmount      float64
+	couponQuote    *orderCouponQuote
+	sel            *payment.InstanceSelection
+}
+
+// priceOrderRequest 计算下单金额：方法币种校验 → 取券校验 → 暂定价 → 选实例 → 按最终币种定价（含券抵扣）。
+// 不写库、不预占券；CreateOrder 与 QuoteSubscription 共用，保证报价与实际下单金额一致。
+func (s *PaymentService) priceOrderRequest(ctx context.Context, req CreateOrderRequest, cfg *PaymentConfig, plan *dbent.SubscriptionPlan) (*createOrderPricing, error) {
+	var err error
 	feeRate := cfg.RechargeFeeRate
 	methodCurrency := payment.DefaultPaymentCurrency
 	if s.configService != nil {
@@ -104,30 +151,12 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 	if err != nil {
 		return nil, err
 	}
-	req.couponQuote = couponQuote
 	if err := validateSelectedCreateOrderAmountCurrency(payAmountStr, sel); err != nil {
 		return nil, err
 	}
-	oauthResp, err := s.maybeBuildWeChatOAuthRequiredResponseForSelection(ctx, req, limitAmount, payAmount, feeRate, sel)
-	if err != nil {
-		return nil, err
-	}
-	if oauthResp != nil {
-		if couponQuote != nil {
-			oauthResp.DiscountAmount = couponQuote.total
-		}
-		return oauthResp, nil
-	}
-	order, err := s.createOrderInTx(ctx, req, user, plan, cfg, orderAmount, limitAmount, feeRate, payAmount, bonusAmount, sel)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := s.invokeProvider(ctx, order, req, cfg, limitAmount, payAmountStr, payAmount, plan, sel)
-	if err != nil {
-		s.markCreateOrderFailed(ctx, order)
-		return nil, err
-	}
-	return resp, nil
+	return &createOrderPricing{feeRate: feeRate, methodCurrency: methodCurrency, currency: selectedCurrency,
+		orderAmount: orderAmount, limitAmount: limitAmount, bonusAmount: bonusAmount, payAmountStr: payAmountStr,
+		payAmount: payAmount, couponQuote: couponQuote, sel: sel}, nil
 }
 
 func (s *PaymentService) validateOrderInput(ctx context.Context, req CreateOrderRequest, cfg *PaymentConfig) (*dbent.SubscriptionPlan, error) {

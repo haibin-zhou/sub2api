@@ -153,6 +153,15 @@ func RegisterUserRoutes(
 			distributor.GET("/statements/:id", h.Distributor.GetStatement)
 		}
 
+		// 邀请有礼（老用户裂变）：概览恒可用；被邀请人仅限有邀请资格的用户；券仅本人
+		referral := authenticated.Group("/referral")
+		{
+			referral.GET("/overview", h.Referral.Overview)
+			referral.GET("/invitees", h.Referral.ListInvitees)
+			referral.GET("/coupons", h.Referral.ListCoupons)
+			referral.GET("/coupons/available", h.Referral.ListAvailableCoupons)
+		}
+
 		// 渠道监控（用户只读）
 		monitors := authenticated.Group("/channel-monitors")
 		{

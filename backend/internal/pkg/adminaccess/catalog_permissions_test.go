@@ -40,3 +40,25 @@ func TestDistributionRoutesDeniedForScopedKeys(t *testing.T) {
 		}
 	}
 }
+
+// 邀请裂变接口同样不登记任何权限：受限密钥一律拒绝。
+func TestReferralRoutesDeniedForScopedKeys(t *testing.T) {
+	policy := Policy{}
+	for _, entry := range PermissionCatalog() {
+		if entry.Scope == "global" {
+			policy.GlobalPermissions = append(policy.GlobalPermissions, entry.ID)
+		}
+	}
+	for _, route := range [][2]string{
+		{"GET", "/api/v1/admin/referral/rewards"},
+		{"POST", "/api/v1/admin/referral/rewards/:id/void"},
+		{"GET", "/api/v1/admin/referral/coupons"},
+		{"POST", "/api/v1/admin/referral/coupons/:id/void"},
+		{"GET", "/api/v1/admin/referral/settings"},
+		{"PUT", "/api/v1/admin/referral/settings"},
+	} {
+		if RouteAllowed(policy, route[0], route[1]) {
+			t.Errorf("受限密钥不得访问 %s %s", route[0], route[1])
+		}
+	}
+}
