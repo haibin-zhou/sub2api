@@ -56,7 +56,7 @@ describe('admin order currency display', () => {
     const wrapper = mount(AdminOrderDetail, {
       props: {
         show: true,
-        order: orderFactory({ currency: 'CNY' }),
+        order: orderFactory({ currency: 'CNY', order_type: 'balance' }),
       },
       global: {
         stubs: {
@@ -128,8 +128,8 @@ describe('admin order currency display', () => {
     const wrapper = mount(AdminOrderTable, {
       props: {
         orders: [
-          orderFactory({ id: 1, currency: 'USD', amount: 100, pay_amount: 108 }),
-          orderFactory({ id: 2, currency: 'CNY', amount: 100, pay_amount: 108 }),
+          orderFactory({ id: 1, currency: 'USD', amount: 100, pay_amount: 108, order_type: 'balance' }),
+          orderFactory({ id: 2, currency: 'CNY', amount: 100, pay_amount: 108, order_type: 'balance' }),
         ],
         loading: false,
         page: 1,
@@ -186,5 +186,34 @@ describe('shared order table: subscription discount', () => {
     ])
     expect(wrapper.text()).toContain('payment.orders.creditedAmount')
     expect(wrapper.text()).toContain('$100.00')
+  })
+})
+
+describe('admin order components: subscription orders have no USD credited line', () => {
+  const subscription = orderFactory({ id: 7, order_type: 'subscription', currency: 'HKD', amount: 350, pay_amount: 236.19, fee_rate: 1.5, discount_amount: 117.3, refund_amount: 0 })
+
+  it('AdminOrderDetail hides the credited line for subscription orders', () => {
+    const wrapper = mount(AdminOrderDetail, {
+      props: { show: true, order: subscription },
+      global: { stubs: { BaseDialog: BaseDialogStub } },
+    })
+    expect(wrapper.text()).not.toContain('payment.orders.creditedAmount')
+    expect(wrapper.text()).not.toContain('$350.00')
+    expect(wrapper.text()).toContain('HK$236.19')
+  })
+
+  it('AdminOrderTable hides the credited line for subscription orders but keeps it for balance orders', () => {
+    const wrapper = mount(AdminOrderTable, {
+      props: {
+        orders: [subscription, orderFactory({ id: 8, order_type: 'balance', currency: 'CNY', amount: 100, pay_amount: 108 })],
+        loading: false, page: 1, pageSize: 20, total: 2,
+      },
+      global: { stubs: { DataTable: DataTableStub, Icon: true, Pagination: true, Select: true } },
+    })
+    const text = wrapper.text()
+    expect(text).not.toContain('$350.00')
+    expect(text).toContain('HK$236.19')
+    expect(text.match(/payment\.orders\.creditedAmount/g)?.length).toBe(1)
+    expect(text).toContain('$100.00')
   })
 })

@@ -10,4 +10,10 @@ describe('AdminOrdersView order detail discount', () => {
     expect(source).toContain('orderCouponDiscount(selectedOrder)')
     expect(source).toContain('data-testid="detail-discount"')
   })
+
+  it('shows the subscription amount with the order currency symbol (balance orders keep USD)', () => {
+    expect(source).toContain('{{ orderAmountSymbol(selectedOrder) }}{{ selectedOrder.amount.toFixed(2) }}')
+    expect(source).not.toContain('{{ creditedAmountSymbol }}{{ selectedOrder.amount')
+    expect(source).toMatch(/function orderAmountSymbol\([^)]*\)[^{]*\{\s*return currencySymbol\(orderAmountCurrency\(/)
+  })
 })

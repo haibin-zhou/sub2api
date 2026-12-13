@@ -3,7 +3,7 @@
  * Used by AdminOrderDetail, AdminOrderTable, AdminRefundDialog, AdminOrdersView, etc.
  */
 
-import { formatPaymentAmount } from './currency'
+import { formatPaymentAmount, normalizePaymentCurrency } from './currency'
 
 const STATUS_BADGE_MAP: Record<string, string> = {
   PENDING: 'badge-warning',
@@ -53,6 +53,13 @@ export function orderCouponDiscount(order: OrderAmountFields): string {
   const discount = Number(order.discount_amount ?? 0)
   if (!Number.isFinite(discount) || discount <= 0) return ''
   return formatPaymentAmount(discount, order.currency)
+}
+
+/**
+ * 订单 amount 的币种：余额充值是到账美元额度（USD）；订阅单是套餐价，按订单网关币种展示。
+ */
+export function orderAmountCurrency(order: Pick<OrderAmountFields, 'order_type' | 'currency'>): string {
+  return order.order_type === 'subscription' ? normalizePaymentCurrency(order.currency) : 'USD'
 }
 
 /**

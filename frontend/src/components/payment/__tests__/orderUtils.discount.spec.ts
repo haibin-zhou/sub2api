@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { orderCouponDiscount, showCreditedAmountLine } from '../orderUtils'
+import { orderAmountCurrency, orderCouponDiscount, showCreditedAmountLine } from '../orderUtils'
 
 const base = { order_type: 'subscription', currency: 'HKD', amount: 350, pay_amount: 236.19, discount_amount: 117.3, bonus_amount: 0 }
 
@@ -21,5 +21,11 @@ describe('order discount display helpers', () => {
     expect(showCreditedAmountLine({ ...base, order_type: 'balance', amount: 100, pay_amount: 108 })).toBe(true)
     expect(showCreditedAmountLine({ ...base, order_type: 'balance', amount: 100, pay_amount: 100 })).toBe(false)
     expect(showCreditedAmountLine({ ...base, order_type: 'balance', amount: 100, pay_amount: 100, bonus_amount: 5 })).toBe(true)
+  })
+
+  it('shows the amount of subscription orders in the order currency and balance orders in USD', () => {
+    expect(orderAmountCurrency(base)).toBe('HKD')
+    expect(orderAmountCurrency({ ...base, currency: undefined })).toBe('CNY')
+    expect(orderAmountCurrency({ ...base, order_type: 'balance', currency: 'CNY' })).toBe('USD')
   })
 })
