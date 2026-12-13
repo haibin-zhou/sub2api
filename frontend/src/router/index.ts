@@ -475,6 +475,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/users/expiring',
+    name: 'AdminExpiringSubscriptions',
+    component: () => import('@/views/admin/ExpiringSubscriptionsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Expiring Subscriptions',
+      titleKey: 'admin.expiring.title',
+      descriptionKey: 'admin.expiring.description'
+    }
+  },
+  {
     path: '/admin/groups',
     name: 'AdminGroups',
     component: () => import('@/views/admin/GroupsView.vue'),

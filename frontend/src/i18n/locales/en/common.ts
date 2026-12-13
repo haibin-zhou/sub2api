@@ -177,6 +177,8 @@ export default {
     affiliateTransferRecords: 'Transfer Records',
     profile: 'Profile',
     users: 'Users',
+    userList: 'User List',
+    expiringSubscriptions: 'Expiring Subscriptions',
     groups: 'Groups',
     channels: 'Channels',
     availableChannels: 'Available Channels',

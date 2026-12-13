@@ -358,3 +358,29 @@ func getAdminIDFromContext(c *gin.Context) int64 {
 	}
 	return subject.UserID
 }
+
+// OpsOverview 到期提醒页上方的运营统计；运营管理员不返回收入数据。
+// GET /api/v1/admin/subscriptions/ops/overview
+func (h *SubscriptionHandler) OpsOverview(c *gin.Context) {
+	overview, err := h.subscriptionService.GetOpsOverview(c.Request.Context(), !callerIsOperator(c))
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, overview)
+}
+
+// ListExpiring 未来 7 天到期的订阅（分页，最快到期在前）。
+// GET /api/v1/admin/subscriptions/ops/expiring
+func (h *SubscriptionHandler) ListExpiring(c *gin.Context) {
+	page, pageSize := response.ParsePagination(c)
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	items, total, err := h.subscriptionService.ListExpiringSubscriptions(c.Request.Context(), page, pageSize)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Paginated(c, items, int64(total), page, pageSize)
+}

@@ -229,6 +229,56 @@ export async function listByUser(
   return data
 }
 
+// ---- 到期提醒页（用户管理 → 到期提醒）----
+
+export interface OpsAccountStats {
+  total: number
+  active: number
+  error: number
+  disabled: number
+  idle_7d: number
+  idle_ratio: number
+}
+
+export interface OpsRevenue {
+  paying_users: number
+  paid_orders: number
+  total_amount: Record<string, number>
+}
+
+/** 运营统计；revenue 仅超级管理员返回 */
+export interface SubscriptionOpsOverview {
+  accounts: OpsAccountStats
+  expiring_soon: number
+  revenue?: OpsRevenue
+}
+
+export interface ExpiringSubscription {
+  id: number
+  user_id: number
+  user_email: string
+  username: string
+  group_id: number
+  group_name: string
+  starts_at: string
+  expires_at: string
+  remaining_seconds: number
+  weekly_usage_usd: number
+}
+
+export async function getOpsOverview(): Promise<SubscriptionOpsOverview> {
+  const { data } = await apiClient.get<SubscriptionOpsOverview>('/admin/subscriptions/ops/overview')
+  return data
+}
+
+/** 未来 7 天到期的订阅，最快到期在前 */
+export async function listExpiring(page: number = 1, pageSize: number = 20): Promise<PaginatedResponse<ExpiringSubscription>> {
+  const { data } = await apiClient.get<PaginatedResponse<ExpiringSubscription>>('/admin/subscriptions/ops/expiring', {
+    params: { page, page_size: pageSize }
+  })
+  return data
+}
+
 export const subscriptionsAPI = {
   list,
   getById,
@@ -241,7 +291,9 @@ export const subscriptionsAPI = {
   restore,
   resetQuota,
   listByGroup,
-  listByUser
+  listByUser,
+  getOpsOverview,
+  listExpiring
 }
 
 export default subscriptionsAPI
