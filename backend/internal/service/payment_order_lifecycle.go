@@ -131,8 +131,13 @@ func (s *PaymentService) AdminCancelOrder(ctx context.Context, orderID int64) (s
 }
 
 func (s *PaymentService) cancelCore(ctx context.Context, o *dbent.PaymentOrder, fs, op, ad string) (string, error) {
+	// 没有网关会话（无 payment_type / trade no）时无从支付，券可立即释放；
+	// 有会话时只有网关确认关单成功才立即释放，否则保持预占，由兜底清扫在 expires_at+宽限后释放。
+	cancelConfirmed := true
 	if o.PaymentTradeNo != "" || o.PaymentType != "" {
-		switch s.checkPaid(ctx, o) {
+		result, confirmed := s.checkPaid(ctx, o)
+		cancelConfirmed = confirmed
+		switch result {
 		case checkPaidResultAlreadyPaid:
 			return checkPaidResultAlreadyPaid, nil
 		case checkPaidResultQueryFailed:
@@ -151,34 +156,41 @@ func (s *PaymentService) cancelCore(ctx context.Context, o *dbent.PaymentOrder, 
 			auditAction = "ORDER_EXPIRED"
 		}
 		s.writeAuditLog(ctx, o.ID, auditAction, op, map[string]any{"detail": ad})
-		s.releaseOrderCoupons(ctx, o)
+		if cancelConfirmed {
+			s.releaseOrderCoupons(ctx, o)
+		} else if o.DiscountAmount > 0 {
+			slog.Info("order coupons kept reserved until gateway session grace ends", "order_id", o.ID,
+				"release_after", o.ExpiresAt.Add(referralGatewaySessionGrace))
+		}
 	}
 	return checkPaidResultCancelled, nil
 }
 
-func (s *PaymentService) checkPaid(ctx context.Context, o *dbent.PaymentOrder) string {
+// checkPaid 查询上游；未支付时尝试在网关关单。cancelConfirmed 仅当网关实现 CancelableProvider 且 CancelPayment 成功时为 true。
+func (s *PaymentService) checkPaid(ctx context.Context, o *dbent.PaymentOrder) (result string, cancelConfirmed bool) {
 	return s.checkPaidWithOptions(ctx, o, checkPaidOptions{cancelIfUnpaid: true})
 }
 
 func (s *PaymentService) reconcilePaid(ctx context.Context, o *dbent.PaymentOrder) string {
-	return s.checkPaidWithOptions(ctx, o, checkPaidOptions{})
+	result, _ := s.checkPaidWithOptions(ctx, o, checkPaidOptions{})
+	return result
 }
 
-func (s *PaymentService) checkPaidWithOptions(ctx context.Context, o *dbent.PaymentOrder, opts checkPaidOptions) string {
+func (s *PaymentService) checkPaidWithOptions(ctx context.Context, o *dbent.PaymentOrder, opts checkPaidOptions) (string, bool) {
 	prov, err := s.getOrderProvider(ctx, o)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	queryRef := paymentOrderQueryReference(o, prov)
 	if queryRef == "" {
-		return ""
+		return "", false
 	}
 	finishProviderCall := servertiming.ObserveDependency(ctx, "payment")
 	resp, err := prov.QueryOrder(ctx, queryRef)
 	finishProviderCall()
 	if err != nil {
 		slog.Warn("query upstream failed", "orderID", o.ID, "error", err)
-		return checkPaidResultQueryFailed
+		return checkPaidResultQueryFailed, false
 	}
 	if resp.Status == payment.ProviderStatusPaid {
 		if !isValidProviderAmount(resp.Amount) {
@@ -191,7 +203,7 @@ func (s *PaymentService) checkPaidWithOptions(ctx context.Context, o *dbent.Paym
 			slog.Warn("query upstream returned invalid paid amount", "orderID", o.ID, "queryRef", queryRef, "paid", resp.Amount)
 			retriedResp, retryOK := requeryPaidOrderOnce(ctx, prov, queryRef)
 			if !retryOK {
-				return ""
+				return "", false
 			}
 			resp = retriedResp
 		}
@@ -211,17 +223,23 @@ func (s *PaymentService) checkPaidWithOptions(ctx context.Context, o *dbent.Paym
 			slog.Error("fulfillment failed during checkPaid", "orderID", o.ID, "error", err)
 			// Still return already_paid — order was paid, fulfillment can be retried
 		}
-		return checkPaidResultAlreadyPaid
+		return checkPaidResultAlreadyPaid, false
 	}
 	if !opts.cancelIfUnpaid {
-		return ""
+		return "", false
 	}
-	if cp, ok := prov.(payment.CancelableProvider); ok {
-		finishProviderCall := servertiming.ObserveDependency(ctx, "payment")
-		_ = cp.CancelPayment(ctx, queryRef)
-		finishProviderCall()
+	cp, ok := prov.(payment.CancelableProvider)
+	if !ok {
+		return "", false
 	}
-	return ""
+	finishProviderCall = servertiming.ObserveDependency(ctx, "payment")
+	cancelErr := cp.CancelPayment(ctx, queryRef)
+	finishProviderCall()
+	if cancelErr != nil {
+		slog.Warn("cancel upstream payment failed", "orderID", o.ID, "queryRef", queryRef, "error", cancelErr)
+		return "", false
+	}
+	return "", true
 }
 
 func requeryPaidOrderOnce(ctx context.Context, prov payment.Provider, queryRef string) (*payment.QueryOrderResponse, bool) {

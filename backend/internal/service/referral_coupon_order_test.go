@@ -3,6 +3,8 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"strconv"
 	"testing"
 	"time"
@@ -550,6 +552,8 @@ func (f *couponOrderFixture) stuckOrder(status string, paid bool, coupons ...*db
 	if paid {
 		upd = upd.SetPaidAt(f.now.Add(-time.Hour))
 	}
+	// 网关会话早已过了 expires_at+24h 的宽限，CANCELLED/EXPIRED 的券可被清扫。
+	upd = upd.SetExpiresAt(f.now.Add(-referralGatewaySessionGrace - time.Hour))
 	upd.ExecX(f.ctx)
 	f.c.SubscriptionCoupon.Update().Where(subscriptioncoupon.OrderIDEQ(o.ID)).SetReservedAt(f.now.Add(-10 * time.Minute)).ExecX(f.ctx)
 	return o
@@ -571,7 +575,8 @@ func TestSweepStuckCoupons(t *testing.T) {
 	refundedOrder := f.stuckOrder(OrderStatusRefunded, true, refunded)
 	// 刚预占（grace 内）的券即使订单已取消也不动，避免与进行中的状态迁移竞争
 	freshOrder := f.createOrder(fresh.ID)
-	f.c.PaymentOrder.UpdateOneID(freshOrder.ID).SetStatus(OrderStatusCancelled).ExecX(f.ctx)
+	f.c.PaymentOrder.UpdateOneID(freshOrder.ID).SetStatus(OrderStatusCancelled).
+		SetExpiresAt(f.now.Add(-referralGatewaySessionGrace - time.Hour)).ExecX(f.ctx)
 	f.c.SubscriptionCoupon.UpdateOneID(fresh.ID).SetReservedAt(f.now.Add(-time.Minute)).ExecX(f.ctx)
 
 	f.now = f.now.Add(2 * time.Minute) // overdue 已过期
@@ -611,4 +616,145 @@ func TestReferralScheduler_TickSweepsStuckCouponsEvenWhenDisabled(t *testing.T) 
 	s.now = func() time.Time { return f.now }
 	s.tick(f.ctx)
 	require.Equal(t, SubscriptionCouponStatusAvailable, f.get(a).Status)
+}
+
+// ---- 取消后迟到支付（B1）：仅在网关确认关单后立即释放券 ----
+
+// nonCancelableProvider 不实现 CancelableProvider 的网关。
+type nonCancelableProvider struct{ inner *paymentOrderLifecycleQueryProvider }
+
+func (p nonCancelableProvider) Name() string                          { return p.inner.Name() }
+func (p nonCancelableProvider) ProviderKey() string                   { return p.inner.ProviderKey() }
+func (p nonCancelableProvider) SupportedTypes() []payment.PaymentType { return p.inner.SupportedTypes() }
+func (p nonCancelableProvider) CreatePayment(ctx context.Context, r payment.CreatePaymentRequest) (*payment.CreatePaymentResponse, error) {
+	return p.inner.CreatePayment(ctx, r)
+}
+func (p nonCancelableProvider) QueryOrder(ctx context.Context, tradeNo string) (*payment.QueryOrderResponse, error) {
+	return p.inner.QueryOrder(ctx, tradeNo)
+}
+func (p nonCancelableProvider) VerifyNotification(ctx context.Context, raw string, h map[string]string) (*payment.PaymentNotification, error) {
+	return p.inner.VerifyNotification(ctx, raw, h)
+}
+func (p nonCancelableProvider) Refund(ctx context.Context, r payment.RefundRequest) (*payment.RefundResponse, error) {
+	return p.inner.Refund(ctx, r)
+}
+
+// gatewayOrder 建一张带券、已有网关会话（payment_type=alipay）的订单，并给 PaymentService 挂上网关 prov。
+func (f *couponOrderFixture) gatewayOrder(prov payment.Provider, coupons ...*dbent.SubscriptionCoupon) *dbent.PaymentOrder {
+	ids := make([]int64, len(coupons))
+	for i, c := range coupons {
+		ids[i] = c.ID
+	}
+	o := f.createOrder(ids...)
+	f.c.PaymentOrder.UpdateOneID(o.ID).SetPaymentType(payment.TypeAlipay).ExecX(f.ctx)
+	reg := payment.NewRegistry()
+	reg.Register(prov)
+	f.ps.registry = reg
+	f.ps.providersLoaded = true
+	return f.c.PaymentOrder.GetX(f.ctx, o.ID)
+}
+
+func pendingQueryProvider() *paymentOrderLifecycleQueryProvider {
+	return &paymentOrderLifecycleQueryProvider{resp: &payment.QueryOrderResponse{Status: payment.ProviderStatusPending}}
+}
+
+func TestCancelCore_CancelConfirmedReleasesCouponsImmediately(t *testing.T) {
+	f := newCouponOrderFixture(t)
+	a := f.avail()
+	prov := pendingQueryProvider()
+	o := f.gatewayOrder(prov, a)
+
+	outcome, err := f.ps.cancelCore(f.ctx, o, OrderStatusCancelled, "user:1", "user cancelled order")
+	require.NoError(t, err)
+	require.Equal(t, checkPaidResultCancelled, outcome)
+	require.Equal(t, 1, prov.cancelCalls)
+	require.Equal(t, SubscriptionCouponStatusAvailable, f.get(a).Status, "网关确认关单后立即释放")
+}
+
+func TestCancelCore_CancelFailedKeepsCouponsReserved(t *testing.T) {
+	f := newCouponOrderFixture(t)
+	a := f.avail()
+	prov := pendingQueryProvider()
+	prov.cancelErr = errors.New("stripe: cannot cancel")
+	o := f.gatewayOrder(prov, a)
+
+	_, err := f.ps.cancelCore(f.ctx, o, OrderStatusCancelled, "user:1", "user cancelled order")
+	require.NoError(t, err)
+	require.Equal(t, OrderStatusCancelled, f.c.PaymentOrder.GetX(f.ctx, o.ID).Status)
+	got := f.get(a)
+	require.Equal(t, SubscriptionCouponStatusReserved, got.Status, "关单未确认：会话可能仍可支付，券保持预占")
+	require.Equal(t, o.ID, *got.OrderID)
+}
+
+func TestCancelCore_NonCancelableProviderKeepsCouponsReserved(t *testing.T) {
+	f := newCouponOrderFixture(t)
+	a := f.avail()
+	o := f.gatewayOrder(nonCancelableProvider{inner: pendingQueryProvider()}, a)
+
+	_, err := f.ps.cancelCore(f.ctx, o, OrderStatusCancelled, "user:1", "user cancelled order")
+	require.NoError(t, err)
+	require.Equal(t, SubscriptionCouponStatusReserved, f.get(a).Status)
+}
+
+func TestCancelCore_QueryFailedKeepsCouponsReserved(t *testing.T) {
+	f := newCouponOrderFixture(t)
+	a := f.avail()
+	prov := pendingQueryProvider()
+	prov.queryErr = errors.New("connection reset")
+	o := f.gatewayOrder(prov, a)
+
+	_, err := f.ps.cancelCore(f.ctx, o, OrderStatusCancelled, "user:1", "user cancelled order")
+	require.NoError(t, err)
+	require.Equal(t, OrderStatusCancelled, f.c.PaymentOrder.GetX(f.ctx, o.ID).Status)
+	require.Zero(t, prov.cancelCalls)
+	require.Equal(t, SubscriptionCouponStatusReserved, f.get(a).Status)
+}
+
+func TestSweepStuckCoupons_UnconfirmedCancelWaitsForSessionGrace(t *testing.T) {
+	f := newCouponOrderFixture(t)
+	a := f.avail()
+	prov := pendingQueryProvider()
+	prov.cancelErr = errors.New("cannot cancel")
+	o := f.gatewayOrder(prov, a)
+	expiresAt := f.now.Add(30 * time.Minute)
+	f.c.PaymentOrder.UpdateOneID(o.ID).SetExpiresAt(expiresAt).ExecX(f.ctx)
+	_, err := f.ps.cancelCore(f.ctx, f.c.PaymentOrder.GetX(f.ctx, o.ID), OrderStatusCancelled, "user:1", "user cancelled order")
+	require.NoError(t, err)
+
+	// reserved_at 早已超过 5 分钟，但未到 expires_at+24h：不释放。
+	f.now = expiresAt.Add(referralGatewaySessionGrace - time.Second)
+	res, err := f.rs.SweepStuckCoupons(f.ctx, f.now)
+	require.NoError(t, err)
+	require.Equal(t, CouponSweepResult{}, res)
+	require.Equal(t, SubscriptionCouponStatusReserved, f.get(a).Status)
+
+	f.now = expiresAt.Add(referralGatewaySessionGrace)
+	res, err = f.rs.SweepStuckCoupons(f.ctx, f.now)
+	require.NoError(t, err)
+	require.Equal(t, CouponSweepResult{Released: 1}, res)
+	require.Equal(t, SubscriptionCouponStatusAvailable, f.get(a).Status)
+}
+
+func TestLatePaymentWithinGrace_ConsumesReservedCouponsWithoutReuse(t *testing.T) {
+	f := newCouponOrderFixture(t)
+	a, b := f.avail(), f.avail()
+	prov := pendingQueryProvider()
+	prov.cancelErr = errors.New("cannot cancel")
+	o := f.gatewayOrder(prov, a, b)
+	_, err := f.ps.cancelCore(f.ctx, o, OrderStatusCancelled, "user:1", "user cancelled order")
+	require.NoError(t, err)
+
+	// 券仍预占在本单，别人拿不到。
+	_, _, err = f.quote(f.req(a.ID))
+	requireAppErrReason(t, err, CouponErrInvalid)
+
+	_ = f.ps.toPaid(f.ctx, f.c.PaymentOrder.GetX(f.ctx, o.ID), "late-trade", o.PayAmount, payment.TypeAlipay)
+	require.Equal(t, OrderStatusPaid, f.c.PaymentOrder.GetX(f.ctx, o.ID).Status)
+	f.ps.consumeOrderCoupons(f.ctx, f.c.PaymentOrder.GetX(f.ctx, o.ID))
+	for _, c := range []*dbent.SubscriptionCoupon{a, b} {
+		got := f.get(c)
+		require.Equal(t, SubscriptionCouponStatusUsed, got.Status)
+		require.Equal(t, o.ID, *got.OrderID)
+	}
+	require.Empty(t, f.audits(o.ID, "COUPON_REUSED"))
 }

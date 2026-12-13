@@ -29,6 +29,7 @@ type paymentOrderLifecycleQueryProvider struct {
 	responses         []*payment.QueryOrderResponse
 	resp              *payment.QueryOrderResponse
 	queryErr          error
+	cancelErr         error
 }
 
 type paymentOrderLifecycleRedeemRepo struct {
@@ -85,7 +86,7 @@ func (p *paymentOrderLifecycleQueryProvider) Refund(context.Context, payment.Ref
 func (p *paymentOrderLifecycleQueryProvider) CancelPayment(_ context.Context, tradeNo string) error {
 	p.lastCancelTradeNo = tradeNo
 	p.cancelCalls++
-	return nil
+	return p.cancelErr
 }
 
 func (r *paymentOrderLifecycleRedeemRepo) Create(context.Context, *RedeemCode) error {

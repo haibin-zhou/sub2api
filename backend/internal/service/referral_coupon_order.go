@@ -35,6 +35,10 @@ const (
 
 	// couponSweepGrace 兜底清扫只处理预占超过该时长的券，避免与进行中的取消/救回/完成竞争。
 	couponSweepGrace = 5 * time.Minute
+
+	// referralGatewaySessionGrace 取消/过期但网关未确认关单的订单，券保持预占到 expires_at + 该时长，
+	// 覆盖网关会话仍可支付的窗口（迟到支付照常核销本单的券），之后由兜底清扫释放。
+	referralGatewaySessionGrace = 24 * time.Hour
 )
 
 // orderCouponSelection 建单前已校验通过的券（属本人、可用、未过期、张数不超上限）。
@@ -385,7 +389,13 @@ func (s *PaymentService) reattachOrderCoupons(ctx context.Context, o *dbent.Paym
 	if len(lost) == 0 {
 		return
 	}
-	slog.Warn("order coupons reused or no longer available, platform absorbs discount", "order_id", o.ID, "coupons", lost)
+	lostIDs := make([]int64, 0, len(lost))
+	for _, e := range lost {
+		lostIDs = append(lostIDs, e["coupon_id"].(int64))
+	}
+	// 运营告警：同一张券的抵扣被两笔已付款订单享受（或券已失效），平台承担。
+	slog.Error("referral: COUPON_REUSED — order coupons reused or no longer available, platform absorbs discount",
+		"order_id", o.ID, "user_id", o.UserID, "coupon_ids", lostIDs, "coupons", lost)
 	if s.hasAuditLog(ctx, o.ID, auditCouponReused) {
 		return
 	}
@@ -432,7 +442,9 @@ type CouponSweepResult struct {
 }
 
 // SweepStuckCoupons 兜底处理卡在 reserved 的券（释放/核销挂点失败时）。只处理 reserved_at 早于 now−grace 的券：
-//   - 订单 CANCELLED / EXPIRED，或 FAILED 且未付款（paid_at 为空）→ 释放（过期则 expired）；
+//   - 订单 CANCELLED / EXPIRED 且 now ≥ expires_at + referralGatewaySessionGrace → 释放（过期则 expired）；
+//     网关确认关单的订单在 cancelCore 已立即释放，这里只兜底未确认关单（或立即释放失败）的；
+//   - 订单 FAILED 且未付款（paid_at 为空）→ 释放；
 //   - 订单 COMPLETED 或完成后的退款类状态 → used；
 //   - 其他（PENDING、PAID、RECHARGING、已付款的 FAILED 等待重试）不动。
 //
@@ -466,8 +478,19 @@ func (s *ReferralService) SweepStuckCoupons(ctx context.Context, now time.Time) 
 	grace := subscriptioncoupon.ReservedAtLT(cutoff)
 	for _, o := range orders {
 		switch {
-		case o.Status == OrderStatusCancelled || o.Status == OrderStatusExpired ||
-			(o.Status == OrderStatusFailed && o.PaidAt == nil):
+		case o.Status == OrderStatusCancelled || o.Status == OrderStatusExpired:
+			// 网关可能未确认关单：会话在 expires_at 后仍可能被支付，宽限期内保持预占。
+			if now.Before(o.ExpiresAt.Add(referralGatewaySessionGrace)) {
+				continue
+			}
+			available, expired, err := releaseReservedCoupons(ctx, s.entClient, o.ID, now, grace)
+			if err != nil {
+				slog.Error("sweep: release coupons failed", "order_id", o.ID, "error", err)
+				continue
+			}
+			res.Released += available
+			res.Expired += expired
+		case o.Status == OrderStatusFailed && o.PaidAt == nil:
 			available, expired, err := releaseReservedCoupons(ctx, s.entClient, o.ID, now, grace)
 			if err != nil {
 				slog.Error("sweep: release coupons failed", "order_id", o.ID, "error", err)
