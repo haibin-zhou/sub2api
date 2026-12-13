@@ -46,13 +46,16 @@ export function formatPaymentAmount(amount: number, currency?: string | null, lo
   const normalized = normalizePaymentCurrency(currency)
   const fractionDigits = paymentCurrencyFractionDigits(normalized)
   try {
-    return new Intl.NumberFormat(locale || undefined, {
+    const parts = new Intl.NumberFormat(locale || undefined, {
       style: 'currency',
       currency: normalized,
       currencyDisplay: 'narrowSymbol',
       minimumFractionDigits: fractionDigits,
       maximumFractionDigits: fractionDigits,
-    }).format(Number.isFinite(amount) ? amount : 0)
+    }).formatToParts(Number.isFinite(amount) ? amount : 0)
+    // narrowSymbol 会把 HKD/TWD/AUD 等也显示成 $，与 USD 无法区分；已登记的币种改用 currencySymbol 的符号（如 HK$）
+    const symbol = PAYMENT_CURRENCY_SYMBOLS[normalized]
+    return parts.map((p) => (p.type === 'currency' && symbol ? symbol : p.value)).join('')
   } catch {
     return `${normalized} ${(Number.isFinite(amount) ? amount : 0).toFixed(fractionDigits)}`
   }

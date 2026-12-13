@@ -59,7 +59,7 @@ describe('ExpiringSubscriptionsView', () => {
   it('shows account stats and the expiring list soonest-first with remaining time', async () => {
     getOpsOverview.mockResolvedValue({
       ...baseOverview,
-      revenue: { paying_users: 5, paid_orders: 7, total_amount: { HKD: 2450 } },
+      revenue: { paying_users: 5, paid_orders: 11, total_amount: { HKD: 3150, USD: 136 } },
     })
     const wrapper = mount(ExpiringSubscriptionsView, { global: { stubs } })
     await flushPromises()
@@ -68,7 +68,8 @@ describe('ExpiringSubscriptionsView', () => {
     expect(wrapper.get('[data-testid="card-accounts"]').text()).toContain('8')
     expect(wrapper.get('[data-testid="card-idle"]').text()).toContain('25%')
     expect(wrapper.get('[data-testid="card-paying-users"]').text()).toContain('5')
-    expect(wrapper.get('[data-testid="card-revenue"]').text()).toContain('2,450')
+    const revenue = wrapper.findAll('[data-testid="revenue-amount"]').map((n) => n.text().replace(/\s+/g, ' '))
+    expect(revenue).toEqual(['HK$3,150.00 HKD', '$136.00 USD'])
 
     const remaining = wrapper.findAll('[data-testid="remaining"]')
     expect(remaining).toHaveLength(2)

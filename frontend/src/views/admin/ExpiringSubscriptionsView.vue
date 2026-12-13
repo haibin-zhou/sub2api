@@ -40,8 +40,14 @@
           </div>
           <div class="card p-4" data-testid="card-revenue">
             <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.expiring.cards.revenue') }}</p>
-            <p v-for="[currency, amount] in revenueEntries" :key="currency" class="mt-1 text-2xl font-bold text-gray-900 dark:text-white">
-              {{ formatPaymentAmount(amount, currency) }}
+            <p
+              v-for="[currency, amount] in revenueEntries"
+              :key="currency"
+              data-testid="revenue-amount"
+              class="mt-1 text-2xl font-bold text-gray-900 dark:text-white"
+            >
+              {{ currencySymbol(currency) }}{{ formatAmount(amount) }}
+              <span class="text-sm font-medium text-gray-500 dark:text-gray-400">{{ currency }}</span>
             </p>
             <p v-if="!revenueEntries.length" class="mt-1 text-2xl font-bold text-gray-900 dark:text-white">0</p>
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.expiring.cards.revenueDetail') }}</p>
@@ -107,7 +113,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { subscriptionsAPI, type ExpiringSubscription, type SubscriptionOpsOverview } from '@/api/admin/subscriptions'
-import { formatPaymentAmount } from '@/components/payment/currency'
+import { currencySymbol } from '@/components/payment/currency'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Pagination from '@/components/common/Pagination.vue'
@@ -125,6 +131,11 @@ const pagination = reactive({ page: 1, page_size: 20, total: 0 })
 const revenueEntries = computed(() =>
   Object.entries(overview.value?.revenue?.total_amount ?? {}).sort(([a], [b]) => a.localeCompare(b))
 )
+
+// 收入卡片：显式符号 + 币种代码（Intl 的 narrowSymbol 会把 HKD 也显示成 $，无法区分币种）
+function formatAmount(amount: number): string {
+  return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount || 0)
+}
 
 function formatPercent(ratio: number): string {
   return `${Math.round((ratio || 0) * 1000) / 10}%`

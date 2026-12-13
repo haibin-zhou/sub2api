@@ -7,6 +7,17 @@ describe('formatPaymentAmount', () => {
     expect(formatPaymentAmount(100, 'KRW', 'en-US')).not.toContain('.00')
     expect(formatPaymentAmount(100, 'HKD', 'en-US')).toContain('.00')
   })
+
+  it('keeps dollar-family currencies distinguishable from USD', () => {
+    expect(formatPaymentAmount(350, 'HKD', 'en-US')).toBe('HK$350.00')
+    expect(formatPaymentAmount(350, 'HKD', 'zh-CN')).toBe('HK$350.00')
+    expect(formatPaymentAmount(1150, 'hkd', 'en-US')).toBe('HK$1,150.00')
+    expect(formatPaymentAmount(100, 'TWD', 'en-US')).toContain('NT$')
+    expect(formatPaymentAmount(45, 'USD', 'en-US')).toBe('$45.00')
+    expect(formatPaymentAmount(45, 'USD', 'zh-CN')).toBe('$45.00')
+    expect(formatPaymentAmount(99.5, 'CNY', 'zh-CN')).toBe('¥99.50')
+    expect(formatPaymentAmount(10, 'EUR', 'en-US')).toBe('€10.00')
+  })
 })
 
 describe('currencySymbol', () => {
