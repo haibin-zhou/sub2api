@@ -713,6 +713,50 @@ const routes: RouteRecordRaw[] = [
   },
 
 
+  {
+    path: '/admin/distribution/distributors',
+    name: 'AdminDistributors',
+    component: () => import('@/views/admin/distribution/DistributorsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Distributors',
+      titleKey: 'nav.distributors'
+    }
+  },
+  {
+    path: '/admin/distribution/commissions',
+    name: 'AdminDistributionCommissions',
+    component: () => import('@/views/admin/distribution/CommissionsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Distribution Commissions',
+      titleKey: 'nav.distributionCommissions'
+    }
+  },
+  {
+    path: '/admin/distribution/statements',
+    name: 'AdminDistributionStatements',
+    component: () => import('@/views/admin/distribution/StatementsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Distribution Statements',
+      titleKey: 'nav.distributionStatements'
+    }
+  },
+  {
+    path: '/admin/distribution/settings',
+    name: 'AdminDistributionSettings',
+    component: () => import('@/views/admin/distribution/DistributionSettingsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Distribution Settings',
+      titleKey: 'nav.distributionSettings'
+    }
+  },
   // ==================== Payment Admin Routes ====================
   {
     path: '/admin/orders/dashboard',

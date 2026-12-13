@@ -893,6 +893,19 @@ const adminNavItems = computed((): NavItem[] => {
       ],
     },
     {
+      path: '/admin/distribution',
+      label: t('nav.distribution'),
+      icon: UsersIcon,
+      hideInSimpleMode: true,
+      expandOnly: true,
+      children: [
+        { path: '/admin/distribution/distributors', label: t('nav.distributors'), icon: UsersIcon },
+        { path: '/admin/distribution/commissions', label: t('nav.distributionCommissions'), icon: OrderIcon },
+        { path: '/admin/distribution/statements', label: t('nav.distributionStatements'), icon: CreditCardIcon },
+        { path: '/admin/distribution/settings', label: t('nav.distributionSettings'), icon: CreditCardIcon },
+      ],
+    },
+    {
       path: '/admin/orders',
       label: t('nav.orderManagement'),
       icon: OrderIcon,

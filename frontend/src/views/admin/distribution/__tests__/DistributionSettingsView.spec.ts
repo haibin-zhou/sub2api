@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import DistributionSettingsView from '../DistributionSettingsView.vue'
+
+const { getSettings, saveSettings, getPlans, showError, showSuccess } = vi.hoisted(() => ({
+  getSettings: vi.fn(),
+  saveSettings: vi.fn(),
+  getPlans: vi.fn(),
+  showError: vi.fn(),
+  showSuccess: vi.fn(),
+}))
+
+vi.mock('@/api/admin/distributors', () => ({
+  distributorsAdminAPI: { getSettings, saveSettings },
+  default: { getSettings, saveSettings },
+}))
+vi.mock('@/api/admin/payment', () => ({ adminPaymentAPI: { getPlans }, default: { getPlans } }))
+vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError, showSuccess }) }))
+vi.mock('vue-i18n', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-i18n')>()
+  return {
+    ...actual,
+    useI18n: () => ({
+      t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key),
+    }),
+  }
+})
+
+const stubs = { AppLayout: { template: '<div><slot /></div>' }, LoadingSpinner: true, Icon: true }
+
+const settings = {
+  enabled: true, default_low_usd: 5, default_high_usd: 10, eligible_days: 30,
+  plan_tiers: { '2': 'low' }, holidays: ['2026-10-01'], extra_workdays: ['2026-10-10'],
+}
+
+describe('DistributionSettingsView', () => {
+  beforeEach(() => {
+    for (const m of [getSettings, saveSettings, getPlans, showError, showSuccess]) m.mockReset()
+    getSettings.mockResolvedValue(settings)
+    getPlans.mockResolvedValue({ data: [
+      { id: 2, name: 'Pro', for_sale: true },
+      { id: 3, name: 'Max', for_sale: true },
+      { id: 4, name: 'Ultra', for_sale: true },
+    ] })
+    saveSettings.mockImplementation(async (b) => ({ ...settings, ...b }))
+  })
+
+  it('loads values into the form, one dates-per-line', async () => {
+    const w = mount(DistributionSettingsView, { global: { stubs } })
+    await flushPromises()
+    expect((w.get('[data-testid="holidays"]').element as HTMLTextAreaElement).value).toBe('2026-10-01')
+    expect((w.get('[data-testid="extra-workdays"]').element as HTMLTextAreaElement).value).toBe('2026-10-10')
+    expect(w.findAll('[data-testid="plan-tier-row"]')).toHaveLength(3)
+    expect((w.get('[data-testid="tier-2-low"]').element as HTMLInputElement).checked).toBe(true)
+    expect((w.get('[data-testid="tier-3-none"]').element as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('blocks saving on an invalid date', async () => {
+    const w = mount(DistributionSettingsView, { global: { stubs } })
+    await flushPromises()
+    await w.get('[data-testid="holidays"]').setValue('2026-10-01\n2026-13-40')
+    await w.get('[data-testid="save-btn"]').trigger('click')
+    await flushPromises()
+    expect(saveSettings).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalled()
+    expect(showError.mock.calls[0][0]).toContain('2026-13-40')
+  })
+
+  it('saves plan_tiers with only low/high plans', async () => {
+    const w = mount(DistributionSettingsView, { global: { stubs } })
+    await flushPromises()
+    await w.get('[data-testid="tier-3-high"]').setValue(true)
+    await w.get('[data-testid="tier-2-none"]').setValue(true)
+    await w.get('[data-testid="extra-workdays"]').setValue('2026-10-10\n\n2026-10-11 \n')
+    await w.get('[data-testid="save-btn"]').trigger('click')
+    await flushPromises()
+    expect(saveSettings).toHaveBeenCalledTimes(1)
+    const body = saveSettings.mock.calls[0][0]
+    expect(body.plan_tiers).toEqual({ '3': 'high' })
+    expect(body.extra_workdays).toEqual(['2026-10-10', '2026-10-11'])
+    expect(body.holidays).toEqual(['2026-10-01'])
+    expect(body).toMatchObject({ enabled: true, default_low_usd: 5, default_high_usd: 10, eligible_days: 30 })
+    expect(showSuccess).toHaveBeenCalled()
+  })
+})

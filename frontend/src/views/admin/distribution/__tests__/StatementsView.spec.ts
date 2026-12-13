@@ -1,0 +1,149 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import StatementsView from '../StatementsView.vue'
+
+const api = vi.hoisted(() => ({
+  listStatements: vi.fn(),
+  listDistributors: vi.fn(),
+  getStatement: vi.fn(),
+  addAdjustment: vi.fn(),
+  confirmStatement: vi.fn(),
+  confirmBatch: vi.fn(),
+  exportStatements: vi.fn(),
+  runSettlement: vi.fn(),
+}))
+const { showError, showSuccess, showWarning } = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn(), showWarning: vi.fn() }))
+
+vi.mock('@/api/admin/distributors', () => ({ distributorsAdminAPI: api, default: api }))
+vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError, showSuccess, showWarning }) }))
+vi.mock('vue-i18n', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-i18n')>()
+  return {
+    ...actual,
+    useI18n: () => ({
+      t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key),
+    }),
+  }
+})
+
+const stubs = {
+  AppLayout: { template: '<div><slot /></div>' },
+  Pagination: true,
+  LoadingSpinner: true,
+  Icon: true,
+  BaseDialog: { props: ['show', 'title'], template: '<div v-if="show" data-testid="dialog"><slot /><slot name="footer" /></div>' },
+  ConfirmDialog: {
+    props: ['show', 'title', 'message'],
+    emits: ['confirm', 'cancel'],
+    template: '<div v-if="show" data-testid="confirm-dialog"><span data-testid="confirm-message">{{ message }}</span><button data-testid="confirm-ok" @click="$emit(\'confirm\')" /></div>',
+  },
+}
+
+const mk = (id: number, status: string) => ({
+  id, distributor_id: 1, distributor_email: `d${id}@x.com`, period: '2026-12', settle_date: '2026-12-31',
+  commission_count: 2, commission_usd: 15, adjustment_usd: 0, total_usd: 15, adjustments: [], status,
+  paid_at: status === 'paid' ? '2026-12-31T00:00:00Z' : null, balance_record_id: null,
+})
+
+describe('StatementsView', () => {
+  beforeEach(() => {
+    Object.values(api).forEach((m) => m.mockReset())
+    for (const m of [showError, showSuccess, showWarning]) m.mockReset()
+    api.listDistributors.mockResolvedValue({ items: [], total: 0 })
+    api.listStatements.mockResolvedValue({ items: [mk(1, 'unpaid'), mk(2, 'paid'), mk(3, 'unpaid')], total: 3, page: 1, page_size: 20, pages: 1 })
+  })
+
+  it('only unpaid rows are confirmable', async () => {
+    const w = mount(StatementsView, { global: { stubs } })
+    await flushPromises()
+    const rows = w.findAll('[data-testid="statement-row"]')
+    expect(rows).toHaveLength(3)
+    expect(rows[0].find('[data-testid="confirm-btn"]').exists()).toBe(true)
+    expect(rows[1].find('[data-testid="confirm-btn"]').exists()).toBe(false)
+    expect(rows[1].find('[data-testid="select-row"]').exists()).toBe(false)
+    expect(rows[0].text()).toContain('$15.00')
+  })
+
+  it('confirm dialog states the amount and email, and confirms on OK', async () => {
+    api.confirmStatement.mockResolvedValue(mk(1, 'paid'))
+    const w = mount(StatementsView, { global: { stubs } })
+    await flushPromises()
+    await w.findAll('[data-testid="confirm-btn"]')[0].trigger('click')
+    const msg = w.get('[data-testid="confirm-message"]').text()
+    expect(msg).toContain('d1@x.com')
+    expect(msg).toContain('$15.00')
+    await w.get('[data-testid="confirm-ok"]').trigger('click')
+    await flushPromises()
+    expect(api.confirmStatement).toHaveBeenCalledWith(1)
+    expect(showSuccess).toHaveBeenCalled()
+  })
+
+  it('batch confirm sends selected ids and summarises failures', async () => {
+    api.confirmBatch.mockResolvedValue({
+      results: [
+        { id: 1, success: true, total_usd: 15 },
+        { id: 3, success: false, reason: 'DISTRIBUTOR_STATEMENT_NOT_UNPAID', message: 'x' },
+      ],
+      succeeded: 1,
+      failed: 1,
+    })
+    const w = mount(StatementsView, { global: { stubs } })
+    await flushPromises()
+    const boxes = w.findAll('[data-testid="select-row"]')
+    expect(boxes).toHaveLength(2)
+    await boxes[0].setValue(true)
+    await boxes[1].setValue(true)
+    await w.get('[data-testid="batch-confirm-btn"]').trigger('click')
+    await w.get('[data-testid="confirm-ok"]').trigger('click')
+    await flushPromises()
+    expect(api.confirmBatch).toHaveBeenCalledWith([1, 3])
+    expect(showWarning).toHaveBeenCalledTimes(1)
+    expect(showWarning.mock.calls[0][0]).toContain('"succeeded":1')
+    expect(showWarning.mock.calls[0][0]).toContain('"failed":1')
+  })
+
+  it('adjustment requires a reason, accepts negative amounts', async () => {
+    api.addAdjustment.mockResolvedValue({ ...mk(1, 'unpaid'), adjustment_usd: -1, total_usd: 14 })
+    const w = mount(StatementsView, { global: { stubs } })
+    await flushPromises()
+    await w.findAll('[data-testid="adjust-btn"]')[0].trigger('click')
+    await w.get('[data-testid="adjust-amount"]').setValue('-1')
+    await w.get('[data-testid="adjust-submit"]').trigger('click')
+    expect(api.addAdjustment).not.toHaveBeenCalled()
+    await w.get('[data-testid="adjust-reason"]').setValue('扣款')
+    await w.get('[data-testid="adjust-submit"]').trigger('click')
+    await flushPromises()
+    expect(api.addAdjustment).toHaveBeenCalledWith(1, -1, '扣款')
+  })
+
+  it('expanding a row loads detail items and adjustments', async () => {
+    api.getStatement.mockResolvedValue({
+      ...mk(1, 'unpaid'),
+      adjustments: [{ amount_usd: -1, reason: '手续费', by: 1, at: '2026-12-02T00:00:00Z' }],
+      items: [{ id: 11, invitee_email: 'i@x.com', plan_name: 'Pro', tier: 'low', amount_usd: 5, status: 'billed', order_completed_at: '2026-11-01T00:00:00Z', eligible_at: '2026-12-01T00:00:00Z' }],
+    })
+    const w = mount(StatementsView, { global: { stubs } })
+    await flushPromises()
+    await w.findAll('[data-testid="expand-btn"]')[0].trigger('click')
+    await flushPromises()
+    expect(api.getStatement).toHaveBeenCalledWith(1)
+    const detail = w.get('[data-testid="statement-detail"]')
+    expect(detail.text()).toContain('i@x.com')
+    expect(detail.text()).toContain('手续费')
+  })
+
+  it('manual settlement defaults to today, warns on partial failure but still shows counts', async () => {
+    api.runSettlement.mockResolvedValue({ period: '2026-12', settle_date: '2026-12-13', statements: 2, billed: 4, voided: 1, partial_failure: true, error: 'boom' })
+    const w = mount(StatementsView, { global: { stubs } })
+    await flushPromises()
+    const input = w.get('[data-testid="settle-date"]')
+    expect((input.element as HTMLInputElement).value).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    await input.setValue('2026-12-13')
+    await w.get('[data-testid="run-settlement-btn"]').trigger('click')
+    await flushPromises()
+    expect(api.runSettlement).toHaveBeenCalledWith('2026-12-13')
+    expect(showWarning).toHaveBeenCalledTimes(1)
+    expect(showWarning.mock.calls[0][0]).toContain('boom')
+    expect(showWarning.mock.calls[0][0]).toContain('"billed":4')
+  })
+})
