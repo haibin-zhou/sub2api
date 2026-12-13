@@ -1,6 +1,9 @@
 package routes
 
 import (
+	"log/slog"
+	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/handler"
@@ -23,7 +26,48 @@ const (
 
 	publicPlansRateLimit       = 60
 	publicPlansRateLimitWindow = time.Minute
+
+	// subscriptionQuoteRateLimit caps per-user subscription quotes. A quote runs
+	// the full pricing path (coupon lookup, provider instance selection and
+	// config decryption) without creating an order, so it is bounded per user.
+	// Note: quotes use the same SelectInstance as CreateOrder; with the
+	// round-robin strategy this advances the in-memory counter (no peek API).
+	subscriptionQuoteRateLimit       = 60
+	subscriptionQuoteRateLimitWindow = time.Minute
 )
+
+// userRateLimit limits an authenticated route per user ID (independent of
+// client IP). Requests without an auth subject pass through; Redis errors
+// fail open, matching the other payment limiters.
+func userRateLimit(limiter *ratelimit.RateLimiter, key string, limit int, window time.Duration) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		subject, ok := middleware.GetAuthSubjectFromContext(c)
+		if !ok || subject.UserID <= 0 {
+			c.Next()
+			return
+		}
+		result, err := limiter.Allow(c.Request.Context(), key+":user:"+strconv.FormatInt(subject.UserID, 10), limit, window)
+		if err != nil {
+			slog.Warn("payment user rate limit check failed, allowing request", "key", key, "error", err)
+			c.Next()
+			return
+		}
+		if !result.Allowed {
+			retryAfter := result.RetryAfter
+			if retryAfter <= 0 {
+				retryAfter = window
+			}
+			seconds := int64(retryAfter / time.Second)
+			if retryAfter%time.Second > 0 {
+				seconds++
+			}
+			c.Header("Retry-After", strconv.FormatInt(seconds, 10))
+			middleware.AbortWithError(c, http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests, please slow down and try again later")
+			return
+		}
+		c.Next()
+	}
+}
 
 // RegisterPaymentRoutes registers all payment-related routes:
 // user-facing endpoints, webhook endpoints, and admin endpoints.
@@ -39,6 +83,8 @@ func RegisterPaymentRoutes(
 	panelRateLimiter *middleware.PanelRateLimiter,
 	redisClient *redis.Client,
 ) {
+	userRateLimiter := ratelimit.NewRateLimiter(redisClient)
+
 	// --- User-facing payment endpoints (authenticated) ---
 	authenticated := v1.Group("/payment")
 	authenticated.Use(gin.HandlerFunc(jwtAuth))
@@ -51,7 +97,9 @@ func RegisterPaymentRoutes(
 		authenticated.GET("/plans", paymentHandler.GetPlans)
 		authenticated.GET("/limits", paymentHandler.GetLimits)
 		// 订阅报价（与下单同一计价路径，不建单、不预占券）
-		authenticated.POST("/subscription-quote", paymentHandler.QuoteSubscription)
+		authenticated.POST("/subscription-quote",
+			userRateLimit(userRateLimiter, "payment-subscription-quote", subscriptionQuoteRateLimit, subscriptionQuoteRateLimitWindow),
+			paymentHandler.QuoteSubscription)
 
 		orders := authenticated.Group("/orders")
 		{
