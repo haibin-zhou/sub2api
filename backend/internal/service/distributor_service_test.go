@@ -4,7 +4,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -34,23 +36,25 @@ func (f *fakeAffiliateRepo) BindInviter(_ context.Context, uid, inviter int64) (
 }
 
 type distFixture struct {
-	t   *testing.T
-	ctx context.Context
-	c   *dbent.Client
-	aff *fakeAffiliateRepo
-	svc *DistributorService
-	now time.Time
-	seq int
+	t       *testing.T
+	ctx     context.Context
+	c       *dbent.Client
+	aff     *fakeAffiliateRepo
+	svc     *DistributorService
+	setting *paymentConfigSettingRepoStub
+	now     time.Time
+	seq     int
 }
 
 func newDistFixture(t *testing.T) *distFixture {
 	c := newPaymentConfigServiceTestClient(t)
 	f := &distFixture{t: t, ctx: context.Background(), c: c, aff: &fakeAffiliateRepo{inviter: map[int64]int64{}},
 		now: time.Date(2026, 12, 13, 4, 0, 0, 0, time.UTC)}
-	f.svc = NewDistributorService(c, &paymentConfigSettingRepoStub{values: map[string]string{
+	f.setting = &paymentConfigSettingRepoStub{values: map[string]string{
 		SettingKeyDistributorEnabled:   "true",
 		SettingKeyDistributorPlanTiers: `{"1":"low","2":"high","3":"low","4":"low"}`,
-	}}, f.aff, nil, nil)
+	}}
+	f.svc = NewDistributorService(c, f.setting, f.aff, nil, nil)
 	f.svc.now = func() time.Time { return f.now }
 	return f
 }
@@ -98,7 +102,7 @@ func TestAccrueForOrder_FirstSubscriptionOnly(t *testing.T) {
 	require.Nil(t, c2, "续费不计佣")
 }
 
-func TestAccrueForOrder_SkipsNonDistributorUnmappedPlanAndDisabled(t *testing.T) {
+func TestAccrueForOrder_SkipsNonDistributorUnmappedPlanAndSuspended(t *testing.T) {
 	f := newDistFixture(t)
 	normal, d, b1, b2 := f.user("n@x.com"), f.user("d@x.com"), f.user("b1@x.com"), f.user("b2@x.com")
 	_, err := f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
@@ -151,9 +155,145 @@ func TestBindInvitee_RejectsUsersWithSubscriptionOrders(t *testing.T) {
 func TestVoidCommission_OnlyPending(t *testing.T) {
 	f := newDistFixture(t)
 	d, b := f.user("d@x.com"), f.user("b@x.com")
-	_, _ = f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	_, err := f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	require.NoError(t, err)
 	f.aff.inviter[b.ID] = d.ID
-	c, _ := f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, f.now).ID)
+	c, err := f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, f.now).ID)
+	require.NoError(t, err)
+	require.NotNil(t, c)
 	require.NoError(t, f.svc.VoidCommission(f.ctx, c.ID, "自购"))
 	require.ErrorIs(t, f.svc.VoidCommission(f.ctx, c.ID, "x"), ErrDistributorCommissionNotPending)
+}
+
+func TestAccrueForOrder_SkipsWhenDisabled(t *testing.T) {
+	f := newDistFixture(t)
+	d, b := f.user("d@x.com"), f.user("b@x.com")
+	_, err := f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	require.NoError(t, err)
+	f.aff.inviter[b.ID] = d.ID
+	f.setting.values[SettingKeyDistributorEnabled] = "false"
+	c, err := f.svc.AccrueForOrder(f.ctx, f.order(b, 1, OrderStatusCompleted, f.now).ID)
+	require.NoError(t, err)
+	require.Nil(t, c)
+}
+
+func TestAccrueForOrder_RejectsIneligibleOrders(t *testing.T) {
+	f := newDistFixture(t)
+	d, b := f.user("d@x.com"), f.user("b@x.com")
+	_, err := f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	require.NoError(t, err)
+	f.aff.inviter[b.ID] = d.ID
+
+	unpaid := f.order(b, 1, OrderStatusPending, f.now)
+	c, err := f.svc.AccrueForOrder(f.ctx, unpaid.ID)
+	require.NoError(t, err)
+	require.Nil(t, c, "unpaid status")
+
+	noCompleted := f.order(b, 1, OrderStatusCompleted, f.now)
+	_, err = f.c.PaymentOrder.UpdateOneID(noCompleted.ID).ClearCompletedAt().Save(f.ctx)
+	require.NoError(t, err)
+	c, err = f.svc.AccrueForOrder(f.ctx, noCompleted.ID)
+	require.NoError(t, err)
+	require.Nil(t, c, "nil completed_at")
+
+	balance := f.order(b, 1, OrderStatusCompleted, f.now)
+	_, err = f.c.PaymentOrder.UpdateOneID(balance.ID).SetOrderType("balance").Save(f.ctx)
+	require.NoError(t, err)
+	c, err = f.svc.AccrueForOrder(f.ctx, balance.ID)
+	require.NoError(t, err)
+	require.Nil(t, c, "non-subscription")
+}
+
+func TestAccrueForOrder_ConflictWithOtherOrderReturnsNil(t *testing.T) {
+	f := newDistFixture(t)
+	d, b := f.user("d@x.com"), f.user("b@x.com")
+	_, err := f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	require.NoError(t, err)
+	f.aff.inviter[b.ID] = d.ID
+	// order A (lower id) is created first but B is accrued first
+	a := f.order(b, 1, OrderStatusCompleted, f.now)
+	bo := f.order(b, 1, OrderStatusCompleted, f.now)
+	_, err = f.c.PaymentOrder.UpdateOneID(a.ID).ClearPaidAt().Save(f.ctx)
+	require.NoError(t, err)
+	cb, err := f.svc.AccrueForOrder(f.ctx, bo.ID)
+	require.NoError(t, err)
+	require.NotNil(t, cb)
+	_, err = f.c.PaymentOrder.UpdateOneID(a.ID).SetPaidAt(f.now).Save(f.ctx)
+	require.NoError(t, err)
+	ca, err := f.svc.AccrueForOrder(f.ctx, a.ID)
+	require.NoError(t, err)
+	require.Nil(t, ca, "must not return another order's commission")
+	n, err := f.svc.BackfillRecent(f.ctx, f.now.Add(-time.Hour))
+	require.NoError(t, err)
+	require.Equal(t, 1, n, "only B counted (already exists), A not")
+}
+
+type errSettingGetMultiple struct{ paymentConfigSettingRepoStub }
+
+func (errSettingGetMultiple) GetMultiple(context.Context, []string) (map[string]string, error) {
+	return nil, errors.New("db down")
+}
+
+func TestAccrueForOrder_SettingsErrorSurfaces(t *testing.T) {
+	f := newDistFixture(t)
+	d, b := f.user("d@x.com"), f.user("b@x.com")
+	_, err := f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	require.NoError(t, err)
+	f.aff.inviter[b.ID] = d.ID
+	o := f.order(b, 1, OrderStatusCompleted, f.now)
+	f.svc.settingRepo = &errSettingGetMultiple{}
+	c, err := f.svc.AccrueForOrder(f.ctx, o.ID)
+	require.Error(t, err)
+	require.Nil(t, c)
+}
+
+func TestCertifyUpdate_ValidatesInput(t *testing.T) {
+	f := newDistFixture(t)
+	u := f.user("d@x.com")
+	bad := []DistributorInput{
+		{Status: "bogus"}, {Kind: "bogus"},
+		{LowAmountUSD: ptrF(-1)}, {HighAmountUSD: ptrF(1000.01)},
+		{LowAmountUSD: ptrF(math.NaN())}, {HighAmountUSD: ptrF(math.Inf(1))},
+	}
+	for _, in := range bad {
+		_, err := f.svc.Certify(f.ctx, u.ID, 1, in)
+		require.ErrorIs(t, err, ErrDistributorInvalidInput, "%+v", in)
+	}
+	_, err := f.svc.Certify(f.ctx, u.ID, 1, DistributorInput{Kind: "blogger"})
+	require.NoError(t, err)
+	for _, in := range bad {
+		_, err := f.svc.Update(f.ctx, u.ID, in)
+		require.ErrorIs(t, err, ErrDistributorInvalidInput, "%+v", in)
+	}
+}
+
+func ptrF(v float64) *float64 { return &v }
+
+func TestCertify_DuplicateAndMissingUser(t *testing.T) {
+	f := newDistFixture(t)
+	u := f.user("d@x.com")
+	_, err := f.svc.Certify(f.ctx, u.ID, 1, DistributorInput{})
+	require.NoError(t, err)
+	_, err = f.svc.Certify(f.ctx, u.ID, 1, DistributorInput{})
+	require.ErrorIs(t, err, ErrDistributorExists)
+	_, err = f.svc.Certify(f.ctx, 99999, 1, DistributorInput{})
+	require.ErrorIs(t, err, ErrDistributorUserNotFound)
+}
+
+func TestBindInvitee_BoundSuspendedAndMissing(t *testing.T) {
+	f := newDistFixture(t)
+	d, other, invitee := f.user("d@x.com"), f.user("o@x.com"), f.user("i@x.com")
+	_, err := f.svc.Certify(f.ctx, d.ID, 1, DistributorInput{})
+	require.NoError(t, err)
+	f.aff.inviter[invitee.ID] = other.ID
+	require.ErrorIs(t, f.svc.BindInvitee(f.ctx, d.ID, invitee.ID), ErrDistributorInviteeBound)
+	require.ErrorIs(t, f.svc.BindInvitee(f.ctx, d.ID, 99999), ErrDistributorUserNotFound)
+	_, err = f.svc.Update(f.ctx, d.ID, DistributorInput{Status: "suspended"})
+	require.NoError(t, err)
+	require.ErrorIs(t, f.svc.BindInvitee(f.ctx, d.ID, f.user("n@x.com").ID), ErrDistributorNotFound)
+}
+
+func TestVoidCommission_NotFound(t *testing.T) {
+	f := newDistFixture(t)
+	require.ErrorIs(t, f.svc.VoidCommission(f.ctx, 424242, "x"), ErrDistributorCommissionNotFound)
 }

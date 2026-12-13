@@ -2,13 +2,16 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
+	"math"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/distributor"
 	"github.com/Wei-Shaw/sub2api/ent/distributorcommission"
 	"github.com/Wei-Shaw/sub2api/ent/paymentorder"
+	"github.com/Wei-Shaw/sub2api/ent/user"
 	"github.com/Wei-Shaw/sub2api/internal/payment"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
@@ -29,6 +32,9 @@ var (
 	ErrDistributorInviteeHasOrders     = infraerrors.BadRequest("DISTRIBUTOR_INVITEE_HAS_ORDERS", "invitee already has subscription orders")
 	ErrDistributorInviteeBound         = infraerrors.Conflict("DISTRIBUTOR_INVITEE_BOUND", "invitee already has an inviter")
 	ErrDistributorInvalidInvitee       = infraerrors.BadRequest("DISTRIBUTOR_INVALID_INVITEE", "invalid invitee")
+	ErrDistributorInvalidInput         = infraerrors.BadRequest("DISTRIBUTOR_INVALID_INPUT", "invalid distributor input")
+	ErrDistributorUserNotFound         = infraerrors.NotFound("DISTRIBUTOR_USER_NOT_FOUND", "user not found")
+	ErrDistributorCommissionNotFound   = infraerrors.NotFound("DISTRIBUTOR_COMMISSION_NOT_FOUND", "commission not found")
 	ErrDistributorCommissionNotPending = infraerrors.Conflict("DISTRIBUTOR_COMMISSION_NOT_PENDING", "only pending commissions can be voided")
 )
 
@@ -49,14 +55,38 @@ func NewDistributorService(entClient *dbent.Client, settingRepo SettingRepositor
 		authCacheInvalidator: authCacheInvalidator, billingCache: billingCache, now: time.Now}
 }
 
+// LoadSettings 供只读调用方使用；读取失败时记录告警并回落默认值。
 func (s *DistributorService) LoadSettings(ctx context.Context) DistributorSettings {
+	st, err := s.loadSettings(ctx)
+	if err != nil {
+		slog.Warn("distributor: load settings failed, using defaults", "error", err)
+	}
+	return st
+}
+
+// loadSettings 返回读取错误，供记佣等不能静默跳过的路径使用。
+func (s *DistributorService) loadSettings(ctx context.Context) (DistributorSettings, error) {
 	values := map[string]string{}
 	if s.settingRepo != nil {
-		if m, err := s.settingRepo.GetMultiple(ctx, distributorSettingKeys); err == nil {
-			values = m
+		m, err := s.settingRepo.GetMultiple(ctx, distributorSettingKeys)
+		if err != nil {
+			return parseDistributorSettings(values), err
+		}
+		values = m
+	}
+	warnUnparsableDistributorSettings(values)
+	return parseDistributorSettings(values), nil
+}
+
+func warnUnparsableDistributorSettings(v map[string]string) {
+	check := func(key string, dst any) {
+		if raw := v[key]; raw != "" && json.Unmarshal([]byte(raw), dst) != nil {
+			slog.Warn("distributor: setting value is not valid JSON, ignored", "key", key)
 		}
 	}
-	return parseDistributorSettings(values)
+	check(SettingKeyDistributorPlanTiers, &map[string]string{})
+	check(SettingKeyDistributorHolidays, &[]string{})
+	check(SettingKeyDistributorExtraWorkdays, &[]string{})
 }
 
 func (s *DistributorService) SaveSettings(ctx context.Context, st DistributorSettings) error {
@@ -75,7 +105,39 @@ type DistributorInput struct {
 	HighAmountUSD *float64 `json:"high_amount_usd"`
 }
 
+func validateDistributorInput(in DistributorInput) error {
+	if in.Status != "" && in.Status != DistributorStatusActive && in.Status != DistributorStatusSuspended {
+		return ErrDistributorInvalidInput
+	}
+	if in.Kind != "" && in.Kind != "blogger" && in.Kind != "teacher" && in.Kind != "other" {
+		return ErrDistributorInvalidInput
+	}
+	for _, a := range []*float64{in.LowAmountUSD, in.HighAmountUSD} {
+		if a != nil && (math.IsNaN(*a) || math.IsInf(*a, 0) || *a < 0 || *a > 1000) {
+			return ErrDistributorInvalidInput
+		}
+	}
+	return nil
+}
+
+func (s *DistributorService) userExists(ctx context.Context, id int64) error {
+	ok, err := s.entClient.User.Query().Where(user.IDEQ(id)).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrDistributorUserNotFound
+	}
+	return nil
+}
+
 func (s *DistributorService) Certify(ctx context.Context, userID, adminID int64, in DistributorInput) (*dbent.Distributor, error) {
+	if err := validateDistributorInput(in); err != nil {
+		return nil, err
+	}
+	if err := s.userExists(ctx, userID); err != nil {
+		return nil, err
+	}
 	if _, err := s.affiliateRepo.EnsureUserAffiliate(ctx, userID); err != nil {
 		return nil, err
 	}
@@ -91,13 +153,18 @@ func (s *DistributorService) Certify(ctx context.Context, userID, adminID int64,
 		SetDisplayName(in.DisplayName).SetNotes(in.Notes).SetNillableLowAmountUsd(in.LowAmountUSD).
 		SetNillableHighAmountUsd(in.HighAmountUSD).SetCertifiedBy(adminID).SetCertifiedAt(s.now()).Save(ctx)
 	if dbent.IsConstraintError(err) {
-		return nil, ErrDistributorExists
+		if exists, qerr := s.entClient.Distributor.Query().Where(distributor.IDEQ(userID)).Exist(ctx); qerr == nil && exists {
+			return nil, ErrDistributorExists
+		}
 	}
 	return d, err
 }
 
 // Update 全量更新可编辑字段；金额传 nil 表示恢复默认值。
 func (s *DistributorService) Update(ctx context.Context, userID int64, in DistributorInput) (*dbent.Distributor, error) {
+	if err := validateDistributorInput(in); err != nil {
+		return nil, err
+	}
 	u := s.entClient.Distributor.UpdateOneID(userID).SetNotes(in.Notes).SetDisplayName(in.DisplayName)
 	if in.Status != "" {
 		u.SetStatus(in.Status)
@@ -141,7 +208,10 @@ func (s *DistributorService) AccrueForOrder(ctx context.Context, orderID int64) 
 	} else if !dbent.IsNotFound(err) {
 		return nil, err
 	}
-	st := s.LoadSettings(ctx)
+	st, err := s.loadSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if !st.Enabled {
 		return nil, nil
 	}
@@ -181,7 +251,14 @@ func (s *DistributorService) AccrueForOrder(ctx context.Context, orderID int64) 
 		SetOrderID(o.ID).SetPlanID(*o.PlanID).SetTier(tier).SetAmountUsd(st.AmountFor(tier, d)).
 		SetOrderCompletedAt(*o.CompletedAt).SetEligibleAt(o.CompletedAt.AddDate(0, 0, st.EligibleDays)).Save(ctx)
 	if dbent.IsConstraintError(err) {
-		return s.entClient.DistributorCommission.Query().Where(distributorcommission.InviteeUserIDEQ(o.UserID)).Only(ctx)
+		existing, qerr := s.entClient.DistributorCommission.Query().Where(distributorcommission.InviteeUserIDEQ(o.UserID)).Only(ctx)
+		if qerr != nil {
+			return nil, qerr
+		}
+		if existing.OrderID != o.ID {
+			return nil, nil
+		}
+		return existing, nil
 	}
 	return c, err
 }
@@ -216,6 +293,13 @@ func (s *DistributorService) VoidCommission(ctx context.Context, id int64, reaso
 		return err
 	}
 	if n == 0 {
+		exists, err := s.entClient.DistributorCommission.Query().Where(distributorcommission.IDEQ(id)).Exist(ctx)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return ErrDistributorCommissionNotFound
+		}
 		return ErrDistributorCommissionNotPending
 	}
 	return nil
@@ -231,6 +315,9 @@ func (s *DistributorService) BindInvitee(ctx context.Context, distributorID, inv
 	}
 	if !ok {
 		return ErrDistributorNotFound
+	}
+	if err := s.userExists(ctx, inviteeID); err != nil {
+		return err
 	}
 	paid, err := s.hasPaidSubscriptionOrder(ctx, inviteeID, 0)
 	if err != nil {
