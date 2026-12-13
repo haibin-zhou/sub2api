@@ -36,6 +36,8 @@ export interface ReferralCouponView {
   discount_currency: string | null
   reserved_at: string | null
   used_at: string | null
+  /** 作废原因（仅 void 状态有值） */
+  void_reason?: string
   created_at: string
 }
 

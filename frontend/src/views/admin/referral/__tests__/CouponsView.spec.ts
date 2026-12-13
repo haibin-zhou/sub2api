@@ -20,7 +20,7 @@ vi.mock('vue-i18n', async (importOriginal) => {
 const coupon = (over: Record<string, unknown> = {}) => ({
   id: 11, user_id: 10, user_email: 'old@corp.com', source: 'referral', source_ref_id: 5, face_usd: 5, status: 'available',
   expires_at: '2027-01-30T00:00:00Z', order_id: null, discount_amount: null, discount_currency: null,
-  reserved_at: null, used_at: null, created_at: '2026-12-01T00:00:00Z', ...over,
+  reserved_at: null, used_at: null, void_reason: '', created_at: '2026-12-01T00:00:00Z', ...over,
 })
 
 describe('admin CouponsView', () => {
@@ -41,6 +41,15 @@ describe('admin CouponsView', () => {
     expect(rows[1].text()).toContain('HK$39.10')
     expect(rows[1].text()).toContain('900')
     expect(w.findAll('[data-testid="void-btn"]')).toHaveLength(1)
+  })
+
+  it('shows the void reason for voided coupons', async () => {
+    listCoupons.mockResolvedValue(page([coupon(), coupon({ id: 13, status: 'void', void_reason: '刷单作废' })]))
+    const w = mount(CouponsView, { global: { stubs } })
+    await flushPromises()
+    const rows = w.findAll('[data-testid="coupon-row"]')
+    expect(rows[1].get('[data-testid="coupon-void-reason"]').text()).toContain('刷单作废')
+    expect(rows[0].find('[data-testid="coupon-void-reason"]').exists()).toBe(false)
   })
 
   it('filters by holder email and status', async () => {

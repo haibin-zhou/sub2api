@@ -47,7 +47,10 @@
                 <td class="px-4 py-3 font-mono">#{{ c.id }}</td>
                 <td class="px-4 py-3">{{ c.user_email }}</td>
                 <td class="px-4 py-3">{{ usd(c.face_usd) }}</td>
-                <td class="px-4 py-3">{{ t(`admin.referral.couponStatus.${c.status}`) }}</td>
+                <td class="px-4 py-3">
+                  {{ t(`admin.referral.couponStatus.${c.status}`) }}
+                  <span v-if="c.status === 'void' && c.void_reason" class="text-xs text-gray-500" data-testid="coupon-void-reason">({{ c.void_reason }})</span>
+                </td>
                 <td class="whitespace-nowrap px-4 py-3">{{ formatDateTime(c.created_at) }}</td>
                 <td class="whitespace-nowrap px-4 py-3">{{ formatDateTime(c.expires_at) }}</td>
                 <td class="px-4 py-3 font-mono">{{ c.order_id ? `#${c.order_id}` : '-' }}</td>
