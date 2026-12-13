@@ -266,6 +266,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/distributor',
+    name: 'DistributorCenter',
+    component: () => import('@/views/user/DistributorCenterView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Distributor Center',
+      titleKey: 'distribution.center.title',
+      descriptionKey: 'distribution.center.description'
+    }
+  },
+  {
     path: '/available-channels',
     name: 'UserAvailableChannels',
     component: () => import('@/views/user/AvailableChannelsView.vue'),

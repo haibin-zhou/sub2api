@@ -123,3 +123,15 @@ describe('AppSidebar usage guide entry', () => {
     expect(anchors.length).toBe(2)
   })
 })
+
+describe('AppSidebar distributor entry', () => {
+  it('shows the Distributor Center entry only when the distributor store says so', () => {
+    expect(componentSource).toContain('const flagDistributor = () => distributorStore.isDistributor')
+    expect(componentSource).toMatch(/path: '\/distributor'[^\n]*featureFlag: flagDistributor/)
+  })
+
+  it('loads the distributor identity once on login and resets on user change', () => {
+    expect(componentSource).toContain('void distributorStore.load()')
+    expect(componentSource).toContain('distributorStore.reset()')
+  })
+})
