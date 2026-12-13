@@ -151,6 +151,7 @@ func (s *PaymentService) cancelCore(ctx context.Context, o *dbent.PaymentOrder, 
 			auditAction = "ORDER_EXPIRED"
 		}
 		s.writeAuditLog(ctx, o.ID, auditAction, op, map[string]any{"detail": ad})
+		s.releaseOrderCoupons(ctx, o)
 	}
 	return checkPaidResultCancelled, nil
 }

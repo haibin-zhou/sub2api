@@ -87,12 +87,17 @@ type CreateOrderRequest struct {
 	RenewSubscriptionID int64
 	// subscriptionGroupID 下单时解析出的订单分组（套餐分组或专属席位分组），由 CreateOrder 填充
 	subscriptionGroupID int64
+	// CouponIDs 本单使用的订阅减免券（可选，仅订阅订单），见 referral_coupon_order.go
+	CouponIDs []int64
+	// couponQuote 按最终网关币种算出的券抵扣，由 CreateOrder 填充，建单事务内据此预占券
+	couponQuote *orderCouponQuote
 }
 
 type CreateOrderResponse struct {
 	OrderID                       int64                           `json:"order_id"`
 	Amount                        float64                         `json:"amount"`
 	PayAmount                     float64                         `json:"pay_amount"`
+	DiscountAmount                float64                         `json:"discount_amount"`
 	FeeRate                       float64                         `json:"fee_rate"`
 	BonusAmount                   float64                         `json:"bonus_amount"`
 	Status                        string                          `json:"status"`

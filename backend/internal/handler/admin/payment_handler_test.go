@@ -105,3 +105,16 @@ func TestAdminSubscriptionPlansForResponseIncludesCompositeGroupInfo(t *testing.
 		t.Fatalf("expected created_at/updated_at to be preserved, got %v / %v", got[0].CreatedAt, got[0].UpdatedAt)
 	}
 }
+
+func TestSanitizeAdminPaymentOrderForResponseIncludesDiscountAmount(t *testing.T) {
+	now := time.Now()
+	got := sanitizeAdminPaymentOrderForResponse(&dbent.PaymentOrder{ID: 1, Amount: 350, PayAmount: 310.9,
+		DiscountAmount: 39.1, ExpiresAt: now, CreatedAt: now, UpdatedAt: now})
+	body, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(body), `"discount_amount":39.1`) {
+		t.Fatalf("expected discount_amount in %s", string(body))
+	}
+}

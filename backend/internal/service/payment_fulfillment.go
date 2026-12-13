@@ -205,6 +205,7 @@ func (s *PaymentService) toPaid(ctx context.Context, o *dbent.PaymentOrder, trad
 			"paidAmount":      paid,
 			"reason":          "webhook payment success received after order " + previousStatus,
 		})
+		s.reattachOrderCoupons(ctx, o, SubscriptionCouponStatusReserved)
 	}
 	s.writeAuditLog(ctx, o.ID, "ORDER_PAID", pk, map[string]any{"tradeNo": tradeNo, "paidAmount": paid})
 	return s.executeFulfillment(ctx, o.ID)
@@ -596,6 +597,7 @@ func (s *PaymentService) doSub(ctx context.Context, o *dbent.PaymentOrder, lease
 	if err := s.markCompleted(ctx, o, lease, "SUBSCRIPTION_SUCCESS"); err != nil {
 		return err
 	}
+	s.consumeOrderCoupons(ctx, o)
 	s.accrueDistributorCommission(ctx, o.ID)
 	s.recordReferralReward(ctx, o.ID)
 	return nil

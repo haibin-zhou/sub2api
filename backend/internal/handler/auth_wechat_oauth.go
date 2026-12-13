@@ -87,10 +87,11 @@ type wechatOAuthUserInfoResponse struct {
 }
 
 type wechatPaymentOAuthContext struct {
-	PaymentType string `json:"payment_type"`
-	Amount      string `json:"amount,omitempty"`
-	OrderType   string `json:"order_type,omitempty"`
-	PlanID      int64  `json:"plan_id,omitempty"`
+	PaymentType string  `json:"payment_type"`
+	Amount      string  `json:"amount,omitempty"`
+	OrderType   string  `json:"order_type,omitempty"`
+	PlanID      int64   `json:"plan_id,omitempty"`
+	CouponIDs   []int64 `json:"coupon_ids,omitempty"`
 }
 
 // WeChatOAuthStart starts the WeChat OAuth login flow and stores the short-lived
@@ -360,6 +361,7 @@ func (h *AuthHandler) WeChatPaymentOAuthStart(c *gin.Context) {
 		Amount:      strings.TrimSpace(c.Query("amount")),
 		OrderType:   strings.TrimSpace(c.Query("order_type")),
 		PlanID:      parseWeChatPaymentPlanID(c.Query("plan_id")),
+		CouponIDs:   parseWeChatPaymentCouponIDs(c.Query("coupon_ids")),
 	})
 	if err != nil {
 		response.ErrorFrom(c, infraerrors.InternalServer("OAUTH_CONTEXT_ENCODE_FAILED", "failed to encode oauth context").WithCause(err))
@@ -461,6 +463,7 @@ func (h *AuthHandler) WeChatPaymentOAuthCallback(c *gin.Context) {
 		Amount:      paymentContext.Amount,
 		OrderType:   paymentContext.OrderType,
 		PlanID:      paymentContext.PlanID,
+		CouponIDs:   paymentContext.CouponIDs,
 		RedirectTo:  redirectTo,
 		Scope:       scope,
 	})
@@ -1336,6 +1339,25 @@ func decodeWeChatPaymentOAuthContext(raw string) (wechatPaymentOAuthContext, err
 func parseWeChatPaymentPlanID(raw string) int64 {
 	id, _ := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
 	return id
+}
+
+// maxWeChatPaymentCouponIDs 限制 OAuth 上下文 cookie 中携带的券数量（真正的张数上限由下单校验）。
+const maxWeChatPaymentCouponIDs = 10
+
+// parseWeChatPaymentCouponIDs 解析逗号分隔的券 id，忽略非法项。
+func parseWeChatPaymentCouponIDs(raw string) []int64 {
+	var ids []int64
+	for _, part := range strings.Split(raw, ",") {
+		id, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+		if err != nil || id <= 0 {
+			continue
+		}
+		ids = append(ids, id)
+		if len(ids) == maxWeChatPaymentCouponIDs {
+			break
+		}
+	}
+	return ids
 }
 
 func wechatPaymentSetCookie(c *gin.Context, name string, value string, maxAgeSec int, secure bool) {

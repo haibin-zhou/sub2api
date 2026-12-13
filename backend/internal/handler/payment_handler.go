@@ -298,6 +298,8 @@ type CreateOrderRequest struct {
 	PlanID            int64   `json:"plan_id"`
 	// RenewSubscriptionID 续费目标订阅（可选，Goreach 专属席位续费）
 	RenewSubscriptionID int64 `json:"renew_subscription_id"`
+	// CouponIDs 订阅减免券（可选，仅订阅订单，最多 referral_max_coupons_per_order 张）
+	CouponIDs []int64 `json:"coupon_ids"`
 	// IsMobile lets the frontend declare its mobile status directly. When
 	// nil we fall back to User-Agent heuristics (which miss iPadOS / some
 	// embedded browsers that strip the "Mobile" keyword).
@@ -349,6 +351,7 @@ func (h *PaymentHandler) CreateOrder(c *gin.Context) {
 		PlanID:              req.PlanID,
 		Locale:              c.GetHeader("Accept-Language"),
 		RenewSubscriptionID: req.RenewSubscriptionID,
+		CouponIDs:           req.CouponIDs,
 	})
 	if err != nil {
 		response.ErrorFrom(c, err)
@@ -391,6 +394,9 @@ func applyWeChatPaymentResumeClaims(req *CreateOrderRequest, claims *service.WeC
 	}
 	if claims.PlanID > 0 {
 		req.PlanID = claims.PlanID
+	}
+	if len(claims.CouponIDs) > 0 {
+		req.CouponIDs = append([]int64(nil), claims.CouponIDs...)
 	}
 	return nil
 }
@@ -544,6 +550,7 @@ type PublicOrderResult struct {
 	OutTradeNo          string     `json:"out_trade_no"`
 	Amount              float64    `json:"amount"`
 	PayAmount           float64    `json:"pay_amount"`
+	DiscountAmount      float64    `json:"discount_amount"`
 	FeeRate             float64    `json:"fee_rate"`
 	BonusAmount         float64    `json:"bonus_amount"`
 	Currency            string     `json:"currency"`
@@ -580,6 +587,7 @@ func buildPublicOrderResult(order *dbent.PaymentOrder) PublicOrderResult {
 		OutTradeNo:          order.OutTradeNo,
 		Amount:              order.Amount,
 		PayAmount:           order.PayAmount,
+		DiscountAmount:      order.DiscountAmount,
 		FeeRate:             order.FeeRate,
 		BonusAmount:         order.BonusAmount,
 		Currency:            service.PaymentOrderCurrency(order),
@@ -689,6 +697,7 @@ type PaymentOrderResult struct {
 	UserID              int64      `json:"user_id"`
 	Amount              float64    `json:"amount"`
 	PayAmount           float64    `json:"pay_amount"`
+	DiscountAmount      float64    `json:"discount_amount"`
 	FeeRate             float64    `json:"fee_rate"`
 	BonusAmount         float64    `json:"bonus_amount"`
 	Currency            string     `json:"currency"`
@@ -728,6 +737,7 @@ func sanitizePaymentOrderForResponse(order *dbent.PaymentOrder) *PaymentOrderRes
 		UserID:              order.UserID,
 		Amount:              order.Amount,
 		PayAmount:           order.PayAmount,
+		DiscountAmount:      order.DiscountAmount,
 		FeeRate:             order.FeeRate,
 		BonusAmount:         order.BonusAmount,
 		Currency:            service.PaymentOrderCurrency(order),

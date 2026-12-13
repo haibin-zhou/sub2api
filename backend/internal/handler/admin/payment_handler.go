@@ -124,6 +124,7 @@ type AdminPaymentOrderResult struct {
 	UserNotes           *string    `json:"user_notes,omitempty"`
 	Amount              float64    `json:"amount"`
 	PayAmount           float64    `json:"pay_amount"`
+	DiscountAmount      float64    `json:"discount_amount"`
 	FeeRate             float64    `json:"fee_rate"`
 	BonusAmount         float64    `json:"bonus_amount"`
 	Currency            string     `json:"currency"`
@@ -182,6 +183,7 @@ func sanitizeAdminPaymentOrderForResponse(order *dbent.PaymentOrder) *AdminPayme
 		UserNotes:           order.UserNotes,
 		Amount:              order.Amount,
 		PayAmount:           order.PayAmount,
+		DiscountAmount:      order.DiscountAmount,
 		FeeRate:             order.FeeRate,
 		BonusAmount:         order.BonusAmount,
 		Currency:            service.PaymentOrderCurrency(order),
