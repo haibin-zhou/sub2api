@@ -144,6 +144,15 @@ func RegisterUserRoutes(
 			subscriptions.GET("/period-usage", panelRateLimiter.Heavy(), h.SubscriptionUsage.ListPeriodUsageForUser)
 		}
 
+		// 渠道分销：分销商端只读（非分销商仅 overview 可用）
+		distributor := authenticated.Group("/distributor")
+		{
+			distributor.GET("/overview", h.Distributor.Overview)
+			distributor.GET("/commissions", h.Distributor.ListCommissions)
+			distributor.GET("/statements", h.Distributor.ListStatements)
+			distributor.GET("/statements/:id", h.Distributor.GetStatement)
+		}
+
 		// 渠道监控（用户只读）
 		monitors := authenticated.Group("/channel-monitors")
 		{

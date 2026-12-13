@@ -100,6 +100,13 @@ func TestOperatorRouteAllowed(t *testing.T) {
 		"GET /api/v1/admin/payment/orders",
 		"GET /api/v1/admin/plugins",
 		"GET /api/v1/admin/redeem-codes",
+		// 渠道分销：仅超级管理员
+		"GET /api/v1/admin/distribution/distributors",
+		"POST /api/v1/admin/distribution/statements/:id/confirm",
+		"POST /api/v1/admin/distribution/statements/confirm-batch",
+		"GET /api/v1/admin/distribution/statements/export",
+		"PUT /api/v1/admin/distribution/settings",
+		"POST /api/v1/admin/distribution/settlement/run",
 		// 前缀不能误匹配
 		"GET /api/v1/admin/accountsX",
 		"GET /api/v1/admin/groupsettings",

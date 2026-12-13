@@ -18,3 +18,25 @@ func TestScopedPermissionCatalogRequiresExplicitGrant(t *testing.T) {
 		t.Fatal("旧策略不得继承新增权限")
 	}
 }
+
+// 渠道分销接口不登记任何权限：即使受限密钥拥有全部全局权限也不可访问。
+func TestDistributionRoutesDeniedForScopedKeys(t *testing.T) {
+	policy := Policy{}
+	for _, entry := range PermissionCatalog() {
+		if entry.Scope == "global" {
+			policy.GlobalPermissions = append(policy.GlobalPermissions, entry.ID)
+		}
+	}
+	for _, route := range [][2]string{
+		{"GET", "/api/v1/admin/distribution/distributors"},
+		{"POST", "/api/v1/admin/distribution/statements/:id/confirm"},
+		{"POST", "/api/v1/admin/distribution/statements/confirm-batch"},
+		{"GET", "/api/v1/admin/distribution/statements/export"},
+		{"PUT", "/api/v1/admin/distribution/settings"},
+		{"POST", "/api/v1/admin/distribution/settlement/run"},
+	} {
+		if RouteAllowed(policy, route[0], route[1]) {
+			t.Errorf("受限密钥不得访问 %s %s", route[0], route[1])
+		}
+	}
+}

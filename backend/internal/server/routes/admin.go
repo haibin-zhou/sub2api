@@ -130,6 +130,9 @@ func RegisterAdminRoutes(
 		// 邀请返利（专属用户管理）
 		registerAffiliateRoutes(admin, h)
 
+		// 渠道分销（分销商认证、佣金、月度账单、设置与手动结算）
+		registerDistributorRoutes(admin, h)
+
 		// 操作审计日志
 		registerAuditLogRoutes(admin, h, stepUpAuth)
 	}
@@ -848,6 +851,31 @@ func registerAffiliateRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 			users.PUT("/:user_id", h.Admin.Affiliate.UpdateUserSettings)
 			users.DELETE("/:user_id", h.Admin.Affiliate.ClearUserSettings)
 		}
+	}
+}
+
+// registerDistributorRoutes 注册渠道分销管理端路由。运营角色与受限管理密钥默认拒绝（未登记）。
+func registerDistributorRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	dist := admin.Group("/distribution")
+	{
+		dist.GET("/distributors", h.Admin.Distributor.ListDistributors)
+		dist.POST("/distributors", h.Admin.Distributor.CertifyDistributor)
+		dist.PUT("/distributors/:id", h.Admin.Distributor.UpdateDistributor)
+		dist.POST("/distributors/:id/bind-invitee", h.Admin.Distributor.BindInvitee)
+
+		dist.GET("/commissions", h.Admin.Distributor.ListCommissions)
+		dist.POST("/commissions/:id/void", h.Admin.Distributor.VoidCommission)
+
+		dist.GET("/statements", h.Admin.Distributor.ListStatements)
+		dist.GET("/statements/export", h.Admin.Distributor.ExportStatements)
+		dist.POST("/statements/confirm-batch", h.Admin.Distributor.ConfirmBatch)
+		dist.GET("/statements/:id", h.Admin.Distributor.GetStatement)
+		dist.POST("/statements/:id/adjustments", h.Admin.Distributor.AddAdjustment)
+		dist.POST("/statements/:id/confirm", h.Admin.Distributor.ConfirmStatement)
+
+		dist.GET("/settings", h.Admin.Distributor.GetSettings)
+		dist.PUT("/settings", h.Admin.Distributor.UpdateSettings)
+		dist.POST("/settlement/run", h.Admin.Distributor.RunSettlement)
 	}
 }
 
