@@ -255,6 +255,40 @@ func TestReferralAdminListRewardsAndCoupons(t *testing.T) {
 	require.Equal(t, 1, total)
 }
 
+// 邮箱筛选以子查询实现：多人命中、组合状态筛选、软删除用户不计入（与原 User.Query 语义一致）。
+func TestReferralAdminEmailFilterSubquery(t *testing.T) {
+	f := newRefFixture(t)
+	alice, bob := f.user("alice@corp.com"), f.user("bob@corp.com")
+	gone := f.user("gone@corp.com")
+	other := f.user("eve@else.org")
+	x := f.newUser()
+	f.reward(alice, x, 401, ReferralRewardStatusPending, nil)
+	f.reward(bob, f.newUser(), 402, ReferralRewardStatusVoid, nil)
+	f.reward(gone, f.newUser(), 403, ReferralRewardStatusPending, nil)
+	f.reward(other, f.newUser(), 404, ReferralRewardStatusPending, nil)
+	for _, u := range []*dbent.User{alice, bob, gone, other} {
+		f.coupon(u, SubscriptionCouponStatusAvailable, f.now.Add(24*time.Hour))
+	}
+	require.NoError(t, f.c.User.DeleteOneID(gone.ID).Exec(f.ctx))
+
+	_, total, err := f.rs.AdminListRewards(f.ctx, ReferralRewardFilter{InviterEmail: "CORP.com"}, 1, 20)
+	require.NoError(t, err)
+	require.Equal(t, 2, total)
+	_, total, err = f.rs.AdminListRewards(f.ctx, ReferralRewardFilter{InviterEmail: "corp", Status: ReferralRewardStatusVoid}, 1, 20)
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+
+	cs, total, err := f.rs.AdminListCoupons(f.ctx, SubscriptionCouponFilter{UserEmail: "@corp"}, 1, 20)
+	require.NoError(t, err)
+	require.Equal(t, 2, total)
+	for _, c := range cs {
+		require.Contains(t, []int64{alice.ID, bob.ID}, c.UserID)
+	}
+	_, total, err = f.rs.AdminListCoupons(f.ctx, SubscriptionCouponFilter{UserEmail: "nobody"}, 1, 20)
+	require.NoError(t, err)
+	require.Zero(t, total)
+}
+
 func TestReferralSaveSettings_RecordsEnabledSince(t *testing.T) {
 	f := newRefFixture(t)
 	f.setting.values[SettingKeyReferralEnabled] = "false"

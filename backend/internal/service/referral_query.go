@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
 	dbent "github.com/Wei-Shaw/sub2api/ent"
+	"github.com/Wei-Shaw/sub2api/ent/predicate"
 	"github.com/Wei-Shaw/sub2api/ent/referralreward"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptioncoupon"
 	"github.com/Wei-Shaw/sub2api/ent/user"
@@ -336,9 +338,18 @@ func (s *ReferralService) ListAvailableCoupons(ctx context.Context, userID int64
 	return out, nil
 }
 
-// userIDsByEmail 邮箱模糊匹配（不区分大小写）的用户 id。
-func (s *ReferralService) userIDsByEmail(ctx context.Context, keyword string) ([]int64, error) {
-	return s.entClient.User.Query().Where(user.EmailContainsFold(keyword)).IDs(ctx)
+// userIDColumnMatchesEmail 返回 `column IN (SELECT id FROM users WHERE email ILIKE %keyword% AND deleted_at IS NULL)`，
+// 邮箱模糊匹配（不区分大小写）以子查询下推到数据库，不把命中用户 id 拉回内存再拼 IN 列表；
+// 软删除用户不计入（与 User.Query 默认拦截器语义一致）。
+func userIDColumnMatchesEmail(column, keyword string) func(*entsql.Selector) {
+	return func(s *entsql.Selector) {
+		u := entsql.Table(user.Table)
+		sub := entsql.Select(u.C(user.FieldID)).From(u).Where(entsql.And(
+			entsql.ContainsFold(u.C(user.FieldEmail), keyword),
+			entsql.IsNull(u.C(user.FieldDeletedAt)),
+		))
+		s.Where(entsql.In(s.C(column), sub))
+	}
 }
 
 func (s *ReferralService) emailsByID(ctx context.Context, ids []int64) (map[int64]string, error) {
@@ -366,11 +377,7 @@ func (s *ReferralService) AdminListRewards(ctx context.Context, f ReferralReward
 		q = q.Where(referralreward.StatusEQ(st))
 	}
 	if k := strings.TrimSpace(f.InviterEmail); k != "" {
-		ids, err := s.userIDsByEmail(ctx, k)
-		if err != nil {
-			return nil, 0, err
-		}
-		q = q.Where(referralreward.InviterIDIn(ids...))
+		q = q.Where(predicate.ReferralReward(userIDColumnMatchesEmail(referralreward.FieldInviterID, k)))
 	}
 	total, err := q.Clone().Count(ctx)
 	if err != nil {
@@ -411,11 +418,7 @@ func (s *ReferralService) AdminListCoupons(ctx context.Context, f SubscriptionCo
 		q = q.Where(subscriptioncoupon.StatusEQ(st))
 	}
 	if k := strings.TrimSpace(f.UserEmail); k != "" {
-		ids, err := s.userIDsByEmail(ctx, k)
-		if err != nil {
-			return nil, 0, err
-		}
-		q = q.Where(subscriptioncoupon.UserIDIn(ids...))
+		q = q.Where(predicate.SubscriptionCoupon(userIDColumnMatchesEmail(subscriptioncoupon.FieldUserID, k)))
 	}
 	total, err := q.Clone().Count(ctx)
 	if err != nil {
