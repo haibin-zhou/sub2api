@@ -167,7 +167,7 @@
         </div>
 
         <!-- Affiliate Invitation Code Input (Optional) -->
-        <div v-else-if="affiliateEnabled" data-testid="affiliate-invitation-field">
+        <div v-else data-testid="affiliate-invitation-field">
           <label for="affiliate_code" class="input-label">
             {{ t('auth.invitationCodeLabel') }}
             <span class="ml-1 text-xs font-normal text-gray-400 dark:text-dark-500">({{ t('common.optional') }})</span>
@@ -181,9 +181,35 @@
               v-model="formData.aff_code"
               type="text"
               :disabled="registrationActionDisabled"
-              class="input pl-11"
-              :placeholder="t('auth.invitationCodePlaceholder')"
+              class="input pl-11 pr-10"
+              :class="{
+                'border-green-500 focus:border-green-500 focus:ring-green-500': inviteValidation.valid,
+                'border-red-500 focus:border-red-500 focus:ring-red-500': inviteValidation.invalid
+              }"
+              :placeholder="t('auth.inviteCodePlaceholder')"
+              @input="handleInviteCodeInput"
             />
+            <div v-if="inviteValidating" class="absolute inset-y-0 right-0 flex items-center pr-3.5">
+              <svg class="h-4 w-4 animate-spin text-gray-400" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+            </div>
+            <div v-else-if="inviteValidation.valid" class="absolute inset-y-0 right-0 flex items-center pr-3.5">
+              <Icon name="checkCircle" size="md" class="text-green-500" />
+            </div>
+            <div v-else-if="inviteValidation.invalid" class="absolute inset-y-0 right-0 flex items-center pr-3.5">
+              <Icon name="exclamationCircle" size="md" class="text-red-500" />
+            </div>
+          </div>
+          <!-- Invite code validation result (informational only, never blocks registration) -->
+          <div v-if="inviteValidation.valid" class="mt-2 flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2 dark:bg-green-900/20" data-testid="invite-code-valid">
+            <Icon name="checkCircle" size="sm" class="text-green-600 dark:text-green-400" />
+            <span class="text-sm text-green-700 dark:text-green-400">{{ t('auth.invitationCodeValid') }}</span>
+          </div>
+          <div v-else-if="inviteValidation.invalid" class="mt-2 flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 dark:bg-red-900/20" data-testid="invite-code-invalid">
+            <Icon name="exclamationCircle" size="sm" class="text-red-600 dark:text-red-400" />
+            <span class="text-sm text-red-700 dark:text-red-400">{{ t('auth.inviteCodeInvalid') }}</span>
           </div>
         </div>
 
@@ -385,7 +411,8 @@ import {
   startOAuthLogin,
   type OAuthLoginStart,
   validatePromoCode,
-  validateInvitationCode
+  validateInvitationCode,
+  validateInviteCode
 } from '@/api/auth'
 import { buildAuthErrorMessage } from '@/utils/authError'
 import { extractApiErrorCode, extractI18nErrorMessage } from '@/utils/apiError'
@@ -439,7 +466,6 @@ const promoCodeEnabled = ref<boolean>(
   appStore.cachedPublicSettings?.promo_code_enabled === true
 )
 const invitationCodeEnabled = ref<boolean>(false)
-const affiliateEnabled = ref<boolean>(false)
 const turnstileEnabled = ref<boolean>(false)
 const turnstileSiteKey = ref<string>('')
 const tencentCaptchaEnabled = ref<boolean>(false)
@@ -507,6 +533,12 @@ const invitationValidation = reactive({
 })
 let invitationValidateTimeout: ReturnType<typeof setTimeout> | null = null
 
+// Register invite code (distributor / referral) validation - informational only
+const inviteValidating = ref<boolean>(false)
+const inviteValidation = reactive({ valid: false, invalid: false })
+let inviteValidateTimeout: ReturnType<typeof setTimeout> | null = null
+let lastValidatedInviteCode = ''
+
 const formData = reactive({
   email: '',
   password: '',
@@ -561,8 +593,49 @@ function syncAffiliateReferralCode(): string {
   const code = resolveAffiliateReferralCode(route.query.aff, route.query.aff_code)
   if (code) {
     formData.aff_code = code
+    if (code !== lastValidatedInviteCode) {
+      void validateInviteCodeNow(code)
+    }
   }
   return code
+}
+
+function handleInviteCodeInput(): void {
+  const code = formData.aff_code.trim()
+  inviteValidation.valid = false
+  inviteValidation.invalid = false
+  lastValidatedInviteCode = ''
+  if (inviteValidateTimeout) {
+    clearTimeout(inviteValidateTimeout)
+    inviteValidateTimeout = null
+  }
+  if (!code) {
+    inviteValidating.value = false
+    return
+  }
+  inviteValidateTimeout = setTimeout(() => {
+    void validateInviteCodeNow(code)
+  }, 500)
+}
+
+async function validateInviteCodeNow(code: string): Promise<void> {
+  lastValidatedInviteCode = code
+  inviteValidating.value = true
+  try {
+    const result = await validateInviteCode(code)
+    // Ignore stale responses if the user kept typing
+    if (formData.aff_code.trim() !== code) return
+    inviteValidation.valid = result.valid === true
+    inviteValidation.invalid = result.valid !== true
+  } catch (error) {
+    console.error('Failed to validate invite code:', error)
+    if (formData.aff_code.trim() === code) {
+      inviteValidation.valid = false
+      inviteValidation.invalid = false
+    }
+  } finally {
+    if (formData.aff_code.trim() === code) inviteValidating.value = false
+  }
 }
 
 // ==================== Lifecycle ====================
@@ -576,7 +649,6 @@ onMounted(async () => {
     emailVerifyEnabled.value = settings.email_verify_enabled
     promoCodeEnabled.value = settings.promo_code_enabled
     invitationCodeEnabled.value = settings.invitation_code_enabled
-    affiliateEnabled.value = settings.affiliate_enabled
     turnstileEnabled.value = settings.turnstile_enabled
     turnstileSiteKey.value = settings.turnstile_site_key || ''
     tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
@@ -631,6 +703,9 @@ onUnmounted(() => {
   }
   if (invitationValidateTimeout) {
     clearTimeout(invitationValidateTimeout)
+  }
+  if (inviteValidateTimeout) {
+    clearTimeout(inviteValidateTimeout)
   }
 })
 

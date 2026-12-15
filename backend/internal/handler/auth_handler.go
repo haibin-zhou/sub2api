@@ -27,13 +27,14 @@ type AuthHandler struct {
 	redeemService        *service.RedeemService
 	totpService          *service.TotpService
 	userAttributeService *service.UserAttributeService
+	affiliateService     *service.AffiliateService
 
 	dingTalkClientInstance *DingTalkClient
 	dingTalkClientMu       sync.Mutex
 }
 
 // NewAuthHandler creates a new AuthHandler
-func NewAuthHandler(cfg *config.Config, authService *service.AuthService, userService *service.UserService, settingService *service.SettingService, promoService *service.PromoService, redeemService *service.RedeemService, totpService *service.TotpService, userAttributeService *service.UserAttributeService) *AuthHandler {
+func NewAuthHandler(cfg *config.Config, authService *service.AuthService, userService *service.UserService, settingService *service.SettingService, promoService *service.PromoService, redeemService *service.RedeemService, totpService *service.TotpService, userAttributeService *service.UserAttributeService, affiliateService *service.AffiliateService) *AuthHandler {
 	return &AuthHandler{
 		cfg:                  cfg,
 		authService:          authService,
@@ -43,6 +44,7 @@ func NewAuthHandler(cfg *config.Config, authService *service.AuthService, userSe
 		redeemService:        redeemService,
 		totpService:          totpService,
 		userAttributeService: userAttributeService,
+		affiliateService:     affiliateService,
 	}
 }
 
@@ -454,6 +456,32 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 		userProfileResponse: userProfileResponseFromService(user, identities),
 		RunMode:             runMode,
 	})
+}
+
+// ValidateInviteCodeRequest 验证注册邀请码（分销商/裂变）请求
+type ValidateInviteCodeRequest struct {
+	Code string `json:"code" binding:"required"`
+}
+
+// ValidateInviteCodeResponse 仅返回是否有效，不泄露邀请人信息
+type ValidateInviteCodeResponse struct {
+	Valid bool `json:"valid"`
+}
+
+// ValidateInviteCode 验证注册邀请码（公开接口，注册前调用）
+// POST /api/v1/auth/validate-invite-code
+func (h *AuthHandler) ValidateInviteCode(c *gin.Context) {
+	var req ValidateInviteCodeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	valid := false
+	if h.affiliateService != nil {
+		v, err := h.affiliateService.ValidateInviteCode(c.Request.Context(), req.Code)
+		valid = err == nil && v
+	}
+	response.Success(c, ValidateInviteCodeResponse{Valid: valid})
 }
 
 // ValidatePromoCodeRequest 验证优惠码请求

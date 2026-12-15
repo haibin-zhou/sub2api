@@ -8,6 +8,7 @@ const {
   showErrorMock,
   pushMock,
   verifyActionMock,
+  validateInviteCodeMock,
   appStoreMock
 } = vi.hoisted(() => ({
   getPublicSettingsMock: vi.fn(),
@@ -15,6 +16,7 @@ const {
   showErrorMock: vi.fn(),
   pushMock: vi.fn(),
   verifyActionMock: vi.fn(),
+  validateInviteCodeMock: vi.fn(),
   appStoreMock: {
     cachedPublicSettings: null as { promo_code_enabled?: boolean } | null,
     showError: (...args: unknown[]) => showErrorMock(...args),
@@ -71,7 +73,8 @@ vi.mock('@/api/auth', async () => {
   const actual = await vi.importActual<typeof import('@/api/auth')>('@/api/auth')
   return {
     ...actual,
-    getPublicSettings: (...args: unknown[]) => getPublicSettingsMock(...args)
+    getPublicSettings: (...args: unknown[]) => getPublicSettingsMock(...args),
+    validateInviteCode: (...args: unknown[]) => validateInviteCodeMock(...args)
   }
 })
 
@@ -104,6 +107,8 @@ describe('RegisterView', () => {
     showErrorMock.mockReset()
     pushMock.mockReset()
     verifyActionMock.mockReset()
+    validateInviteCodeMock.mockReset()
+    validateInviteCodeMock.mockResolvedValue({ valid: true })
     appStoreMock.cachedPublicSettings = null
     sessionStorage.removeItem('register_data')
     verifyActionMock.mockResolvedValue({ token: 'ticket', randstr: 'randstr' })
@@ -239,6 +244,75 @@ describe('RegisterView', () => {
       await flushPromises()
       await fill(wrapper)
       expect(JSON.parse(sessionStorage.getItem('register_data')!).pending_redirect).toBeUndefined()
+    })
+  })
+
+  describe('register invite code field', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+      localStorage.clear()
+      delete routeQuery.aff
+    })
+
+    it('shows the optional invite field even when affiliate is disabled', async () => {
+      getPublicSettingsMock.mockResolvedValueOnce({ ...publicSettings, affiliate_enabled: false })
+      const wrapper = mountRegister()
+      await flushPromises()
+      const field = wrapper.get('[data-testid="affiliate-invitation-field"]')
+      expect(field.text()).toContain('common.optional')
+      expect(field.get('input').attributes('placeholder')).toBe('auth.inviteCodePlaceholder')
+    })
+
+    it('hides promo field when promo is off while invite field stays', async () => {
+      const wrapper = mountRegister()
+      await flushPromises()
+      expect(wrapper.find('#promo_code').exists()).toBe(false)
+      expect(wrapper.find('#affiliate_code').exists()).toBe(true)
+    })
+
+    it('prefills from ?aff and validates it on load', async () => {
+      routeQuery.aff = 'DIST0001'
+      const wrapper = mountRegister()
+      await flushPromises()
+      expect((wrapper.get('#affiliate_code').element as HTMLInputElement).value).toBe('DIST0001')
+      expect(validateInviteCodeMock).toHaveBeenCalledWith('DIST0001')
+      expect(wrapper.text()).toContain('auth.invitationCodeValid')
+    })
+
+    it('debounces typing, then shows valid state', async () => {
+      const wrapper = mountRegister()
+      await flushPromises()
+      vi.useFakeTimers()
+      await wrapper.get('#affiliate_code').setValue('ABCD1234')
+      expect(validateInviteCodeMock).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(600)
+      expect(validateInviteCodeMock).toHaveBeenCalledWith('ABCD1234')
+      expect(wrapper.text()).toContain('auth.invitationCodeValid')
+    })
+
+    it('shows invalid hint but does not block registration and still sends aff_code', async () => {
+      validateInviteCodeMock.mockResolvedValue({ valid: false })
+      getPublicSettingsMock.mockResolvedValueOnce({ ...publicSettings, turnstile_enabled: false })
+      routeQuery.aff = 'BADCODE1'
+      const wrapper = mountRegister()
+      await flushPromises()
+      expect(wrapper.text()).toContain('auth.inviteCodeInvalid')
+      await wrapper.get('#email').setValue('a@b.com')
+      await wrapper.get('#password').setValue('secret-123')
+      await wrapper.get('#confirmPassword').setValue('secret-123')
+      await wrapper.get('form').trigger('submit.prevent')
+      await flushPromises()
+      expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({ aff_code: 'BADCODE1' }))
+    })
+
+    it('clears the hint when the field is emptied', async () => {
+      validateInviteCodeMock.mockResolvedValue({ valid: false })
+      routeQuery.aff = 'BADCODE1'
+      const wrapper = mountRegister()
+      await flushPromises()
+      expect(wrapper.text()).toContain('auth.inviteCodeInvalid')
+      await wrapper.get('#affiliate_code').setValue('')
+      expect(wrapper.text()).not.toContain('auth.inviteCodeInvalid')
     })
   })
 

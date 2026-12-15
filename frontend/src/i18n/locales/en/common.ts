@@ -313,6 +313,8 @@ export default {
     promoCodeInvalidCannotRegister: 'Invalid promo code. Please check and try again or clear the promo code field',
     invitationCodeLabel: 'Invitation Code',
     invitationCodePlaceholder: 'Enter invitation code',
+    inviteCodePlaceholder: 'Enter invitation code (optional)',
+    inviteCodeInvalid: 'Invalid invitation code. Please check it or leave it empty',
     invitationCodeRequired: 'Invitation code is required',
     invitationCodeValid: 'Invitation code is valid',
     invitationCodeInvalid: 'Invalid or used invitation code',

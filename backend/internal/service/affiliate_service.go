@@ -338,6 +338,30 @@ func (s *AffiliateService) GetAffiliateDetail(ctx context.Context, userID int64)
 	}, nil
 }
 
+// ValidateInviteCode 只读判断注册邀请码是否会对全新用户生效（不泄露邀请人身份，不写任何数据）。
+// 开关开启：任何存在的邀请码有效；开关关闭：仅生效分销商或有裂变资格的邀请人的码有效。
+// 查询失败只记日志并返回 false。
+func (s *AffiliateService) ValidateInviteCode(ctx context.Context, rawCode string) (bool, error) {
+	code := strings.ToUpper(strings.TrimSpace(rawCode))
+	if code == "" || s == nil || s.repo == nil || !isValidAffiliateCodeFormat(code) {
+		return false, nil
+	}
+	inviter, err := s.repo.GetAffiliateByCode(ctx, code)
+	if err != nil {
+		if !errors.Is(err, ErrAffiliateProfileNotFound) {
+			slog.Warn("affiliate: validate invite code lookup failed", "error", err)
+		}
+		return false, nil
+	}
+	if inviter == nil || inviter.UserID <= 0 {
+		return false, nil
+	}
+	if s.IsEnabled(ctx) {
+		return true, nil
+	}
+	return s.allowInviterWhileDisabled(ctx, 0, inviter.UserID), nil
+}
+
 func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, rawCode string) error {
 	code := strings.ToUpper(strings.TrimSpace(rawCode))
 	if code == "" {

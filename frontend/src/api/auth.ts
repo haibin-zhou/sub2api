@@ -508,6 +508,15 @@ export async function validatePromoCode(code: string): Promise<ValidatePromoCode
 }
 
 /**
+ * Validate register invite code (distributor / referral, public endpoint)
+ * Only reports validity, never the inviter.
+ */
+export async function validateInviteCode(code: string): Promise<{ valid: boolean }> {
+  const { data } = await apiClient.post<{ valid: boolean }>('/auth/validate-invite-code', { code })
+  return data
+}
+
+/**
  * Validate invitation code response
  */
 export interface ValidateInvitationCodeResponse {
@@ -698,6 +707,7 @@ export const authAPI = {
   sendPendingOAuthVerifyCode,
   validatePromoCode,
   validateInvitationCode,
+  validateInviteCode,
   forgotPassword,
   resetPassword,
   refreshToken,
