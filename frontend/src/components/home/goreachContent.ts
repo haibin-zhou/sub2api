@@ -19,7 +19,7 @@ export const GOREACH_ADVANTAGES: GoreachAdvantage[] = [
   { icon: 'shield', title: '官方企业版席位，一人一号', desc: '每个订阅对应一个独立官方席位，不合租、不共号。' },
   { icon: 'globe', title: '欧洲公司，办公室固定出口 IP', desc: '固定出口，不与他人共用，避开机场 / 共享代理的风控特征。' },
   { icon: 'key', title: '单账号 支持多设备登录', desc: '订阅号支持用户自行创建API KEY，可支持多台设备同时使用，共享额度。' },
-  { icon: 'chartBar', title: '订阅用量，官方后台核验', desc: '不是镜像接口，每个账号均为官方team子账号，每一次调用都能在官方后台对上账。' },
+  { icon: 'chartBar', title: '用量可在Goreach后台核验', desc: '不是镜像接口，每个账号用量都取自 Claude 官方接口。' },
   { icon: 'lock', title: '代码与对话零留存，确保隐私', desc: '我们只托管账号环境，不接触、不留存你的业务数据。' },
   { icon: 'terminal', title: '常用工具直接接入，无需VPN', desc: 'Claude Code、Claude 官方桌面端、WorkBuddy、CC Switch等 无需安装代理软件。' },
 ]
