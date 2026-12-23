@@ -71,7 +71,8 @@ func (f *fakePeriodUsageRepo) SumSubscriptionPeriodUsage(_ context.Context, user
 }
 
 func TestSubscriptionPeriodUsageService_ListForUser(t *testing.T) {
-	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	// UserSubscription.IsActive 用真实时钟判断过期，这里不能写死日期
+	now := time.Now().UTC().Truncate(time.Second)
 	day := 24 * time.Hour
 	subA := UserSubscription{ID: 2, GroupID: 7, Status: SubscriptionStatusActive, StartsAt: now.Add(-45 * day), ExpiresAt: now.Add(30 * day)}
 	subB := UserSubscription{ID: 3, GroupID: 8, Status: SubscriptionStatusActive, StartsAt: now.Add(-10 * day), ExpiresAt: now.Add(20 * day)}
