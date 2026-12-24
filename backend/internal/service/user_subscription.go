@@ -36,6 +36,9 @@ type UserSubscription struct {
 	User           *User
 	Group          *Group
 	AssignedByUser *User
+
+	// PlaceholderRetirement 仅在管理员分配时返回：同档占位订阅的自动撤销结果，不落库。
+	PlaceholderRetirement *PlaceholderRetirement
 }
 
 func (s *UserSubscription) IsActive() bool {

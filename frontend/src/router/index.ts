@@ -511,6 +511,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/idle-accounts',
+    name: 'AdminIdleAccounts',
+    component: () => import('@/views/admin/IdleAccountsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Idle Accounts',
+      titleKey: 'admin.expiring.seatPool.title',
+      descriptionKey: 'admin.expiring.seatPool.description'
+    }
+  },
+  {
     path: '/admin/groups',
     name: 'AdminGroups',
     component: () => import('@/views/admin/GroupsView.vue'),
@@ -1105,6 +1117,7 @@ router.beforeEach(async (to, _from, next) => {
   if (authStore.isSimpleMode) {
     const restrictedPaths = [
       '/admin/subscriptions',
+      '/admin/idle-accounts',
       '/admin/redeem',
       '/subscriptions',
       '/redeem'

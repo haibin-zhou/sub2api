@@ -918,6 +918,8 @@ func UserSubscriptionFromServiceAdmin(sub *service.UserSubscription) *AdminUserS
 		AssignedAt:       sub.AssignedAt,
 		Notes:            sub.Notes,
 		AssignedByUser:   UserFromServiceShallow(sub.AssignedByUser),
+
+		PlaceholderRetirement: sub.PlaceholderRetirement,
 	}
 }
 

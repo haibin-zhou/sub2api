@@ -73,6 +73,7 @@ func TestSeatPoolRoutesDeniedForScopedKeys(t *testing.T) {
 	}
 	for _, route := range [][2]string{
 		{"GET", "/api/v1/admin/subscriptions/ops/seat-pool"},
+		{"GET", "/api/v1/admin/subscriptions/ops/seat-pool/accounts"},
 		{"PUT", "/api/v1/admin/subscriptions/ops/seat-pool/mode"},
 		{"PUT", "/api/v1/admin/subscriptions/ops/seat-pool/provision"},
 		{"POST", "/api/v1/admin/subscriptions/ops/seat-pool/accounts/:id"},

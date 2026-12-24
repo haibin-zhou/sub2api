@@ -1,51 +1,55 @@
 <template>
   <section class="space-y-4" data-testid="seat-pool">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('admin.expiring.seatPool.title') }}</h2>
-      <div v-if="data" class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-gray-500 dark:text-gray-400">{{ t('admin.expiring.seatPool.provision.label') }}</span>
-          <div v-if="data.can_change_mode" class="flex gap-1" role="group" data-testid="seat-provision-control">
-            <button
-              v-for="enabled in [false, true]"
-              :key="String(enabled)"
-              type="button"
-              class="btn btn-sm"
-              :class="data.provision_enabled === enabled ? 'btn-primary' : 'btn-secondary'"
-              :aria-pressed="data.provision_enabled === enabled"
-              :disabled="busy"
-              :data-testid="`seat-provision-${enabled ? 'on' : 'off'}`"
-              @click="selectProvision(enabled)"
-            >
-              {{ provisionLabel(enabled) }}
-            </button>
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+        <template v-if="data">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-gray-500 dark:text-gray-400">{{ t('admin.expiring.seatPool.provision.label') }}</span>
+            <div v-if="data.can_change_mode" class="flex gap-1" role="group" data-testid="seat-provision-control">
+              <button
+                v-for="enabled in [false, true]"
+                :key="String(enabled)"
+                type="button"
+                class="btn btn-sm"
+                :class="data.provision_enabled === enabled ? 'btn-primary' : 'btn-secondary'"
+                :aria-pressed="data.provision_enabled === enabled"
+                :disabled="busy"
+                :data-testid="`seat-provision-${enabled ? 'on' : 'off'}`"
+                @click="selectProvision(enabled)"
+              >
+                {{ provisionLabel(enabled) }}
+              </button>
+            </div>
+            <span v-else class="font-medium text-gray-900 dark:text-white" data-testid="seat-provision-readonly">
+              {{ provisionLabel(data.provision_enabled) }}
+            </span>
           </div>
-          <span v-else class="font-medium text-gray-900 dark:text-white" data-testid="seat-provision-readonly">
-            {{ provisionLabel(data.provision_enabled) }}
-          </span>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-gray-500 dark:text-gray-400">{{ t('admin.expiring.seatPool.mode.label') }}</span>
-          <div v-if="data.can_change_mode" class="flex gap-1" role="group" data-testid="seat-mode-control">
-            <button
-              v-for="mode in MODES"
-              :key="mode"
-              type="button"
-              class="btn btn-sm"
-              :class="data.mode === mode ? 'btn-primary' : 'btn-secondary'"
-              :aria-pressed="data.mode === mode"
-              :disabled="busy"
-              :data-testid="`seat-mode-${mode}`"
-              @click="selectMode(mode)"
-            >
-              {{ t(`admin.expiring.seatPool.mode.${mode}`) }}
-            </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-gray-500 dark:text-gray-400">{{ t('admin.expiring.seatPool.mode.label') }}</span>
+            <div v-if="data.can_change_mode" class="flex gap-1" role="group" data-testid="seat-mode-control">
+              <button
+                v-for="mode in MODES"
+                :key="mode"
+                type="button"
+                class="btn btn-sm"
+                :class="data.mode === mode ? 'btn-primary' : 'btn-secondary'"
+                :aria-pressed="data.mode === mode"
+                :disabled="busy"
+                :data-testid="`seat-mode-${mode}`"
+                @click="selectMode(mode)"
+              >
+                {{ t(`admin.expiring.seatPool.mode.${mode}`) }}
+              </button>
+            </div>
+            <span v-else class="font-medium text-gray-900 dark:text-white" data-testid="seat-mode-readonly">
+              {{ t(`admin.expiring.seatPool.mode.${data.mode}`) }}
+            </span>
           </div>
-          <span v-else class="font-medium text-gray-900 dark:text-white" data-testid="seat-mode-readonly">
-            {{ t(`admin.expiring.seatPool.mode.${data.mode}`) }}
-          </span>
-        </div>
+        </template>
       </div>
+      <button type="button" class="btn btn-secondary" :disabled="loading" :title="t('common.refresh')" data-testid="seat-refresh" @click="refresh">
+        <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
+      </button>
     </div>
 
     <div
@@ -64,6 +68,21 @@
     </div>
 
     <template v-if="data">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="seat-summary">
+        <div v-for="card in summaryCards" :key="card.key" class="card p-4" :data-testid="`seat-summary-${card.key}`">
+          <p class="text-xs text-gray-500 dark:text-gray-400">{{ t(`admin.expiring.seatPool.summary.${card.key}`) }}</p>
+          <p class="mt-1 text-2xl font-bold" :class="card.alert ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'">{{ card.value }}</p>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ card.detail }}</p>
+        </div>
+      </div>
+      <p
+        v-if="!data.summary.available"
+        class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:bg-amber-900/20 dark:text-amber-400"
+        data-testid="seat-no-stock"
+      >
+        {{ t('admin.expiring.seatPool.summary.noStock') }}
+      </p>
+
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div v-for="item in data.tiers" :key="item.tier" class="card p-4" :data-testid="`seat-tier-${item.tier}`">
           <p class="text-sm font-medium text-gray-900 dark:text-white">{{ tierLabel(item.tier) }}</p>
@@ -126,79 +145,7 @@
         </div>
       </div>
 
-      <!-- 空闲池账号 -->
-      <div class="card overflow-hidden" data-testid="seat-accounts">
-        <h3 :class="TITLE_CLASS">{{ t('admin.expiring.seatPool.accounts.title') }}</h3>
-        <p v-if="!data.accounts.length" :class="EMPTY_CLASS">{{ t('admin.expiring.seatPool.accounts.empty') }}</p>
-        <div v-else class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead :class="THEAD_CLASS">
-              <tr>
-                <th class="px-4 py-3 font-medium">{{ t('admin.expiring.seatPool.columns.account') }}</th>
-                <th class="px-4 py-3 font-medium">{{ t('admin.expiring.seatPool.columns.tier') }}</th>
-                <th class="px-4 py-3 font-medium">{{ t('admin.expiring.seatPool.columns.availability') }}</th>
-                <th class="px-4 py-3 font-medium">{{ t('admin.expiring.seatPool.columns.usage7d') }}</th>
-                <th class="px-4 py-3 font-medium">{{ t('admin.expiring.seatPool.columns.enteredAt') }}</th>
-              </tr>
-            </thead>
-            <tbody :class="TBODY_CLASS">
-              <tr v-for="row in data.accounts" :key="row.id" class="text-gray-700 dark:text-gray-300">
-                <td :class="CELL_CLASS" class="font-medium text-gray-900 dark:text-white">{{ row.name }}</td>
-                <td :class="CELL_CLASS">{{ tierLabel(row.tier) }}</td>
-                <td :class="CELL_CLASS">
-                  <span class="badge whitespace-nowrap" :class="row.available ? 'badge-success' : 'badge-warning'">{{ availabilityText(row) }}</span>
-                </td>
-                <td :class="CELL_CLASS">{{ usageText(row.usage_7d_percent) }}</td>
-                <td :class="CELL_CLASS" class="whitespace-nowrap">{{ row.entered_at ? formatDateTime(row.entered_at) : '-' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- 未分组账号 -->
-      <div class="card overflow-hidden" data-testid="seat-ungrouped">
-        <h3 :class="TITLE_CLASS">{{ t('admin.expiring.seatPool.ungrouped.title') }}</h3>
-        <p v-if="!data.ungrouped.length" :class="EMPTY_CLASS">{{ t('admin.expiring.seatPool.ungrouped.empty') }}</p>
-        <div v-else class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead :class="THEAD_CLASS">
-              <tr>
-                <th class="px-4 py-3 font-medium">{{ t('admin.expiring.seatPool.columns.account') }}</th>
-                <th class="px-4 py-3 font-medium">{{ t('admin.expiring.seatPool.columns.notes') }}</th>
-                <th class="px-4 py-3 font-medium">{{ t('admin.expiring.seatPool.columns.availability') }}</th>
-                <th class="px-4 py-3 font-medium">{{ t('admin.expiring.seatPool.columns.action') }}</th>
-              </tr>
-            </thead>
-            <tbody :class="TBODY_CLASS">
-              <tr v-for="row in data.ungrouped" :key="row.id" class="text-gray-700 dark:text-gray-300" data-testid="seat-ungrouped-row">
-                <td :class="CELL_CLASS" class="font-medium text-gray-900 dark:text-white">{{ row.name }}</td>
-                <td :class="CELL_CLASS">{{ row.notes || '-' }}</td>
-                <td :class="CELL_CLASS">
-                  <span class="badge whitespace-nowrap" :class="row.available ? 'badge-success' : 'badge-warning'">{{ availabilityText(row) }}</span>
-                </td>
-                <td :class="CELL_CLASS">
-                  <div class="flex items-center gap-2">
-                    <select v-model="selectedTiers[row.id]" class="input w-36" :aria-label="t('admin.expiring.seatPool.ungrouped.selectTier')">
-                      <option :value="undefined" disabled>{{ t('admin.expiring.seatPool.ungrouped.selectTier') }}</option>
-                      <option v-for="tier in TIERS" :key="tier" :value="tier">{{ tierLabel(tier) }}</option>
-                    </select>
-                    <button
-                      type="button"
-                      class="btn btn-secondary btn-sm whitespace-nowrap"
-                      :disabled="busy || !selectedTiers[row.id]"
-                      data-testid="seat-move"
-                      @click="askMove(row)"
-                    >
-                      {{ t('admin.expiring.seatPool.ungrouped.move') }}
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <SeatIdleAccountList ref="list" :summary="data.summary" @changed="reload" />
 
       <!-- 最近记录 -->
       <div class="card overflow-hidden" data-testid="seat-records">
@@ -258,18 +205,11 @@
       @confirm="confirmProvisionOn"
       @cancel="confirmProvision = false"
     />
-    <ConfirmDialog
-      :show="!!pendingMove"
-      :title="t('admin.expiring.seatPool.ungrouped.confirmTitle')"
-      :message="moveMessage"
-      @confirm="confirmMove"
-      @cancel="pendingMove = null"
-    />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import {
@@ -277,17 +217,17 @@ import {
   type SeatPoolMode,
   type SeatPoolOverview,
   type SeatPoolRecord,
-  type SeatPoolUngroupedAccount,
   type SeatRecordStatus,
   type SeatTier
 } from '@/api/admin/subscriptions'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import Icon from '@/components/icons/Icon.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import SeatIdleAccountList from './SeatIdleAccountList.vue'
 import { formatDateTime, formatDuration } from './expiringFormat'
 
 const MODES: SeatPoolMode[] = ['off', 'dry_run', 'on']
-const TIERS: SeatTier[] = ['standard', 'premium']
 const STATUS_CLASS: Record<SeatRecordStatus, string> = {
   dry_run: 'badge-gray',
   open: 'badge-warning',
@@ -309,17 +249,24 @@ const loadError = ref('')
 const busy = ref(false)
 const confirmOn = ref(false)
 const confirmProvision = ref(false)
-const selectedTiers = reactive<Record<number, SeatTier | undefined>>({})
-const pendingMove = ref<{ id: number; name: string; tier: SeatTier } | null>(null)
+const list = ref<InstanceType<typeof SeatIdleAccountList> | null>(null)
 
-const moveMessage = computed(() =>
-  pendingMove.value
-    ? t('admin.expiring.seatPool.ungrouped.confirmMessage', {
-        name: pendingMove.value.name,
-        tier: tierLabel(pendingMove.value.tier)
-      })
-    : ''
-)
+const summaryCards = computed(() => {
+  if (!data.value) return []
+  const { summary, pending } = data.value
+  const missing = pending.reduce((sum, row) => sum + row.missing, 0)
+  const detail = (key: string, params: Record<string, number>) => t(`admin.expiring.seatPool.summary.${key}`, params)
+  return [
+    { key: 'total', value: summary.total, detail: t('admin.expiring.seatPool.summary.totalDetail') },
+    { key: 'inUse', value: summary.in_use, detail: detail('inUseDetail', { count: summary.expired }) },
+    {
+      key: 'idle',
+      value: summary.available + summary.unavailable + summary.ungrouped,
+      detail: detail('idleDetail', { available: summary.available, unavailable: summary.unavailable, ungrouped: summary.ungrouped })
+    },
+    { key: 'waiting', value: pending.length, detail: detail('waitingDetail', { count: missing }), alert: missing > 0 }
+  ]
+})
 
 function tierLabel(tier: SeatTier): string {
   return tier === 'premium' ? 'Premium' : 'Standard'
@@ -333,15 +280,6 @@ function provisionLabel(enabled: boolean): string {
 function recordStatusLabel(row: SeatPoolRecord): string {
   if (row.kind === 'provision' && row.status === 'open') return t('admin.expiring.seatPool.provisionOpen')
   return t(`admin.expiring.seatPool.status.${row.status}`)
-}
-
-function availabilityText(row: SeatPoolUngroupedAccount): string {
-  if (row.available) return t('admin.expiring.seatPool.available')
-  return t(`admin.expiring.seatPool.reasons.${row.reason || 'unknown'}`)
-}
-
-function usageText(percent: number | null): string {
-  return percent == null ? '-' : `${Math.round(percent * 10) / 10}%`
 }
 
 function waitingText(since: string): string {
@@ -418,29 +356,10 @@ async function changeProvision(enabled: boolean) {
   }
 }
 
-function askMove(row: SeatPoolUngroupedAccount) {
-  const tier = selectedTiers[row.id]
-  if (tier) pendingMove.value = { id: row.id, name: row.name, tier }
-}
-
-async function confirmMove() {
-  const move = pendingMove.value
-  if (!move) return
-  pendingMove.value = null
-  busy.value = true
-  try {
-    await subscriptionsAPI.moveToSeatPool(move.id, move.tier)
-    appStore.showSuccess(t('admin.expiring.seatPool.ungrouped.moved'))
-  } catch (err) {
-    appStore.showError(extractApiErrorMessage(err, t('admin.expiring.seatPool.ungrouped.moveFailed')))
-  } finally {
-    // 失败时账号状态也可能已变化，一并刷新
-    await reload()
-    busy.value = false
-  }
+function refresh() {
+  reload()
+  list.value?.reload()
 }
 
 onMounted(reload)
-
-defineExpose({ reload })
 </script>

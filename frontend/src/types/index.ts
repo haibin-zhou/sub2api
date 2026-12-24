@@ -2226,8 +2226,18 @@ export interface UserSubscription {
   expires_at: string | null
   /** 专属席位账号还在准备中，订阅尚未开始计时 */
   provisioning?: boolean
+  /** 仅管理员分配专属席位时返回：同档占位订阅的自动撤销结果 */
+  placeholder_retirement?: PlaceholderRetirement
   user?: User
   group?: Group
+}
+
+export interface PlaceholderRetirement {
+  revoked_subscription_ids: number[]
+  group_name: string
+  moved_key_count: number
+  /** multiple_orders：占位订阅记有多笔付款，未自动撤销，需人工核对 */
+  hold_reason?: string
 }
 
 /** One official upstream usage window (same shape as GET /v1/subscription-usage). */

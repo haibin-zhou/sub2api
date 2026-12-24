@@ -2,15 +2,13 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
 import SeatPoolPanel from '../SeatPoolPanel.vue'
-import ExpiringSubscriptionsView from '@/views/admin/ExpiringSubscriptionsView.vue'
 
 const api = vi.hoisted(() => ({
   getSeatPool: vi.fn(),
   setSeatPoolMode: vi.fn(),
   setSeatPoolProvision: vi.fn(),
   moveToSeatPool: vi.fn(),
-  getOpsOverview: vi.fn(),
-  listExpiring: vi.fn(),
+  listIdleAccounts: vi.fn(),
 }))
 const { showError, showSuccess } = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn() }))
 
@@ -42,8 +40,7 @@ const ConfirmDialog = {
 }
 const stubs = {
   ConfirmDialog,
-  AppLayout: { template: '<div><slot /></div>' },
-  Pagination: true,
+  Pagination: { props: ['page', 'total', 'pageSize'], emits: ['update:page', 'update:pageSize'], template: '<button data-testid="next" @click="$emit(\'update:page\', page + 1)" />' },
   LoadingSpinner: true,
   Icon: true,
 }
@@ -53,15 +50,11 @@ function pool(over: Record<string, unknown> = {}) {
     mode: 'off',
     provision_enabled: false,
     can_change_mode: true,
+    summary: { total: 9, in_use: 5, expired: 2, available: 2, unavailable: 1, ungrouped: 1 },
     tiers: [
       { tier: 'standard', group_id: 1, group_name: 'Idle:Standard', problem: '', total: 3, available: 2 },
       { tier: 'premium', group_id: null, group_name: 'Idle:Premium', problem: 'missing', total: 0, available: 0 },
     ],
-    accounts: [
-      { id: 11, name: 'pool@x.com', tier: 'standard', notes: '', available: false, reason: 'no_proxy',
-        usage_7d_percent: null, entered_at: null },
-    ],
-    ungrouped: [{ id: 7, name: 'javier', notes: 'n', available: true, reason: '' }],
     pending: [],
     records: [
       { id: 1, group_id: 9, group_name: 'Standard:a@x.com', tier: 'standard', status: 'dry_run', kind: 'reclaim', account_id: 5,
@@ -70,6 +63,15 @@ function pool(over: Record<string, unknown> = {}) {
     ],
     ...over,
   }
+}
+
+const available = { id: 11, name: 'pool@x.com', tier: 'standard', state: 'available', notes: '', reason: '',
+  usage_7d_percent: 12.34, entered_at: null }
+const broken = { ...available, id: 12, name: 'broken@x.com', state: 'unavailable', reason: 'no_proxy', usage_7d_percent: null }
+const free = { ...available, id: 7, name: 'javier', tier: '', state: 'ungrouped', notes: 'n', usage_7d_percent: null }
+
+function idle(items: unknown[], total = items.length) {
+  return { items, total, page: 1, page_size: 20, pages: 1 }
 }
 
 async function mountPanel() {
@@ -84,6 +86,7 @@ describe('SeatPoolPanel', () => {
     showError.mockReset()
     showSuccess.mockReset()
     api.getSeatPool.mockResolvedValue(pool())
+    api.listIdleAccounts.mockResolvedValue(idle([available]))
   })
 
   it('offers the mode control to admins and read-only text to operators', async () => {
@@ -95,10 +98,9 @@ describe('SeatPoolPanel', () => {
     const operator = await mountPanel()
     expect(operator.find('[data-testid="seat-mode-control"]').exists()).toBe(false)
     expect(operator.get('[data-testid="seat-mode-readonly"]').text()).toBe('admin.expiring.seatPool.mode.dry_run')
-    expect(operator.find('[data-testid="seat-move"]').exists()).toBe(true)
   })
 
-  it('shows tier counts, the idle group problem and why an account is unavailable', async () => {
+  it('shows tier counts, and the idle group problem', async () => {
     const wrapper = await mountPanel()
     const standard = wrapper.get('[data-testid="seat-tier-standard"]')
     expect(standard.get('[data-testid="seat-tier-total"]').text()).toBe('3')
@@ -107,7 +109,6 @@ describe('SeatPoolPanel', () => {
     const warning = wrapper.get('[data-testid="seat-tier-premium"] [data-testid="seat-tier-problem"]')
     expect(warning.text()).toContain('tiers.problem.missing')
     expect(warning.text()).toContain('Idle:Premium')
-    expect(wrapper.get('[data-testid="seat-accounts"]').text()).toContain('reasons.no_proxy')
   })
 
   it('highlights the pending list only when it is non-empty', async () => {
@@ -130,27 +131,95 @@ describe('SeatPoolPanel', () => {
     expect(wrapper.get('[data-testid="seat-record"]').text()).toContain('admin.expiring.seatPool.status.dry_run')
   })
 
-  it('moves an ungrouped account only after confirmation, then refreshes', async () => {
+  it('summarises the pool and warns when nothing can be allocated', async () => {
+    const wrapper = await mountPanel()
+    expect(wrapper.get('[data-testid="seat-summary-total"]').text()).toContain('9')
+    expect(wrapper.get('[data-testid="seat-summary-inUse"]').text()).toContain('"count":2')
+    expect(wrapper.get('[data-testid="seat-summary-idle"]').text()).toContain('"available":2,"unavailable":1,"ungrouped":1')
+    expect(wrapper.find('[data-testid="seat-no-stock"]').exists()).toBe(false)
+
+    api.getSeatPool.mockResolvedValue(pool({
+      summary: { total: 5, in_use: 5, expired: 0, available: 0, unavailable: 0, ungrouped: 0 },
+    }))
+    const empty = await mountPanel()
+    expect(empty.find('[data-testid="seat-no-stock"]').exists()).toBe(true)
+  })
+
+  it('lists allocatable accounts first and pages, filters and searches on the server', async () => {
+    api.listIdleAccounts.mockResolvedValue(idle([available], 45))
+    const wrapper = await mountPanel()
+    expect(api.listIdleAccounts).toHaveBeenLastCalledWith({ page: 1, page_size: 20, state: 'available', tier: undefined, search: undefined })
+    expect(wrapper.get('[data-testid="seat-account-row"]').text()).toContain('12.3%')
+
+    await wrapper.get('[data-testid="next"]').trigger('click')
+    await flushPromises()
+    expect(api.listIdleAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }))
+
+    await wrapper.get('[data-testid="seat-tier-filter"]').setValue('premium')
+    await flushPromises()
+    expect(api.listIdleAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, tier: 'premium' }))
+
+    api.listIdleAccounts.mockResolvedValue(idle([broken]))
+    await wrapper.get('[data-testid="seat-tab-unavailable"]').trigger('click')
+    await flushPromises()
+    expect(api.listIdleAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'unavailable', tier: 'premium' }))
+    expect(wrapper.get('[data-testid="seat-account-row"]').text()).toContain('reasons.no_proxy')
+
+    vi.useFakeTimers()
+    await wrapper.get('input[type="text"]').setValue(' bro ')
+    vi.advanceTimersByTime(400)
+    vi.useRealTimers()
+    await flushPromises()
+    expect(api.listIdleAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'bro' }))
+
+    await wrapper.get('[data-testid="seat-tab-ungrouped"]').trigger('click')
+    await flushPromises()
+    expect(api.listIdleAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'ungrouped', tier: undefined }))
+    expect(wrapper.find('[data-testid="seat-tier-filter"]').exists()).toBe(false)
+  })
+
+  it('ignores a slower response from a previous filter', async () => {
+    let finishOld: (value: unknown) => void = () => {}
+    api.listIdleAccounts.mockReturnValueOnce(new Promise((resolve) => { finishOld = resolve }))
+    const wrapper = await mountPanel()
+    api.listIdleAccounts.mockResolvedValue(idle([broken]))
+    await wrapper.get('[data-testid="seat-tab-unavailable"]').trigger('click')
+    await flushPromises()
+    finishOld(idle([available]))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="seat-account-row"]').text()).toContain('broken@x.com')
+  })
+
+  it('goes back to the last page when the current one no longer exists', async () => {
+    api.listIdleAccounts.mockResolvedValue(idle([available], 21))
+    const wrapper = await mountPanel()
+    api.listIdleAccounts.mockImplementation(async ({ page }: { page: number }) => idle(page > 1 ? [] : [available], 20))
+    await wrapper.get('[data-testid="next"]').trigger('click')
+    await flushPromises()
+    expect(api.listIdleAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }))
+    expect(wrapper.findAll('[data-testid="seat-account-row"]')).toHaveLength(1)
+  })
+
+  it('moves an ungrouped account only after confirmation, then refreshes list and overview', async () => {
     api.moveToSeatPool.mockResolvedValue({ account_id: 7, group_id: 1 })
+    api.listIdleAccounts.mockResolvedValue(idle([free]))
     const wrapper = await mountPanel()
     const button = wrapper.get('[data-testid="seat-move"]')
     expect(button.attributes('disabled')).toBeDefined()
 
-    await wrapper.get('[data-testid="seat-ungrouped"] select').setValue('premium')
+    await wrapper.get('[data-testid="seat-move-tier"]').setValue('premium')
     await button.trigger('click')
-    expect(api.moveToSeatPool).not.toHaveBeenCalled()
-
     await wrapper.get('[data-testid="no"]').trigger('click')
     expect(api.moveToSeatPool).not.toHaveBeenCalled()
 
-    api.getSeatPool.mockResolvedValue(pool({ ungrouped: [] }))
+    api.listIdleAccounts.mockResolvedValue(idle([]))
     await button.trigger('click')
     await wrapper.get('[data-testid="ok"]').trigger('click')
     await flushPromises()
 
     expect(api.moveToSeatPool).toHaveBeenCalledWith(7, 'premium')
     expect(api.getSeatPool).toHaveBeenCalledTimes(2)
-    expect(wrapper.find('[data-testid="seat-move"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="seat-list-empty"]').exists()).toBe(true)
   })
 
   it('confirms before switching to on; cancel leaves the mode unchanged', async () => {
@@ -245,25 +314,22 @@ describe('SeatPoolPanel', () => {
     expect(second.text()).toContain('#5')
   })
 
-  it('keeps the rest of the page working when the seat pool fails to load', async () => {
+  it('shows load errors in place and recovers on retry', async () => {
     api.getSeatPool.mockRejectedValue({ message: 'boom' })
-    api.getOpsOverview.mockResolvedValue({
-      accounts: { total: 8, active: 6, error: 1, disabled: 1, idle_7d: 2, idle_ratio: 0.25 },
-      expiring_soon: 2,
-    })
-    api.listExpiring.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
-    const wrapper = mount(ExpiringSubscriptionsView, { global: { stubs } })
-    await flushPromises()
-
+    api.listIdleAccounts.mockRejectedValue({ message: 'list down' })
+    const wrapper = await mountPanel()
     expect(wrapper.get('[data-testid="seat-load-error"]').text()).toContain('boom')
-    expect(wrapper.find('[data-testid="card-accounts"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="expiring-empty"]').exists()).toBe(true)
     expect(showError).not.toHaveBeenCalled()
 
     api.getSeatPool.mockResolvedValue(pool())
     await wrapper.get('[data-testid="seat-load-error"] button').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="seat-load-error"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="seat-tier-standard"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="seat-list-error"]').text()).toContain('list down')
+
+    api.listIdleAccounts.mockResolvedValue(idle([available]))
+    await wrapper.get('[data-testid="seat-list-error"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="seat-account-row"]')).toHaveLength(1)
   })
 })

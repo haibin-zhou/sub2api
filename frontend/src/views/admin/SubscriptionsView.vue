@@ -1372,12 +1372,17 @@ const handleAssignSubscription = async () => {
       }
       return
     }
-    await adminAPI.subscriptions.assign({
+    const assigned = await adminAPI.subscriptions.assign({
       user_id: assignForm.user_id!,
       group_id: assignForm.group_id,
       validity_days: assignForm.validity_days
     })
-    appStore.showSuccess(t('admin.subscriptions.subscriptionAssigned'))
+    const retired = assigned?.placeholder_retirement
+    const done = [t('admin.subscriptions.subscriptionAssigned')]
+    if (retired?.revoked_subscription_ids.length) done.push(t('admin.subscriptions.placeholderRevoked', { name: retired.group_name }))
+    if (retired?.moved_key_count) done.push(t('admin.subscriptions.placeholderKeysMoved', { count: retired.moved_key_count }))
+    appStore.showSuccess(done.join(t('admin.subscriptions.placeholderSeparator')))
+    if (retired?.hold_reason) appStore.showWarning(t('admin.subscriptions.placeholderHeld', { name: retired.group_name }), 10000)
     submitting.value = false
     closeAssignModal()
     loadSubscriptions()

@@ -1122,6 +1122,94 @@ func insertProvisionRows(ctx context.Context, c *dbent.Client, in service.SeatPr
 	return nil
 }
 
+// RetirePlaceholder 锁顺序与 provisionSeatTx 一致：用户 → 订阅 → Key。
+func (r *seatPoolRepository) RetirePlaceholder(ctx context.Context, userID, seatGroupID int64, createdBefore *time.Time) (service.PlaceholderRetirement, error) {
+	var res service.PlaceholderRetirement
+	err := r.inTx(ctx, func(tx *sql.Tx) error {
+		res = service.PlaceholderRetirement{RevokedSubscriptionIDs: []int64{}} // 重试时重新统计
+		return retirePlaceholderTx(ctx, tx, userID, seatGroupID, createdBefore, &res)
+	})
+	if err != nil {
+		return service.PlaceholderRetirement{}, err
+	}
+	return res, nil
+}
+
+func retirePlaceholderTx(ctx context.Context, tx *sql.Tx, userID, seatGroupID int64, createdBefore *time.Time, res *service.PlaceholderRetirement) error {
+	if _, err := seatScanIDs(ctx, tx, `SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`, userID); err != nil {
+		return err
+	}
+	seats, err := querySeatGroups(ctx, tx, `WHERE id = $1 AND deleted_at IS NULL`, seatGroupID)
+	if err != nil || len(seats) != 1 {
+		return err
+	}
+	name, ok := service.PlaceholderNameOfSeatGroup(seats[0].name)
+	if !ok || !service.UsableSeatGroup(seats[0].name, seats[0].status, seats[0].subType, name) {
+		return nil
+	}
+	active, err := seatScanIDs(ctx, tx, `SELECT id FROM user_subscriptions WHERE user_id = $1 AND group_id = $2
+		AND deleted_at IS NULL AND status = 'active' AND expires_at > NOW()`, userID, seatGroupID)
+	if err != nil || len(active) == 0 {
+		return err
+	}
+	// 绑有账号的同名分组能正常使用，不是占位分组。
+	groups, err := seatScanIDs(ctx, tx, `SELECT g.id FROM groups g WHERE btrim(g.name) = $1 AND g.deleted_at IS NULL
+		AND g.subscription_type = 'subscription' AND g.id <> $2
+		AND NOT EXISTS (SELECT 1 FROM account_groups ag WHERE ag.group_id = g.id) ORDER BY g.id`, name, seatGroupID)
+	if err != nil || len(groups) == 0 {
+		return err
+	}
+	res.GroupName, res.GroupIDs = name, groups
+
+	type row struct {
+		id      int64
+		notes   string
+		created time.Time
+	}
+	var subs []row
+	if err := seatScan(ctx, tx, func(rows *sql.Rows) error {
+		var s row
+		if err := rows.Scan(&s.id, &s.notes, &s.created); err != nil {
+			return err
+		}
+		subs = append(subs, s)
+		return nil
+	}, `SELECT id, COALESCE(notes, ''), created_at FROM user_subscriptions
+		WHERE user_id = $1 AND group_id = ANY($2) AND deleted_at IS NULL ORDER BY id FOR UPDATE`, userID, pq.Array(groups)); err != nil {
+		return err
+	}
+	for _, s := range subs {
+		if createdBefore != nil && !s.created.Before(*createdBefore) {
+			continue
+		}
+		if service.PaymentOrderNoteCount(s.notes) > 1 {
+			res.HoldReason = service.PlaceholderHoldMultipleOrders
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE user_subscriptions SET deleted_at = NOW(), updated_at = NOW(),
+			notes = btrim(COALESCE(notes, '') || E'\n' || $2, E'\n') WHERE id = $1`,
+			s.id, "auto revoked: replaced by seat group "+strconv.FormatInt(seatGroupID, 10)); err != nil {
+			return err
+		}
+		res.RevokedSubscriptionIDs = append(res.RevokedSubscriptionIDs, s.id)
+	}
+	// 占位分组没有账号，绑在上面的 Key 本来就不可用，一律改到专属分组。
+	if err := seatScan(ctx, tx, func(rows *sql.Rows) error {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return err
+		}
+		res.MovedKeys = append(res.MovedKeys, key)
+		return nil
+	}, `UPDATE api_keys SET group_id = $3, updated_at = NOW()
+		WHERE user_id = $1 AND group_id = ANY($2) AND deleted_at IS NULL RETURNING key`,
+		userID, pq.Array(groups), seatGroupID); err != nil {
+		return err
+	}
+	res.MovedKeyCount = len(res.MovedKeys)
+	return nil
+}
+
 func (r *seatPoolRepository) ProvisioningGroups(ctx context.Context, groupIDs []int64) (map[int64]bool, error) {
 	// 续费待补须已有生效订阅；仅到期被回收、尚未续费的不算准备中。
 	ids, err := seatScanIDs(ctx, r.db, `SELECT DISTINCT r.group_id FROM seat_reclaims r
@@ -1190,27 +1278,30 @@ func (r *seatPoolRepository) MoveToPool(ctx context.Context, accountID int64, ti
 
 // ---------- 页面 ----------
 
-func (r *seatPoolRepository) Overview(ctx context.Context, now time.Time) (*service.SeatPoolOverview, error) {
-	out := &service.SeatPoolOverview{
-		Tiers:     []service.SeatPoolTier{},
-		Accounts:  []service.SeatPoolAccount{},
-		Ungrouped: []service.SeatUngroupedAccount{},
-		Pending:   []service.SeatPending{},
-		Records:   []service.SeatRecord{},
+// loadIdle 读取两个档位的空闲池概况与全部闲置账号。
+func (r *seatPoolRepository) loadIdle(ctx context.Context, now time.Time) ([]service.SeatPoolTier, []service.SeatIdleAccount, error) {
+	tiers := []service.SeatPoolTier{}
+	idle := []service.SeatIdleAccount{}
+	add := func(a *seatAccount, tier, state, reason string) {
+		idle = append(idle, service.SeatIdleAccount{
+			ID: a.account.ID, Name: a.account.Name, Tier: tier, State: state, Notes: *a.account.Notes, Reason: reason,
+			Usage7dPercent: service.SeatUsage7dPercent(a.account.Extra, now),
+			EnteredAt:      seatTimePtr(a.enteredAt),
+		})
 	}
 	for _, tier := range service.SeatTiers {
 		item := service.SeatPoolTier{Tier: tier, GroupName: service.IdleGroupName(tier)}
-		idle, problem, err := findIdleGroup(ctx, r.db, tier)
+		group, problem, err := findIdleGroup(ctx, r.db, tier)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		item.Problem = problem
-		if idle != nil {
-			id := idle.id
+		if group != nil {
+			id := group.id
 			item.GroupID = &id
 			accounts, err := queryPoolAccounts(ctx, r.db, id)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			for i := range accounts {
 				a := &accounts[i]
@@ -1218,33 +1309,92 @@ func (r *seatPoolRepository) Overview(ctx context.Context, now time.Time) (*serv
 				if reason == "" && problem != "" {
 					reason = service.SeatReasonUnschedulable
 				}
-				out.Accounts = append(out.Accounts, service.SeatPoolAccount{
-					ID: a.account.ID, Name: a.account.Name, Tier: tier, Notes: *a.account.Notes,
-					Available: reason == "", Reason: reason,
-					Usage7dPercent: service.SeatUsage7dPercent(a.account.Extra, now),
-					EnteredAt:      seatTimePtr(a.enteredAt),
-				})
+				state := service.SeatIdleStateUnavailable
 				item.Total++
 				if reason == "" {
+					state = service.SeatIdleStateAvailable
 					item.Available++
 				}
+				add(a, tier, state, reason)
 			}
 		}
-		out.Tiers = append(out.Tiers, item)
+		tiers = append(tiers, item)
 	}
 
 	ungrouped, err := querySeatAccounts(ctx, r.db, "NULL::timestamptz",
 		`accounts a WHERE a.deleted_at IS NULL AND a.platform = $1
 		 AND NOT EXISTS (SELECT 1 FROM account_groups ag WHERE ag.account_id = a.id) ORDER BY a.id`, service.PlatformAnthropic)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i := range ungrouped {
 		a := &ungrouped[i]
-		reason := service.SeatAccountUnavailableReason(&a.account, a.hasProxy, a.groupCount, now)
-		out.Ungrouped = append(out.Ungrouped, service.SeatUngroupedAccount{
-			ID: a.account.ID, Name: a.account.Name, Notes: *a.account.Notes, Available: reason == "", Reason: reason,
-		})
+		add(a, "", service.SeatIdleStateUngrouped, service.SeatAccountUnavailableReason(&a.account, a.hasProxy, a.groupCount, now))
+	}
+	return tiers, idle, nil
+}
+
+func (r *seatPoolRepository) ListIdleAccounts(ctx context.Context, now time.Time) ([]service.SeatIdleAccount, error) {
+	_, idle, err := r.loadIdle(ctx, now)
+	return idle, err
+}
+
+// overviewSummary 账号按「使用中 / 闲置」归类，每个账号只计一次。
+func (r *seatPoolRepository) overviewSummary(ctx context.Context, now time.Time, tiers []service.SeatPoolTier, idle []service.SeatIdleAccount) (service.SeatPoolSummary, error) {
+	var out service.SeatPoolSummary
+	seen := map[int64]bool{}
+	for i := range idle {
+		if seen[idle[i].ID] {
+			continue
+		}
+		seen[idle[i].ID] = true
+		switch idle[i].State {
+		case service.SeatIdleStateAvailable:
+			out.Available++
+		case service.SeatIdleStateUnavailable:
+			out.Unavailable++
+		default:
+			out.Ungrouped++
+		}
+	}
+	idleIDs := []int64{}
+	for _, t := range tiers {
+		if t.GroupID != nil {
+			idleIDs = append(idleIDs, *t.GroupID)
+		}
+	}
+	candidates, err := r.ListReclaimCandidates(ctx, now)
+	if err != nil {
+		return out, err
+	}
+	expiredIDs := []int64{}
+	for _, g := range candidates {
+		if _, ok := service.SeatTierOfGroupName(g.Name); ok {
+			expiredIDs = append(expiredIDs, g.ID)
+		}
+	}
+	err = r.db.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE EXISTS (
+				SELECT 1 FROM account_groups ag WHERE ag.account_id = a.id AND ag.group_id = ANY($3)))
+		FROM accounts a WHERE a.deleted_at IS NULL AND a.platform = $1
+		  AND EXISTS (SELECT 1 FROM account_groups ag WHERE ag.account_id = a.id)
+		  AND NOT EXISTS (SELECT 1 FROM account_groups ag WHERE ag.account_id = a.id AND ag.group_id = ANY($2))`,
+		service.PlatformAnthropic, pq.Array(idleIDs), pq.Array(expiredIDs)).Scan(&out.InUse, &out.Expired)
+	out.Total = out.InUse + out.Available + out.Unavailable + out.Ungrouped
+	return out, err
+}
+
+func (r *seatPoolRepository) Overview(ctx context.Context, now time.Time) (*service.SeatPoolOverview, error) {
+	tiers, idle, err := r.loadIdle(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	out := &service.SeatPoolOverview{
+		Tiers:   tiers,
+		Pending: []service.SeatPending{},
+		Records: []service.SeatRecord{},
+	}
+	if out.Summary, err = r.overviewSummary(ctx, now, tiers, idle); err != nil {
+		return nil, err
 	}
 
 	if err := r.overviewPending(ctx, now, out); err != nil {

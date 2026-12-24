@@ -290,3 +290,52 @@ func TestSeatProvisionSwitch(t *testing.T) {
 	var nilSvc *SeatPoolService
 	require.False(t, nilSvc.ProvisioningGroups(ctx, []int64{1})[1])
 }
+
+type seatIdleRepoStub struct {
+	SeatPoolRepository
+	list []SeatIdleAccount
+}
+
+func (s seatIdleRepoStub) ListIdleAccounts(context.Context, time.Time) ([]SeatIdleAccount, error) {
+	return s.list, nil
+}
+
+func TestListIdleAccountsFiltersSortsAndPages(t *testing.T) {
+	usage := func(v float64) *float64 { return &v }
+	svc := NewSeatPoolService(seatIdleRepoStub{list: []SeatIdleAccount{
+		{ID: 1, Name: "free@x.com", State: SeatIdleStateUngrouped, Notes: "Premium / Someone"},
+		{ID: 2, Name: "broken@x.com", Tier: SeatTierStandard, State: SeatIdleStateUnavailable, Reason: SeatReasonNoProxy},
+		{ID: 3, Name: "p@x.com", Tier: SeatTierPremium, State: SeatIdleStateAvailable, Usage7dPercent: usage(1)},
+		{ID: 4, Name: "unknown@x.com", Tier: SeatTierStandard, State: SeatIdleStateAvailable},
+		{ID: 5, Name: "high@x.com", Tier: SeatTierStandard, State: SeatIdleStateAvailable, Usage7dPercent: usage(80)},
+		{ID: 6, Name: "low@x.com", Tier: SeatTierStandard, State: SeatIdleStateAvailable, Usage7dPercent: usage(20)},
+	}}, nil)
+	run := func(f SeatIdleFilter, page, size int) ([]int64, int) {
+		out, total, err := svc.ListIdleAccounts(context.Background(), f, page, size)
+		require.NoError(t, err)
+		require.NotNil(t, out)
+		ids := []int64{}
+		for _, a := range out {
+			ids = append(ids, a.ID)
+		}
+		return ids, total
+	}
+	for _, tc := range []struct {
+		filter     SeatIdleFilter
+		page, size int
+		want       []int64
+		total      int
+	}{
+		{SeatIdleFilter{}, 1, 20, []int64{6, 5, 4, 3, 2, 1}, 6},
+		{SeatIdleFilter{}, 2, 4, []int64{2, 1}, 6},
+		{SeatIdleFilter{}, 3, 4, []int64{}, 6},
+		{SeatIdleFilter{}, int(^uint(0) >> 1), 1000, []int64{}, 6},
+		{SeatIdleFilter{State: SeatIdleStateAvailable, Tier: SeatTierStandard}, 1, 2, []int64{6, 5}, 3},
+		{SeatIdleFilter{Search: " SOMEONE "}, 1, 20, []int64{1}, 1},
+		{SeatIdleFilter{Search: "5"}, 1, 20, []int64{5}, 1},
+	} {
+		ids, total := run(tc.filter, tc.page, tc.size)
+		require.Equal(t, tc.want, ids, "%+v", tc)
+		require.Equal(t, tc.total, total)
+	}
+}

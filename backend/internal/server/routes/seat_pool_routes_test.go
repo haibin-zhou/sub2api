@@ -43,8 +43,16 @@ type seatRouteRepo struct{ service.SeatPoolRepository }
 
 func (seatRouteRepo) Overview(context.Context, time.Time) (*service.SeatPoolOverview, error) {
 	return &service.SeatPoolOverview{
-		Tiers: []service.SeatPoolTier{}, Accounts: []service.SeatPoolAccount{}, Ungrouped: []service.SeatUngroupedAccount{},
+		Tiers:   []service.SeatPoolTier{},
 		Pending: []service.SeatPending{}, Records: []service.SeatRecord{},
+	}, nil
+}
+
+func (seatRouteRepo) ListIdleAccounts(context.Context, time.Time) ([]service.SeatIdleAccount, error) {
+	return []service.SeatIdleAccount{
+		{ID: 1, Name: "a@x.com", Tier: "standard", State: "available"},
+		{ID: 2, Name: "b@x.com", Tier: "premium", State: "available"},
+		{ID: 3, Name: "c@x.com", State: "ungrouped"},
 	}, nil
 }
 
@@ -70,9 +78,22 @@ func TestSeatPoolRoutes(t *testing.T) {
 
 	code, body := call(service.RoleAdmin, http.MethodGet, "", "")
 	require.Equal(t, http.StatusOK, code)
-	require.Contains(t, body, `"mode":"off","can_change_mode":true,"provision_enabled":false,"tiers":[],"accounts":[],"ungrouped":[],"pending":[],"records":[]`)
+	require.Contains(t, body, `"mode":"off","can_change_mode":true,"provision_enabled":false,"summary":{"total":0,"in_use":0,"expired":0,"available":0,"unavailable":0,"ungrouped":0},"tiers":[],"pending":[],"records":[]`)
 	_, body = call(service.RoleOperator, http.MethodGet, "", "")
 	require.Contains(t, body, `"can_change_mode":false`)
+
+	code, body = call(service.RoleOperator, http.MethodGet, "/accounts?page=2&page_size=2", "")
+	require.Equal(t, http.StatusOK, code)
+	require.Contains(t, body, `"id":3`)
+	require.NotContains(t, body, `"id":1,`)
+	require.Contains(t, body, `"total":3,"page":2,"page_size":2,"pages":2`)
+	_, body = call(service.RoleAdmin, http.MethodGet, "/accounts?state=available&tier=premium&search=B@x", "")
+	require.Contains(t, body, `"id":2`)
+	require.Contains(t, body, `"total":1`)
+	for _, bad := range []string{"state=gone", "tier=gold"} {
+		code, _ = call(service.RoleAdmin, http.MethodGet, "/accounts?"+bad, "")
+		require.Equalf(t, http.StatusBadRequest, code, bad)
+	}
 
 	code, _ = call(service.RoleOperator, http.MethodPut, "/mode", `{"mode":"on"}`)
 	require.Equal(t, http.StatusForbidden, code)

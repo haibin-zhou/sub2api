@@ -31,6 +31,7 @@ func TestOperatorRouteAllowed(t *testing.T) {
 		"GET /api/v1/admin/groups/:id/subscriptions",
 		"GET /api/v1/admin/subscriptions",
 		"GET /api/v1/admin/subscriptions/ops/seat-pool",
+		"GET /api/v1/admin/subscriptions/ops/seat-pool/accounts",
 		"POST /api/v1/admin/subscriptions/ops/seat-pool/accounts/:id",
 		"POST /api/v1/admin/subscriptions/assign",
 		"POST /api/v1/admin/subscriptions/:id/revoke",

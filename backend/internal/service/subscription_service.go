@@ -534,13 +534,19 @@ func (s *SubscriptionService) assignSubscriptionWithReuse(ctx context.Context, i
 			}
 			s.maybeInvalidateAssignmentCaches(input.UserID, input.GroupID, false)
 			renewed, getErr := s.userSubRepo.GetByID(ctx, sub.ID)
-			return renewed, true, getErr
+			if getErr != nil {
+				return nil, true, getErr
+			}
+			renewed.PlaceholderRetirement = s.seatPool.RetirePlaceholder(ctx, input.UserID, group, nil)
+			return renewed, true, nil
 		}
 		if conflictReason, conflict := detectAssignSemanticConflict(sub, input); conflict {
 			return nil, false, ErrSubscriptionAssignConflict.WithMetadata(map[string]string{
 				"conflict_reason": conflictReason,
 			})
 		}
+		// 重复提交时补做上次未完成的收尾；分配之后才出现的占位订阅属于新的付款，不动。
+		sub.PlaceholderRetirement = s.seatPool.RetirePlaceholder(ctx, input.UserID, group, &sub.AssignedAt)
 		return sub, true, nil
 	}
 
@@ -560,6 +566,7 @@ func (s *SubscriptionService) assignSubscriptionWithReuse(ctx context.Context, i
 		}()
 	}
 
+	sub.PlaceholderRetirement = s.seatPool.RetirePlaceholder(ctx, input.UserID, group, nil)
 	return sub, false, nil
 }
 

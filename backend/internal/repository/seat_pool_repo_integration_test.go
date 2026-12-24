@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -212,8 +213,19 @@ func TestSeatPoolReclaimBasic(t *testing.T) {
 	key := &service.APIKey{UserID: u.ID, Key: e.unique("sk"), Name: "k", GroupID: &g.ID}
 	mustCreateApiKey(t, e.client, key)
 	outboxBefore := e.scalar(`SELECT COALESCE(MAX(id), 0) FROM scheduler_outbox`)
+	e.seat("Standard", 1, time.Hour) // 未到期，不计入「已到期未回收」
+	before, err := e.svc.Overview(e.ctx)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, before.Summary.Expired, 2)
 
 	e.reclaim()
+
+	after, err := e.svc.Overview(e.ctx)
+	require.NoError(t, err)
+	require.Equal(t, before.Summary.Total, after.Summary.Total)
+	require.Equal(t, before.Summary.Expired-2, after.Summary.Expired)
+	require.Equal(t, before.Summary.InUse-2, after.Summary.InUse)
+	require.Equal(t, before.Summary.Available+2, after.Summary.Available)
 
 	require.Empty(t, e.accountsOf(g.ID))
 	require.Equal(t, ids, e.accountsOf(e.idle["standard"].ID))
@@ -558,9 +570,17 @@ func TestSeatPoolPickOrderAndSkips(t *testing.T) {
 	require.Equal(t, 3, o.Tiers[1].Available)
 	require.Equal(t, 12, o.Tiers[1].Total)
 	reasons := map[int64]string{}
-	for _, a := range o.Accounts {
+	idle, _, err := e.svc.ListIdleAccounts(e.ctx, service.SeatIdleFilter{Tier: "premium"}, 1, 1000)
+	require.NoError(t, err)
+	order := []int64{}
+	for _, a := range idle {
 		reasons[a.ID] = a.Reason
+		if a.State == service.SeatIdleStateAvailable {
+			order = append(order, a.ID)
+		}
 	}
+	require.Len(t, idle, 12)
+	require.Equal(t, []int64{low, high}, order[:2], "list order equals allocation order")
 	require.Equal(t, []string{"auth_error", "disabled", "auth_error", "unschedulable", "no_proxy", "rate_limited", "rate_limited", "temp_unavailable", "unschedulable"},
 		func() (out []string) {
 			for _, id := range append([]int64{ids[0]}, bad...) {
@@ -622,7 +642,18 @@ func TestSeatPoolMoveToPool(t *testing.T) {
 	free := e.account(nil)
 	o, err := e.svc.Overview(e.ctx)
 	require.NoError(t, err)
-	require.True(t, slices.ContainsFunc(o.Ungrouped, func(a service.SeatUngroupedAccount) bool { return a.ID == free && a.Available }))
+	require.Positive(t, o.Summary.Ungrouped)
+	before := o.Summary
+	list := func(f service.SeatIdleFilter) []service.SeatIdleAccount {
+		f.Search = strconv.FormatInt(free, 10)
+		out, _, err := e.svc.ListIdleAccounts(e.ctx, f, 1, 1000)
+		require.NoError(t, err)
+		return slices.DeleteFunc(out, func(a service.SeatIdleAccount) bool { return a.ID != free })
+	}
+	got := list(service.SeatIdleFilter{State: service.SeatIdleStateUngrouped})
+	require.Len(t, got, 1)
+	require.Empty(t, got[0].Reason)
+	require.Empty(t, got[0].Tier)
 
 	groupID, err := e.svc.MoveToPool(e.ctx, free, "premium")
 	require.NoError(t, err)
@@ -644,12 +675,17 @@ func TestSeatPoolMoveToPool(t *testing.T) {
 	require.NoError(t, err)
 	require.NotContains(t, string(raw), "super-secret-token")
 	require.NotContains(t, string(raw), "proxy-secret")
-	require.NotContains(t, string(raw), "null,\"ungrouped")
-	for _, a := range o.Accounts {
-		if a.ID == free {
-			require.NotNil(t, a.EnteredAt)
-		}
-	}
+	require.Equal(t, before.Ungrouped-1, o.Summary.Ungrouped)
+	require.Equal(t, before.Available+1, o.Summary.Available)
+	require.Equal(t, before.Total, o.Summary.Total, "openai accounts are not counted")
+	require.Empty(t, list(service.SeatIdleFilter{State: service.SeatIdleStateUngrouped}))
+	got = list(service.SeatIdleFilter{State: service.SeatIdleStateAvailable, Tier: "premium"})
+	require.Len(t, got, 1)
+	require.NotNil(t, got[0].EnteredAt)
+	raw, err = json.Marshal(got)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "super-secret-token")
+	require.NotContains(t, string(raw), "proxy-secret")
 }
 
 func TestSeatPoolConcurrentLastAccount(t *testing.T) {

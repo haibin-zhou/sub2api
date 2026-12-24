@@ -8,7 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// SeatPoolHandler 闲置账号池（到期提醒页「席位池」区块）。
+// SeatPoolHandler 闲置账号池（后台「闲置账号」页）。
 type SeatPoolHandler struct {
 	svc *service.SeatPoolService
 }
@@ -27,6 +27,20 @@ func (h *SeatPoolHandler) Overview(c *gin.Context) {
 	}
 	out.CanChangeMode = !callerIsOperator(c)
 	response.Success(c, out)
+}
+
+// ListAccounts 分页查询闲置账号。
+// GET /api/v1/admin/subscriptions/ops/seat-pool/accounts?page=&page_size=&state=&tier=&search=
+func (h *SeatPoolHandler) ListAccounts(c *gin.Context) {
+	page, pageSize := response.ParsePagination(c)
+	items, total, err := h.svc.ListIdleAccounts(c.Request.Context(), service.SeatIdleFilter{
+		State: c.Query("state"), Tier: c.Query("tier"), Search: c.Query("search"),
+	}, page, pageSize)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Paginated(c, items, int64(total), page, pageSize)
 }
 
 type seatPoolModeRequest struct {

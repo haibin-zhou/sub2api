@@ -207,14 +207,19 @@ func RankSeatCandidates(c []SeatPoolCandidate, originals map[int64]bool) {
 		if originals[a.AccountID] != originals[b.AccountID] {
 			return originals[a.AccountID]
 		}
-		if (a.Usage7d == nil) != (b.Usage7d == nil) {
-			return a.Usage7d != nil
-		}
-		if a.Usage7d != nil && *a.Usage7d != *b.Usage7d {
-			return *a.Usage7d < *b.Usage7d
-		}
-		return a.AccountID < b.AccountID
+		return seatUsageLess(a.Usage7d, b.Usage7d, a.AccountID, b.AccountID)
 	})
+}
+
+// seatUsageLess 7 天使用率从低到高，未知排最后，相同按 ID。
+func seatUsageLess(a, b *float64, aID, bID int64) bool {
+	if (a == nil) != (b == nil) {
+		return a != nil
+	}
+	if a != nil && *a != *b {
+		return *a < *b
+	}
+	return aID < bID
 }
 
 // SeatOpenRow 一条待补席位。
@@ -289,25 +294,66 @@ type SeatPoolTier struct {
 	Available int    `json:"available"`
 }
 
-// SeatPoolAccount 池内账号（不含任何凭证）。
-type SeatPoolAccount struct {
+// 闲置账号状态：可分配（池中且健康）、暂不可分配（池中但有问题）、未入池（没有任何分组）。
+const (
+	SeatIdleStateAvailable   = "available"
+	SeatIdleStateUnavailable = "unavailable"
+	SeatIdleStateUngrouped   = "ungrouped"
+)
+
+// SeatIdleAccount 闲置账号（不含任何凭证）。未入池的账号 Tier 为空，Reason 仍说明能否直接使用。
+type SeatIdleAccount struct {
 	ID             int64      `json:"id"`
 	Name           string     `json:"name"`
 	Tier           string     `json:"tier"`
+	State          string     `json:"state"`
 	Notes          string     `json:"notes"`
-	Available      bool       `json:"available"`
 	Reason         string     `json:"reason"`
 	Usage7dPercent *float64   `json:"usage_7d_percent"`
 	EnteredAt      *time.Time `json:"entered_at"`
 }
 
-// SeatUngroupedAccount 未绑定任何分组的 Anthropic 账号。
-type SeatUngroupedAccount struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Notes     string `json:"notes"`
-	Available bool   `json:"available"`
-	Reason    string `json:"reason"`
+// SeatIdleFilter 闲置账号列表筛选；空值表示不限。
+type SeatIdleFilter struct {
+	State  string
+	Tier   string
+	Search string
+}
+
+func (f SeatIdleFilter) match(a *SeatIdleAccount) bool {
+	if (f.State != "" && a.State != f.State) || (f.Tier != "" && a.Tier != f.Tier) {
+		return false
+	}
+	q := strings.ToLower(strings.TrimSpace(f.Search))
+	return q == "" || strings.Contains(strings.ToLower(a.Name), q) ||
+		strings.Contains(strings.ToLower(a.Notes), q) || strconv.FormatInt(a.ID, 10) == q
+}
+
+// SortSeatIdleAccounts 可分配的在前，其次暂不可分配、未入池；同状态按档位，
+// 档位内与 RankSeatCandidates 一致，即页面顺序就是系统分配的先后（原账号优先除外）。
+func SortSeatIdleAccounts(list []SeatIdleAccount) {
+	states := map[string]int{SeatIdleStateAvailable: 0, SeatIdleStateUnavailable: 1, SeatIdleStateUngrouped: 2}
+	tiers := map[string]int{SeatTierStandard: 0, SeatTierPremium: 1}
+	sort.SliceStable(list, func(i, j int) bool {
+		a, b := &list[i], &list[j]
+		if a.State != b.State {
+			return states[a.State] < states[b.State]
+		}
+		if a.Tier != b.Tier {
+			return tiers[a.Tier] < tiers[b.Tier]
+		}
+		return seatUsageLess(a.Usage7dPercent, b.Usage7dPercent, a.ID, b.ID)
+	})
+}
+
+// SeatPoolSummary 号池总览：Total = 使用中 + 闲置（可分配 + 暂不可分配 + 未入池）。
+type SeatPoolSummary struct {
+	Total       int `json:"total"`
+	InUse       int `json:"in_use"`
+	Expired     int `json:"expired"` // 使用中的账号里，客户订阅已到期、尚未回收的
+	Available   int `json:"available"`
+	Unavailable int `json:"unavailable"`
+	Ungrouped   int `json:"ungrouped"`
 }
 
 // SeatPending 待补席位（分组仍有有效订阅）。
@@ -341,14 +387,13 @@ type SeatRecord struct {
 
 // SeatPoolOverview 席位池页面数据。数组字段永不为 null。
 type SeatPoolOverview struct {
-	Mode             string                 `json:"mode"`
-	CanChangeMode    bool                   `json:"can_change_mode"`
-	ProvisionEnabled bool                   `json:"provision_enabled"`
-	Tiers            []SeatPoolTier         `json:"tiers"`
-	Accounts         []SeatPoolAccount      `json:"accounts"`
-	Ungrouped        []SeatUngroupedAccount `json:"ungrouped"`
-	Pending          []SeatPending          `json:"pending"`
-	Records          []SeatRecord           `json:"records"`
+	Mode             string          `json:"mode"`
+	CanChangeMode    bool            `json:"can_change_mode"`
+	ProvisionEnabled bool            `json:"provision_enabled"`
+	Summary          SeatPoolSummary `json:"summary"`
+	Tiers            []SeatPoolTier  `json:"tiers"`
+	Pending          []SeatPending   `json:"pending"`
+	Records          []SeatRecord    `json:"records"`
 }
 
 // SeatPoolRepository 每个写方法是单个数据库事务（锁顺序：分组 → 订阅 → 记录 → 账号/绑定），
@@ -363,9 +408,43 @@ type SeatPoolRepository interface {
 	AllocateGroup(ctx context.Context, groupID int64, now time.Time) (SeatAllocateResult, error)
 	// ProvisionSeat 单事务完成专属分组、订单指向、待补记录与 Key 迁移。
 	ProvisionSeat(ctx context.Context, in SeatProvisionInput) (SeatProvisionResult, error)
+	// RetirePlaceholder 客户已有专属席位订阅后，撤销其同档占位订阅并把占位分组上的 Key 改到专属分组。
+	// createdBefore 非 nil 时只撤销在此之前创建的占位订阅。
+	RetirePlaceholder(ctx context.Context, userID, seatGroupID int64, createdBefore *time.Time) (PlaceholderRetirement, error)
 	// ProvisioningGroups 返回其中仍在等待账号的分组（新开通，或已续费待补号）。
 	ProvisioningGroups(ctx context.Context, groupIDs []int64) (map[int64]bool, error)
 	// MoveToPool 把无任何分组的 Anthropic 账号绑到档位空闲池，返回空闲池分组 ID。
 	MoveToPool(ctx context.Context, accountID int64, tier string) (int64, error)
 	Overview(ctx context.Context, now time.Time) (*SeatPoolOverview, error)
+	// ListIdleAccounts 全部闲置账号：两个空闲池内的，以及没有任何分组的 Anthropic 账号。
+	ListIdleAccounts(ctx context.Context, now time.Time) ([]SeatIdleAccount, error)
+}
+
+// PlaceholderHoldMultipleOrders 占位订阅记有多笔付款，可能还有未开通的席位，须人工核对后撤销。
+const PlaceholderHoldMultipleOrders = "multiple_orders"
+
+// PlaceholderRetirement 占位订阅的自动撤销结果。
+type PlaceholderRetirement struct {
+	RevokedSubscriptionIDs []int64  `json:"revoked_subscription_ids"`
+	GroupName              string   `json:"group_name"`
+	MovedKeyCount          int      `json:"moved_key_count"`
+	HoldReason             string   `json:"hold_reason,omitempty"`
+	GroupIDs               []int64  `json:"-"`
+	MovedKeys              []string `json:"-"`
+}
+
+// PlaceholderNameOfSeatGroup 专属席位分组对应的占位分组名，如「Standard:<邮箱>」→「Standard」。
+func PlaceholderNameOfSeatGroup(name string) (string, bool) {
+	if _, ok := SeatTierOfGroupName(name); !ok {
+		return "", false
+	}
+	plan, _, _ := strings.Cut(strings.TrimSpace(name), ":")
+	return plan, true
+}
+
+var paymentOrderNotePattern = regexp.MustCompile(`(?m)^\s*payment order [0-9]+\s*$`)
+
+// PaymentOrderNoteCount 订阅备注中记录的付款订单数。
+func PaymentOrderNoteCount(notes string) int {
+	return len(paymentOrderNotePattern.FindAllString(notes, -1))
 }

@@ -701,6 +701,7 @@ func registerSubscriptionRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		subscriptions.GET("/ops/overview", h.Admin.Subscription.OpsOverview)
 		subscriptions.GET("/ops/expiring", h.Admin.Subscription.ListExpiring)
 		subscriptions.GET("/ops/seat-pool", h.Admin.SeatPool.Overview)
+		subscriptions.GET("/ops/seat-pool/accounts", h.Admin.SeatPool.ListAccounts)
 		subscriptions.PUT("/ops/seat-pool/mode", h.Admin.SeatPool.SetMode)
 		subscriptions.PUT("/ops/seat-pool/provision", h.Admin.SeatPool.SetProvision)
 		subscriptions.POST("/ops/seat-pool/accounts/:id", h.Admin.SeatPool.MoveAccount)

@@ -305,18 +305,37 @@ export interface SeatPoolTier {
   available: number
 }
 
-export interface SeatPoolUngroupedAccount {
+/** available = 池中可分配；unavailable = 池中但有问题；ungrouped = 未入池 */
+export type SeatIdleState = 'available' | 'unavailable' | 'ungrouped'
+
+export interface SeatIdleAccount {
   id: number
   name: string
+  /** 未入池的账号没有档位 */
+  tier: SeatTier | ''
+  state: SeatIdleState
   notes: string
-  available: boolean
   reason: SeatUnavailableReason
-}
-
-export interface SeatPoolAccount extends SeatPoolUngroupedAccount {
-  tier: SeatTier
   usage_7d_percent: number | null
   entered_at: string | null
+}
+
+export interface SeatIdleQuery {
+  page: number
+  page_size: number
+  state?: SeatIdleState
+  tier?: SeatTier
+  search?: string
+}
+
+export interface SeatPoolSummary {
+  total: number
+  in_use: number
+  /** 使用中的账号里，客户已到期、尚未回收的 */
+  expired: number
+  available: number
+  unavailable: number
+  ungrouped: number
 }
 
 export interface SeatPoolPending {
@@ -353,15 +372,20 @@ export interface SeatPoolOverview {
   provision_enabled: boolean
   /** 同时控制两个开关的修改权限 */
   can_change_mode: boolean
+  summary: SeatPoolSummary
   tiers: SeatPoolTier[]
-  accounts: SeatPoolAccount[]
-  ungrouped: SeatPoolUngroupedAccount[]
   pending: SeatPoolPending[]
   records: SeatPoolRecord[]
 }
 
 export async function getSeatPool(): Promise<SeatPoolOverview> {
   const { data } = await apiClient.get<SeatPoolOverview>('/admin/subscriptions/ops/seat-pool')
+  return data
+}
+
+/** 分页查询闲置账号 */
+export async function listIdleAccounts(params: SeatIdleQuery): Promise<PaginatedResponse<SeatIdleAccount>> {
+  const { data } = await apiClient.get<PaginatedResponse<SeatIdleAccount>>('/admin/subscriptions/ops/seat-pool/accounts', { params })
   return data
 }
 
@@ -402,6 +426,7 @@ export const subscriptionsAPI = {
   getOpsOverview,
   listExpiring,
   getSeatPool,
+  listIdleAccounts,
   setSeatPoolMode,
   setSeatPoolProvision,
   moveToSeatPool

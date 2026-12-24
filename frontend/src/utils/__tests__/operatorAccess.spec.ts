@@ -11,8 +11,8 @@ const routerSource = readFileSync(resolve(here, '../../router/index.ts'), 'utf8'
 const sidebarSource = readFileSync(resolve(here, '../../components/layout/AppSidebar.vue'), 'utf8')
 
 describe('operator admin path access', () => {
-  it('allows only accounts, groups, subscriptions and users pages', () => {
-    for (const p of ['/admin/accounts', '/admin/groups', '/admin/subscriptions', '/admin/users', '/admin/accounts/123']) {
+  it('allows only accounts, idle accounts, groups, subscriptions and users pages', () => {
+    for (const p of ['/admin/accounts', '/admin/idle-accounts', '/admin/groups', '/admin/subscriptions', '/admin/users', '/admin/accounts/123']) {
       expect(isOperatorAdminPath(p)).toBe(true)
     }
     for (const p of ['/admin/settings', '/admin/dashboard', '/admin/usersX', '/admin/proxies', '/admin/backups', '/admin/accountsX', '/admin/ops']) {

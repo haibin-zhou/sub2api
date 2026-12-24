@@ -804,6 +804,9 @@ type AdminUserSubscription struct {
 	Notes      string    `json:"notes"`
 
 	AssignedByUser *User `json:"assigned_by_user,omitempty"`
+
+	// PlaceholderRetirement 分配专属席位时自动撤销占位订阅的结果。
+	PlaceholderRetirement *service.PlaceholderRetirement `json:"placeholder_retirement,omitempty"`
 }
 
 type BulkAssignResult struct {

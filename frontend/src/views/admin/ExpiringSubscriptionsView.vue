@@ -2,7 +2,7 @@
   <AppLayout>
     <div class="space-y-6">
       <div class="flex items-center justify-end">
-        <button class="btn btn-secondary" :disabled="loading" :title="t('common.refresh')" @click="refresh">
+        <button class="btn btn-secondary" :disabled="loading" :title="t('common.refresh')" @click="loadAll">
           <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
         </button>
       </div>
@@ -104,8 +104,6 @@
           @update:pageSize="handlePageSizeChange"
         />
       </div>
-
-      <SeatPoolPanel ref="seatPool" />
     </div>
   </AppLayout>
 </template>
@@ -121,7 +119,6 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import Icon from '@/components/icons/Icon.vue'
-import SeatPoolPanel from '@/components/admin/subscription/SeatPoolPanel.vue'
 import { formatDateTime, formatDuration } from '@/components/admin/subscription/expiringFormat'
 
 const { t } = useI18n()
@@ -131,7 +128,6 @@ const loading = ref(false)
 const overview = ref<SubscriptionOpsOverview | null>(null)
 const items = ref<ExpiringSubscription[]>([])
 const pagination = reactive({ page: 1, page_size: 20, total: 0 })
-const seatPool = ref<InstanceType<typeof SeatPoolPanel> | null>(null)
 
 const revenueEntries = computed(() =>
   Object.entries(overview.value?.revenue?.total_amount ?? {}).sort(([a], [b]) => a.localeCompare(b))
@@ -165,11 +161,6 @@ async function loadAll() {
   } finally {
     loading.value = false
   }
-}
-
-function refresh() {
-  loadAll()
-  seatPool.value?.reload()
 }
 
 async function reloadList() {

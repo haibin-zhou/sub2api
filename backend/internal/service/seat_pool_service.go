@@ -244,10 +244,75 @@ func (s *SeatPoolService) Overview(ctx context.Context) (*SeatPoolOverview, erro
 	return out, nil
 }
 
+// ListIdleAccounts 分页查询闲置账号。能否分配由账号实时状态推算，无法用 SQL 表达；
+// 闲置账号数量有限，因此读出后在内存中筛选分页。
+func (s *SeatPoolService) ListIdleAccounts(ctx context.Context, f SeatIdleFilter, page, pageSize int) ([]SeatIdleAccount, int, error) {
+	switch f.State {
+	case "", SeatIdleStateAvailable, SeatIdleStateUnavailable, SeatIdleStateUngrouped:
+	default:
+		return nil, 0, infraerrors.BadRequest("SEAT_POOL_STATE_INVALID", "state must be available, unavailable or ungrouped")
+	}
+	if f.Tier != "" && f.Tier != SeatTierStandard && f.Tier != SeatTierPremium {
+		return nil, 0, infraerrors.BadRequest("SEAT_POOL_TIER_INVALID", "tier must be standard or premium")
+	}
+	all, err := s.repo.ListIdleAccounts(ctx, s.now())
+	if err != nil {
+		return nil, 0, err
+	}
+	matched := make([]SeatIdleAccount, 0, len(all))
+	for i := range all {
+		if f.match(&all[i]) {
+			matched = append(matched, all[i])
+		}
+	}
+	SortSeatIdleAccounts(matched)
+	total := len(matched)
+	if page < 1 || pageSize < 1 || page-1 >= (total+pageSize-1)/pageSize {
+		return []SeatIdleAccount{}, total, nil
+	}
+	start := (page - 1) * pageSize
+	return matched[start:min(start+pageSize, total)], total, nil
+}
+
 // MoveToPool 手动把未分组账号移入空闲池（任何模式下可用）。
 func (s *SeatPoolService) MoveToPool(ctx context.Context, accountID int64, tier string) (int64, error) {
 	if tier != SeatTierStandard && tier != SeatTierPremium {
 		return 0, infraerrors.BadRequest("SEAT_POOL_TIER_INVALID", "tier must be standard or premium")
 	}
 	return s.repo.MoveToPool(ctx, accountID, tier)
+}
+
+// RetirePlaceholder 手动分配专属席位后的收尾，避免客户创建 Key 时误选没有账号的占位分组。
+// 失败只记日志，不影响已完成的分配；没有可处理的内容时返回 nil。
+func (s *SeatPoolService) RetirePlaceholder(ctx context.Context, userID int64, seatGroup *Group, createdBefore *time.Time) *PlaceholderRetirement {
+	if s == nil || seatGroup == nil {
+		return nil
+	}
+	if _, ok := PlaceholderNameOfSeatGroup(seatGroup.Name); !ok {
+		return nil
+	}
+	ctx = context.WithoutCancel(ctx)
+	res, err := s.repo.RetirePlaceholder(ctx, userID, seatGroup.ID, createdBefore)
+	if err != nil {
+		slog.Error("seat pool: retire placeholder failed", "user_id", userID, "group_id", seatGroup.ID, "error", err)
+		return nil
+	}
+	if s.authCache != nil {
+		for _, key := range res.MovedKeys {
+			s.authCache.InvalidateAuthCacheByKey(ctx, key)
+		}
+	}
+	if s.subscriptionSvc != nil {
+		for _, id := range res.GroupIDs {
+			if err := s.subscriptionSvc.invalidateSubscriptionCaches(userID, id); err != nil {
+				slog.Warn("seat pool: invalidate subscription cache failed", "group_id", id, "error", err)
+			}
+		}
+	}
+	if len(res.RevokedSubscriptionIDs) == 0 && res.MovedKeyCount == 0 && res.HoldReason == "" {
+		return nil
+	}
+	slog.Info("seat pool: placeholder retired", "user_id", userID, "group_id", seatGroup.ID,
+		"revoked", res.RevokedSubscriptionIDs, "moved_keys", res.MovedKeyCount, "hold", res.HoldReason)
+	return &res
 }
