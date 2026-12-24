@@ -2,6 +2,7 @@ package handler
 
 import (
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -194,7 +195,18 @@ func (h *PaymentHandler) GetCheckoutInfo(c *gin.Context) {
 		})
 	}
 
+	// 可续费席位查询失败不影响购买页其余内容
+	renewalSeats := []service.RenewalSeat{}
+	if subject, ok := middleware2.GetAuthSubjectFromContext(c); ok {
+		if seats, seatErr := h.paymentService.ListRenewalSeats(ctx, subject.UserID, plans); seatErr != nil {
+			slog.Error("list renewal seats failed", "user_id", subject.UserID, "error", seatErr)
+		} else {
+			renewalSeats = seats
+		}
+	}
+
 	response.Success(c, checkoutInfoResponse{
+		RenewalSeats:                  renewalSeats,
 		Methods:                       limitsResp.Methods,
 		GlobalMin:                     limitsResp.GlobalMin,
 		GlobalMax:                     limitsResp.GlobalMax,
@@ -219,6 +231,7 @@ type checkoutInfoResponse struct {
 	GlobalMin                     float64                         `json:"global_min"`
 	GlobalMax                     float64                         `json:"global_max"`
 	Plans                         []checkoutPlan                  `json:"plans"`
+	RenewalSeats                  []service.RenewalSeat           `json:"renewal_seats"`
 	BalanceDisabled               bool                            `json:"balance_disabled"`
 	BalanceRechargeMultiplier     float64                         `json:"balance_recharge_multiplier"`
 	SubscriptionUSDToCNYRate      float64                         `json:"subscription_usd_to_cny_rate"`

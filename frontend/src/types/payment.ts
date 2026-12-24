@@ -67,11 +67,27 @@ export interface MethodLimitsResponse {
 }
 
 /** Response from /payment/checkout-info API — single call for the payment page */
+/** 客户可续费的专属席位（含已到期）；默认套餐由后端按上次付款确定 */
+export interface RenewalSeat {
+  subscription_id: number
+  group_id: number
+  /** 同档位套餐所在的占位分组 */
+  plan_group_id: number
+  /** 默认续费套餐 */
+  plan_id: number
+  /** 上次付款且仍在售的套餐，0 = 没有 */
+  last_plan_id: number
+  expired: boolean
+  provisioning: boolean
+  expires_at: string
+}
+
 export interface CheckoutInfoResponse {
   methods: Record<string, MethodLimit>
   global_min: number
   global_max: number
   plans: SubscriptionPlan[]
+  renewal_seats?: RenewalSeat[]
   balance_disabled: boolean
   balance_recharge_multiplier: number
   /** Subscription CNY conversion rate (1 USD = X CNY); 0 = disabled, plan price is charged as-is */

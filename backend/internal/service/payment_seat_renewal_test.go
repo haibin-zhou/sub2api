@@ -177,3 +177,94 @@ func TestResolveAutoIgnoresRevokedSeat(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(5), gid)
 }
+
+func TestListRenewalSeats(t *testing.T) {
+	ctx := context.Background()
+	plans := []*dbent.SubscriptionPlan{
+		{ID: 5, GroupID: 5, Name: "Standard 质保", SortOrder: 0}, {ID: 1, GroupID: 5, Name: "Standard", SortOrder: 0},
+		{ID: 8, GroupID: 6, Name: "Premium 质保", SortOrder: 4}, {ID: 2, GroupID: 6, Name: "Premium", SortOrder: 4},
+	}
+	base := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	type order struct {
+		plan, group int64
+		day         int
+		status      string
+	}
+	seat := func(id, group int64, expired bool, mut ...func(*UserSubscription)) UserSubscription {
+		s := seatSub(id, 1, group)
+		if expired {
+			s.ExpiresAt = time.Now().Add(-time.Hour)
+		}
+		for _, m := range mut {
+			m(&s)
+		}
+		return s
+	}
+	run := func(t *testing.T, subs []UserSubscription, orders ...order) []RenewalSeat {
+		t.Helper()
+		svc := newSeatRenewalService(subs...)
+		repo := svc.subscriptionSvc.userSubRepo.(*seatSubRepo)
+		for i := range repo.subs {
+			repo.subs[i].Group, _ = svc.groupRepo.GetByID(ctx, repo.subs[i].GroupID)
+		}
+		svc.entClient = newPaymentConfigServiceTestClient(t)
+		u := svc.entClient.User.Create().SetEmail("a@x.com").SetPasswordHash("x").SaveX(ctx)
+		for i := range repo.subs {
+			repo.subs[i].UserID = u.ID
+		}
+		for i, o := range orders {
+			create := svc.entClient.PaymentOrder.Create().SetUserID(u.ID).SetUserEmail(u.Email).SetUserName("a").
+				SetAmount(45).SetPayAmount(45).SetFeeRate(0).SetRechargeCode("R" + string(rune('a'+i))).SetOutTradeNo("T" + string(rune('a'+i))).
+				SetPaymentType("alipay").SetPaymentTradeNo("").SetOrderType(payment.OrderTypeSubscription).
+				SetPlanID(o.plan).SetSubscriptionGroupID(o.group).SetStatus(o.status).
+				SetExpiresAt(base).SetClientIP("127.0.0.1").SetSrcHost("x")
+			if o.status != payment.OrderStatusCancelled {
+				create.SetPaidAt(base.AddDate(0, 0, o.day))
+			}
+			create.SaveX(ctx)
+		}
+		out, err := svc.ListRenewalSeats(ctx, u.ID, plans)
+		require.NoError(t, err)
+		require.NotNil(t, out)
+		return out
+	}
+	done := payment.OrderStatusCompleted
+
+	t.Run("manual seat uses the placeholder order", func(t *testing.T) {
+		out := run(t, []UserSubscription{seat(1, 11, false)}, order{1, 5, 1, done}, order{5, 5, 2, done}, order{8, 6, 9, done})
+		require.Len(t, out, 1)
+		require.Equal(t, []int64{5, 5, 5}, []int64{out[0].PlanGroupID, out[0].PlanID, out[0].LastPlanID})
+		require.False(t, out[0].Expired)
+	})
+	t.Run("later renewal on the seat wins", func(t *testing.T) {
+		out := run(t, []UserSubscription{seat(1, 11, false)}, order{5, 5, 1, done}, order{1, 11, 2, done})
+		require.EqualValues(t, 1, out[0].LastPlanID)
+	})
+	t.Run("unpaid and refunded orders are ignored", func(t *testing.T) {
+		out := run(t, []UserSubscription{seat(1, 12, false)}, order{8, 6, 1, done},
+			order{2, 6, 2, payment.OrderStatusRefunded}, order{2, 6, 3, payment.OrderStatusCancelled})
+		require.EqualValues(t, 8, out[0].PlanID)
+	})
+	t.Run("no payment or plan off sale falls back to the normal plan", func(t *testing.T) {
+		out := run(t, []UserSubscription{seat(1, 11, false), seat(2, 12, false)}, order{5, 5, 1, done}, order{77, 5, 2, done})
+		require.Equal(t, []int64{1, 0}, []int64{out[0].PlanID, out[0].LastPlanID})
+		require.Equal(t, []int64{2, 0}, []int64{out[1].PlanID, out[1].LastPlanID})
+	})
+	t.Run("two seats of one tier keep their own plan", func(t *testing.T) {
+		out := run(t, []UserSubscription{seat(1, 11, false), seat(2, 13, false)}, order{5, 11, 1, done}, order{1, 13, 2, done}, order{1, 5, 3, done})
+		require.Equal(t, []int64{5, 1}, []int64{out[0].PlanID, out[1].PlanID})
+	})
+	t.Run("expired seats follow current ones; revoked, suspended and unusable are excluded", func(t *testing.T) {
+		deleted := time.Now()
+		out := run(t, []UserSubscription{
+			seat(1, 11, true, func(s *UserSubscription) { s.Status = SubscriptionStatusExpired }),
+			seat(2, 12, false), seat(3, 14, false), seat(4, 5, false),
+			seat(5, 13, false, func(s *UserSubscription) { s.DeletedAt = &deleted }),
+			seat(6, 13, false, func(s *UserSubscription) { s.Status = SubscriptionStatusSuspended }),
+		})
+		require.Len(t, out, 2)
+		require.EqualValues(t, 2, out[0].SubscriptionID)
+		require.EqualValues(t, 1, out[1].SubscriptionID)
+		require.True(t, out[1].Expired)
+	})
+}

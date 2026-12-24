@@ -89,4 +89,14 @@ describe('SubscriptionsView provisioning', () => {
     expect(wrapper.find('[data-testid="preparing-notice-1"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('userSubscriptions.status.expired')
   })
+
+  it('keeps the renew button on expired subscriptions but not on suspended ones', async () => {
+    getMySubscriptions.mockResolvedValue([
+      sub(1, { status: 'expired', expires_at: '2026-09-02T00:00:00Z' }),
+      sub(2, { status: 'suspended' }),
+    ])
+    const [expired, suspended] = cards(await mountView())
+    expect(expired.text()).toContain('payment.renewNow')
+    expect(suspended.text()).not.toContain('payment.renewNow')
+  })
 })

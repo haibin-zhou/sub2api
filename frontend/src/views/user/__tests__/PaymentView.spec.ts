@@ -1006,18 +1006,14 @@ describe('PaymentView subscription feature flag', () => {
 })
 
 describe('PaymentView Goreach seat renewal', () => {
-  const seatSub = {
-    id: 101,
-    user_id: 1,
-    group_id: 11,
-    status: 'active',
-    expires_at: '2099-01-10T00:00:00Z',
-    group: { id: 11, name: 'Standard:alice@x.com', platform: 'anthropic' },
+  const seat = {
+    subscription_id: 101, group_id: 11, plan_group_id: 5, plan_id: 1, last_plan_id: 0,
+    expired: false, provisioning: false, expires_at: '2099-01-10T00:00:00Z',
   }
+  const warrantyPlan = { id: 3, group_id: 5, name: 'Standard 质保', group_name: 'Standard', price: 499 }
 
-  async function mountSeatView(extraQuery: Record<string, string> = {}, subs: unknown[] = [seatSub], extraPlans: Array<Partial<SubscriptionPlan>> = []) {
+  async function mountSeatView(extraQuery: Record<string, string> = {}, renewalSeats: unknown[] = [seat], extraPlans: Array<Partial<SubscriptionPlan>> = []) {
     vi.useRealTimers()
-    subscriptionState.activeSubscriptions = subs
     routeState.path = '/purchase'
     routeState.query = { tab: 'subscription', ...extraQuery }
     routerReplace.mockReset().mockResolvedValue(undefined)
@@ -1029,7 +1025,7 @@ describe('PaymentView Goreach seat renewal', () => {
       { ...base, id: 2, group_id: 6, name: 'Premium', group_name: 'Premium', group_platform: 'anthropic' },
       ...extraPlans.map((p) => ({ ...base, group_platform: 'anthropic', ...p })),
     ]
-    getCheckoutInfo.mockReset().mockResolvedValue(checkoutInfoFixture({ plans }))
+    getCheckoutInfo.mockReset().mockResolvedValue(checkoutInfoFixture({ plans, renewal_seats: renewalSeats }))
     window.localStorage.clear()
     const wrapper = shallowMount(PaymentView, {
       global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Teleport: true, Transition: false } },
@@ -1052,12 +1048,10 @@ describe('PaymentView Goreach seat renewal', () => {
   })
 
   it('shows a preparing notice instead of an expiry countdown while the seat is being provisioned', async () => {
-    const wrapper = await mountSeatView({}, [{ ...seatSub, provisioning: true }])
+    const wrapper = await mountSeatView({}, [{ ...seat, provisioning: true }])
     const seats = wrapper.get('[data-testid="my-seats"]').text()
     expect(seats).toContain('userSubscriptions.preparingNotice')
     expect(seats).not.toContain('剩余')
-    expect(wrapper.text()).toContain('userSubscriptions.preparing')
-    expect(wrapper.text()).not.toContain('userSubscriptions.daysRemaining')
 
     await wrapper.get('[data-testid="renew-seat-101"]').trigger('click')
     await flushPromises()
@@ -1065,7 +1059,7 @@ describe('PaymentView Goreach seat renewal', () => {
   })
 
   it('renders tier cards from the plan matrix and keeps unmatched plans on the legacy card', async () => {
-    const wrapper = await mountSeatView({}, [seatSub], [
+    const wrapper = await mountSeatView({}, [seat], [
       { id: 3, group_id: 5, name: 'Standard 质保', group_name: 'Standard', price: 499 },
       { id: 4, group_id: 5, name: 'Standard x 2', group_name: 'Standard', price: 700 },
       { id: 9, group_id: 8, name: '老用户专享', group_name: 'Legacy', price: 100 },
@@ -1083,7 +1077,7 @@ describe('PaymentView Goreach seat renewal', () => {
   })
 
   it('selecting a plan from a tier card keeps seat renewal and orders that plan id', async () => {
-    const wrapper = await mountSeatView({}, [seatSub], [
+    const wrapper = await mountSeatView({}, [seat], [
       { id: 3, group_id: 5, name: 'Standard 质保', group_name: 'Standard', price: 499 },
     ])
     const std = wrapper.findAllComponents(GoreachPlanCard)[0]
@@ -1119,6 +1113,42 @@ describe('PaymentView Goreach seat renewal', () => {
     await pay!.trigger('click')
     await flushPromises()
     expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ plan_id: 1, order_type: 'subscription', renew_subscription_id: 101 }))
+  })
+
+  it('defaults to the last purchased plan, switches version on the confirm page and keeps the seat', async () => {
+    const wrapper = await mountSeatView({ group: '11' }, [{ ...seat, plan_id: 3, last_plan_id: 3 }], [warrantyPlan])
+    expect(wrapper.get('[data-testid="renew-target"]').text()).toContain('续费到：Standard 席位')
+    const last = wrapper.get('[data-testid="renew-plan-3"]')
+    expect(last.attributes('aria-pressed')).toBe('true')
+    expect(last.text()).toContain('上次购买')
+    expect(last.text()).toContain('499')
+    const normal = wrapper.get('[data-testid="renew-plan-1"]')
+    expect(normal.text()).not.toContain('上次购买')
+
+    const pay = () => wrapper.findAll('button').find((b) => b.classes().includes('py-3'))!
+    await normal.trigger('click')
+    expect(normal.attributes('aria-pressed')).toBe('true')
+    await pay().trigger('click')
+    await flushPromises()
+    expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ plan_id: 1, renew_subscription_id: 101 }))
+  })
+
+  it('orders the last purchased plan when nothing is switched', async () => {
+    const wrapper = await mountSeatView({ group: '11' }, [{ ...seat, plan_id: 3, last_plan_id: 3 }], [warrantyPlan])
+    await wrapper.findAll('button').find((b) => b.classes().includes('py-3'))!.trigger('click')
+    await flushPromises()
+    expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ plan_id: 3, renew_subscription_id: 101 }))
+  })
+
+  it('offers renewal for an expired seat', async () => {
+    const wrapper = await mountSeatView({}, [{ ...seat, expired: true, expires_at: '2026-01-10T00:00:00Z' }])
+    const text = wrapper.get('[data-testid="my-seats"]').text()
+    expect(text).toContain('已于')
+    expect(text).not.toContain('剩余')
+    await wrapper.get('[data-testid="renew-seat-101"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="renew-target"]').text()).toContain('已于')
+    expect(wrapper.find('[data-testid="renew-plan-1"]').exists()).toBe(false)
   })
 
   it('does not send a renew target for a tier without seats', async () => {
@@ -1297,15 +1327,11 @@ describe('PaymentView subscription coupons (quote-driven)', () => {
   })
 
   it('seat renewal keeps renew_subscription_id together with coupon_ids', async () => {
-    subscriptionState.activeSubscriptions = [{
-      id: 101, user_id: 1, group_id: 11, status: 'active', expires_at: '2099-01-10T00:00:00Z',
-      group: { id: 11, name: 'Standard:alice@x.com', platform: 'anthropic' },
-    }]
     createOrder.mockReset().mockResolvedValue({ order_id: 1, amount: 350, pay_amount: 236.19, discount_amount: 117.3, currency: 'HKD', fee_rate: 1.5, expires_at: '', payment_type: 'wxpay', pay_url: 'https://pay.example/x' })
     routeState.path = '/purchase'
     routeState.query = { tab: 'subscription', group: '11' }
     const base = checkoutInfoWithPlansFixture({ checkout: hkdCheckout, method: hkdMethod }).data
-    getCheckoutInfo.mockReset().mockResolvedValue({ data: { ...base, plans: [{ ...base.plans[0], id: 1, group_id: 5, name: 'Standard', group_name: 'Standard', group_platform: 'anthropic', price: 350 }] } })
+    getCheckoutInfo.mockReset().mockResolvedValue({ data: { ...base, renewal_seats: [{ subscription_id: 101, group_id: 11, plan_group_id: 5, plan_id: 1, last_plan_id: 1, expired: false, provisioning: false, expires_at: '2099-01-10T00:00:00Z' }], plans: [{ ...base.plans[0], id: 1, group_id: 5, name: 'Standard', group_name: 'Standard', group_platform: 'anthropic', price: 350 }] } })
     window.localStorage.clear()
     const wrapper = shallowMount(PaymentView, {
       global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Teleport: true, Transition: false } },

@@ -139,7 +139,7 @@
       </li>
     </ul>
     <p class="mt-3 border-t border-gray-100 pt-3 text-[11px] leading-relaxed text-gray-500 dark:border-dark-700 dark:text-gray-400">
-      <template v-if="renewing">续费立即生效，沿用原席位与原账号，无需重新开通。</template><template v-else>{{ openingNotice }}</template> {{ afterSalesNote }}
+      <template v-if="renewing && expired">席位已到期，续费后恢复使用；原账号若已回收，会分配新的账号，等待期间不计天数。</template><template v-else-if="renewing">续费立即生效，沿用原席位与原账号，无需重新开通。</template><template v-else>{{ openingNotice }}</template> {{ afterSalesNote }}
     </p>
   </section>
 </template>
@@ -161,8 +161,8 @@ import {
   GOREACH_POLICY_RISK,
 } from '@/components/home/goreachContent'
 
-// renewing：确认页是否为续费已有专属席位（续费不需要等待开通）
-withDefaults(defineProps<{ section?: 'intro' | 'details' | 'confirm'; renewing?: boolean }>(), { section: 'intro', renewing: false })
+// renewing：确认页是否为续费已有专属席位（续费不需要等待开通）；expired：该席位已到期，账号可能已回收
+withDefaults(defineProps<{ section?: 'intro' | 'details' | 'confirm'; renewing?: boolean; expired?: boolean }>(), { section: 'intro', renewing: false, expired: false })
 
 const intro = GOREACH_INTRO
 const advantages = GOREACH_ADVANTAGES
