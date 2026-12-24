@@ -144,13 +144,16 @@ func RegisterUserRoutes(
 			subscriptions.GET("/period-usage", panelRateLimiter.Heavy(), h.SubscriptionUsage.ListPeriodUsageForUser)
 		}
 
-		// 渠道分销：分销商端只读（非分销商仅 overview 可用）
+		// 渠道分销：分销商端（非分销商仅 overview 可用；children 仅一级分销商）
 		distributor := authenticated.Group("/distributor")
 		{
 			distributor.GET("/overview", h.Distributor.Overview)
 			distributor.GET("/commissions", h.Distributor.ListCommissions)
 			distributor.GET("/statements", h.Distributor.ListStatements)
 			distributor.GET("/statements/:id", h.Distributor.GetStatement)
+			distributor.GET("/children", h.Distributor.ListChildren)
+			distributor.POST("/children", h.Distributor.CreateChild)
+			distributor.PUT("/children/:id", h.Distributor.UpdateChild)
 		}
 
 		// 邀请有礼（老用户裂变）：概览恒可用；被邀请人仅限有邀请资格的用户；券仅本人

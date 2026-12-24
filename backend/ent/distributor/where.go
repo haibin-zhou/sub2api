@@ -109,6 +109,41 @@ func ActiveSince(v time.Time) predicate.Distributor {
 	return predicate.Distributor(sql.FieldEQ(FieldActiveSince, v))
 }
 
+// ParentID applies equality check predicate on the "parent_id" field. It's identical to ParentIDEQ.
+func ParentID(v int64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldParentID, v))
+}
+
+// SuspendedByAdmin applies equality check predicate on the "suspended_by_admin" field. It's identical to SuspendedByAdminEQ.
+func SuspendedByAdmin(v bool) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldSuspendedByAdmin, v))
+}
+
+// RenewalMode applies equality check predicate on the "renewal_mode" field. It's identical to RenewalModeEQ.
+func RenewalMode(v string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldRenewalMode, v))
+}
+
+// RenewalLowUsd applies equality check predicate on the "renewal_low_usd" field. It's identical to RenewalLowUsdEQ.
+func RenewalLowUsd(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldRenewalLowUsd, v))
+}
+
+// RenewalHighUsd applies equality check predicate on the "renewal_high_usd" field. It's identical to RenewalHighUsdEQ.
+func RenewalHighUsd(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldRenewalHighUsd, v))
+}
+
+// RenewalPercent applies equality check predicate on the "renewal_percent" field. It's identical to RenewalPercentEQ.
+func RenewalPercent(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldRenewalPercent, v))
+}
+
+// RenewalSince applies equality check predicate on the "renewal_since" field. It's identical to RenewalSinceEQ.
+func RenewalSince(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldRenewalSince, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Distributor {
 	return predicate.Distributor(sql.FieldEQ(FieldCreatedAt, v))
@@ -677,6 +712,341 @@ func ActiveSinceLT(v time.Time) predicate.Distributor {
 // ActiveSinceLTE applies the LTE predicate on the "active_since" field.
 func ActiveSinceLTE(v time.Time) predicate.Distributor {
 	return predicate.Distributor(sql.FieldLTE(FieldActiveSince, v))
+}
+
+// ParentIDEQ applies the EQ predicate on the "parent_id" field.
+func ParentIDEQ(v int64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldParentID, v))
+}
+
+// ParentIDNEQ applies the NEQ predicate on the "parent_id" field.
+func ParentIDNEQ(v int64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNEQ(FieldParentID, v))
+}
+
+// ParentIDIn applies the In predicate on the "parent_id" field.
+func ParentIDIn(vs ...int64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldIn(FieldParentID, vs...))
+}
+
+// ParentIDNotIn applies the NotIn predicate on the "parent_id" field.
+func ParentIDNotIn(vs ...int64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNotIn(FieldParentID, vs...))
+}
+
+// ParentIDGT applies the GT predicate on the "parent_id" field.
+func ParentIDGT(v int64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGT(FieldParentID, v))
+}
+
+// ParentIDGTE applies the GTE predicate on the "parent_id" field.
+func ParentIDGTE(v int64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGTE(FieldParentID, v))
+}
+
+// ParentIDLT applies the LT predicate on the "parent_id" field.
+func ParentIDLT(v int64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLT(FieldParentID, v))
+}
+
+// ParentIDLTE applies the LTE predicate on the "parent_id" field.
+func ParentIDLTE(v int64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLTE(FieldParentID, v))
+}
+
+// ParentIDIsNil applies the IsNil predicate on the "parent_id" field.
+func ParentIDIsNil() predicate.Distributor {
+	return predicate.Distributor(sql.FieldIsNull(FieldParentID))
+}
+
+// ParentIDNotNil applies the NotNil predicate on the "parent_id" field.
+func ParentIDNotNil() predicate.Distributor {
+	return predicate.Distributor(sql.FieldNotNull(FieldParentID))
+}
+
+// SuspendedByAdminEQ applies the EQ predicate on the "suspended_by_admin" field.
+func SuspendedByAdminEQ(v bool) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldSuspendedByAdmin, v))
+}
+
+// SuspendedByAdminNEQ applies the NEQ predicate on the "suspended_by_admin" field.
+func SuspendedByAdminNEQ(v bool) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNEQ(FieldSuspendedByAdmin, v))
+}
+
+// RenewalModeEQ applies the EQ predicate on the "renewal_mode" field.
+func RenewalModeEQ(v string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldRenewalMode, v))
+}
+
+// RenewalModeNEQ applies the NEQ predicate on the "renewal_mode" field.
+func RenewalModeNEQ(v string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNEQ(FieldRenewalMode, v))
+}
+
+// RenewalModeIn applies the In predicate on the "renewal_mode" field.
+func RenewalModeIn(vs ...string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldIn(FieldRenewalMode, vs...))
+}
+
+// RenewalModeNotIn applies the NotIn predicate on the "renewal_mode" field.
+func RenewalModeNotIn(vs ...string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNotIn(FieldRenewalMode, vs...))
+}
+
+// RenewalModeGT applies the GT predicate on the "renewal_mode" field.
+func RenewalModeGT(v string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGT(FieldRenewalMode, v))
+}
+
+// RenewalModeGTE applies the GTE predicate on the "renewal_mode" field.
+func RenewalModeGTE(v string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGTE(FieldRenewalMode, v))
+}
+
+// RenewalModeLT applies the LT predicate on the "renewal_mode" field.
+func RenewalModeLT(v string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLT(FieldRenewalMode, v))
+}
+
+// RenewalModeLTE applies the LTE predicate on the "renewal_mode" field.
+func RenewalModeLTE(v string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLTE(FieldRenewalMode, v))
+}
+
+// RenewalModeContains applies the Contains predicate on the "renewal_mode" field.
+func RenewalModeContains(v string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldContains(FieldRenewalMode, v))
+}
+
+// RenewalModeHasPrefix applies the HasPrefix predicate on the "renewal_mode" field.
+func RenewalModeHasPrefix(v string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldHasPrefix(FieldRenewalMode, v))
+}
+
+// RenewalModeHasSuffix applies the HasSuffix predicate on the "renewal_mode" field.
+func RenewalModeHasSuffix(v string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldHasSuffix(FieldRenewalMode, v))
+}
+
+// RenewalModeIsNil applies the IsNil predicate on the "renewal_mode" field.
+func RenewalModeIsNil() predicate.Distributor {
+	return predicate.Distributor(sql.FieldIsNull(FieldRenewalMode))
+}
+
+// RenewalModeNotNil applies the NotNil predicate on the "renewal_mode" field.
+func RenewalModeNotNil() predicate.Distributor {
+	return predicate.Distributor(sql.FieldNotNull(FieldRenewalMode))
+}
+
+// RenewalModeEqualFold applies the EqualFold predicate on the "renewal_mode" field.
+func RenewalModeEqualFold(v string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEqualFold(FieldRenewalMode, v))
+}
+
+// RenewalModeContainsFold applies the ContainsFold predicate on the "renewal_mode" field.
+func RenewalModeContainsFold(v string) predicate.Distributor {
+	return predicate.Distributor(sql.FieldContainsFold(FieldRenewalMode, v))
+}
+
+// RenewalLowUsdEQ applies the EQ predicate on the "renewal_low_usd" field.
+func RenewalLowUsdEQ(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldRenewalLowUsd, v))
+}
+
+// RenewalLowUsdNEQ applies the NEQ predicate on the "renewal_low_usd" field.
+func RenewalLowUsdNEQ(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNEQ(FieldRenewalLowUsd, v))
+}
+
+// RenewalLowUsdIn applies the In predicate on the "renewal_low_usd" field.
+func RenewalLowUsdIn(vs ...float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldIn(FieldRenewalLowUsd, vs...))
+}
+
+// RenewalLowUsdNotIn applies the NotIn predicate on the "renewal_low_usd" field.
+func RenewalLowUsdNotIn(vs ...float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNotIn(FieldRenewalLowUsd, vs...))
+}
+
+// RenewalLowUsdGT applies the GT predicate on the "renewal_low_usd" field.
+func RenewalLowUsdGT(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGT(FieldRenewalLowUsd, v))
+}
+
+// RenewalLowUsdGTE applies the GTE predicate on the "renewal_low_usd" field.
+func RenewalLowUsdGTE(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGTE(FieldRenewalLowUsd, v))
+}
+
+// RenewalLowUsdLT applies the LT predicate on the "renewal_low_usd" field.
+func RenewalLowUsdLT(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLT(FieldRenewalLowUsd, v))
+}
+
+// RenewalLowUsdLTE applies the LTE predicate on the "renewal_low_usd" field.
+func RenewalLowUsdLTE(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLTE(FieldRenewalLowUsd, v))
+}
+
+// RenewalLowUsdIsNil applies the IsNil predicate on the "renewal_low_usd" field.
+func RenewalLowUsdIsNil() predicate.Distributor {
+	return predicate.Distributor(sql.FieldIsNull(FieldRenewalLowUsd))
+}
+
+// RenewalLowUsdNotNil applies the NotNil predicate on the "renewal_low_usd" field.
+func RenewalLowUsdNotNil() predicate.Distributor {
+	return predicate.Distributor(sql.FieldNotNull(FieldRenewalLowUsd))
+}
+
+// RenewalHighUsdEQ applies the EQ predicate on the "renewal_high_usd" field.
+func RenewalHighUsdEQ(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldRenewalHighUsd, v))
+}
+
+// RenewalHighUsdNEQ applies the NEQ predicate on the "renewal_high_usd" field.
+func RenewalHighUsdNEQ(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNEQ(FieldRenewalHighUsd, v))
+}
+
+// RenewalHighUsdIn applies the In predicate on the "renewal_high_usd" field.
+func RenewalHighUsdIn(vs ...float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldIn(FieldRenewalHighUsd, vs...))
+}
+
+// RenewalHighUsdNotIn applies the NotIn predicate on the "renewal_high_usd" field.
+func RenewalHighUsdNotIn(vs ...float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNotIn(FieldRenewalHighUsd, vs...))
+}
+
+// RenewalHighUsdGT applies the GT predicate on the "renewal_high_usd" field.
+func RenewalHighUsdGT(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGT(FieldRenewalHighUsd, v))
+}
+
+// RenewalHighUsdGTE applies the GTE predicate on the "renewal_high_usd" field.
+func RenewalHighUsdGTE(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGTE(FieldRenewalHighUsd, v))
+}
+
+// RenewalHighUsdLT applies the LT predicate on the "renewal_high_usd" field.
+func RenewalHighUsdLT(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLT(FieldRenewalHighUsd, v))
+}
+
+// RenewalHighUsdLTE applies the LTE predicate on the "renewal_high_usd" field.
+func RenewalHighUsdLTE(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLTE(FieldRenewalHighUsd, v))
+}
+
+// RenewalHighUsdIsNil applies the IsNil predicate on the "renewal_high_usd" field.
+func RenewalHighUsdIsNil() predicate.Distributor {
+	return predicate.Distributor(sql.FieldIsNull(FieldRenewalHighUsd))
+}
+
+// RenewalHighUsdNotNil applies the NotNil predicate on the "renewal_high_usd" field.
+func RenewalHighUsdNotNil() predicate.Distributor {
+	return predicate.Distributor(sql.FieldNotNull(FieldRenewalHighUsd))
+}
+
+// RenewalPercentEQ applies the EQ predicate on the "renewal_percent" field.
+func RenewalPercentEQ(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldRenewalPercent, v))
+}
+
+// RenewalPercentNEQ applies the NEQ predicate on the "renewal_percent" field.
+func RenewalPercentNEQ(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNEQ(FieldRenewalPercent, v))
+}
+
+// RenewalPercentIn applies the In predicate on the "renewal_percent" field.
+func RenewalPercentIn(vs ...float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldIn(FieldRenewalPercent, vs...))
+}
+
+// RenewalPercentNotIn applies the NotIn predicate on the "renewal_percent" field.
+func RenewalPercentNotIn(vs ...float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNotIn(FieldRenewalPercent, vs...))
+}
+
+// RenewalPercentGT applies the GT predicate on the "renewal_percent" field.
+func RenewalPercentGT(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGT(FieldRenewalPercent, v))
+}
+
+// RenewalPercentGTE applies the GTE predicate on the "renewal_percent" field.
+func RenewalPercentGTE(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGTE(FieldRenewalPercent, v))
+}
+
+// RenewalPercentLT applies the LT predicate on the "renewal_percent" field.
+func RenewalPercentLT(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLT(FieldRenewalPercent, v))
+}
+
+// RenewalPercentLTE applies the LTE predicate on the "renewal_percent" field.
+func RenewalPercentLTE(v float64) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLTE(FieldRenewalPercent, v))
+}
+
+// RenewalPercentIsNil applies the IsNil predicate on the "renewal_percent" field.
+func RenewalPercentIsNil() predicate.Distributor {
+	return predicate.Distributor(sql.FieldIsNull(FieldRenewalPercent))
+}
+
+// RenewalPercentNotNil applies the NotNil predicate on the "renewal_percent" field.
+func RenewalPercentNotNil() predicate.Distributor {
+	return predicate.Distributor(sql.FieldNotNull(FieldRenewalPercent))
+}
+
+// RenewalSinceEQ applies the EQ predicate on the "renewal_since" field.
+func RenewalSinceEQ(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldEQ(FieldRenewalSince, v))
+}
+
+// RenewalSinceNEQ applies the NEQ predicate on the "renewal_since" field.
+func RenewalSinceNEQ(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNEQ(FieldRenewalSince, v))
+}
+
+// RenewalSinceIn applies the In predicate on the "renewal_since" field.
+func RenewalSinceIn(vs ...time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldIn(FieldRenewalSince, vs...))
+}
+
+// RenewalSinceNotIn applies the NotIn predicate on the "renewal_since" field.
+func RenewalSinceNotIn(vs ...time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldNotIn(FieldRenewalSince, vs...))
+}
+
+// RenewalSinceGT applies the GT predicate on the "renewal_since" field.
+func RenewalSinceGT(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGT(FieldRenewalSince, v))
+}
+
+// RenewalSinceGTE applies the GTE predicate on the "renewal_since" field.
+func RenewalSinceGTE(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldGTE(FieldRenewalSince, v))
+}
+
+// RenewalSinceLT applies the LT predicate on the "renewal_since" field.
+func RenewalSinceLT(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLT(FieldRenewalSince, v))
+}
+
+// RenewalSinceLTE applies the LTE predicate on the "renewal_since" field.
+func RenewalSinceLTE(v time.Time) predicate.Distributor {
+	return predicate.Distributor(sql.FieldLTE(FieldRenewalSince, v))
+}
+
+// RenewalSinceIsNil applies the IsNil predicate on the "renewal_since" field.
+func RenewalSinceIsNil() predicate.Distributor {
+	return predicate.Distributor(sql.FieldIsNull(FieldRenewalSince))
+}
+
+// RenewalSinceNotNil applies the NotNil predicate on the "renewal_since" field.
+func RenewalSinceNotNil() predicate.Distributor {
+	return predicate.Distributor(sql.FieldNotNull(FieldRenewalSince))
 }
 
 // And groups predicates with the AND operator between them.

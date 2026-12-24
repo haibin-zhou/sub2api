@@ -131,4 +131,25 @@ describe('DistributionSettingsView', () => {
       expect(showError).toHaveBeenCalledWith('admin.distribution.settings.invalidDays')
     }
   })
+
+  it('loads, validates and saves the default renewal rule', async () => {
+    getSettings.mockResolvedValue({
+      ...settings, renewal: { mode: 'percent', low_usd: null, high_usd: null, percent: 10 }, hkd_per_usd: 7.82,
+    })
+    const w = mount(DistributionSettingsView, { global: { stubs } })
+    await flushPromises()
+    expect((w.get('[data-testid="renewal-percent"]').element as HTMLInputElement).value).toBe('10')
+    expect(w.get('[data-testid="renewal-hint"]').text()).toContain('7.82')
+    expect(w.findAll('[data-testid="renewal-mode"] option')).toHaveLength(3)
+    await w.get('[data-testid="renewal-percent"]').setValue('101')
+    await w.get('[data-testid="save-btn"]').trigger('click')
+    expect(saveSettings).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledWith('distribution.renewal.invalid')
+    await w.get('[data-testid="renewal-mode"]').setValue('fixed')
+    await w.get('[data-testid="renewal-low"]').setValue('3')
+    await w.get('[data-testid="renewal-high"]').setValue('6')
+    await w.get('[data-testid="save-btn"]').trigger('click')
+    await flushPromises()
+    expect(saveSettings.mock.calls[0][0].renewal).toEqual({ mode: 'fixed', low_usd: 3, high_usd: 6, percent: null })
+  })
 })

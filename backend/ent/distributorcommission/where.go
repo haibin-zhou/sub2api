@@ -119,6 +119,21 @@ func StatementID(v int64) predicate.DistributorCommission {
 	return predicate.DistributorCommission(sql.FieldEQ(FieldStatementID, v))
 }
 
+// Role applies equality check predicate on the "role" field. It's identical to RoleEQ.
+func Role(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldEQ(FieldRole, v))
+}
+
+// Kind applies equality check predicate on the "kind" field. It's identical to KindEQ.
+func Kind(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldEQ(FieldKind, v))
+}
+
+// SourceDistributorID applies equality check predicate on the "source_distributor_id" field. It's identical to SourceDistributorIDEQ.
+func SourceDistributorID(v int64) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldEQ(FieldSourceDistributorID, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.DistributorCommission {
 	return predicate.DistributorCommission(sql.FieldEQ(FieldCreatedAt, v))
@@ -732,6 +747,186 @@ func StatementIDIsNil() predicate.DistributorCommission {
 // StatementIDNotNil applies the NotNil predicate on the "statement_id" field.
 func StatementIDNotNil() predicate.DistributorCommission {
 	return predicate.DistributorCommission(sql.FieldNotNull(FieldStatementID))
+}
+
+// RoleEQ applies the EQ predicate on the "role" field.
+func RoleEQ(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldEQ(FieldRole, v))
+}
+
+// RoleNEQ applies the NEQ predicate on the "role" field.
+func RoleNEQ(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldNEQ(FieldRole, v))
+}
+
+// RoleIn applies the In predicate on the "role" field.
+func RoleIn(vs ...string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldIn(FieldRole, vs...))
+}
+
+// RoleNotIn applies the NotIn predicate on the "role" field.
+func RoleNotIn(vs ...string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldNotIn(FieldRole, vs...))
+}
+
+// RoleGT applies the GT predicate on the "role" field.
+func RoleGT(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldGT(FieldRole, v))
+}
+
+// RoleGTE applies the GTE predicate on the "role" field.
+func RoleGTE(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldGTE(FieldRole, v))
+}
+
+// RoleLT applies the LT predicate on the "role" field.
+func RoleLT(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldLT(FieldRole, v))
+}
+
+// RoleLTE applies the LTE predicate on the "role" field.
+func RoleLTE(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldLTE(FieldRole, v))
+}
+
+// RoleContains applies the Contains predicate on the "role" field.
+func RoleContains(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldContains(FieldRole, v))
+}
+
+// RoleHasPrefix applies the HasPrefix predicate on the "role" field.
+func RoleHasPrefix(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldHasPrefix(FieldRole, v))
+}
+
+// RoleHasSuffix applies the HasSuffix predicate on the "role" field.
+func RoleHasSuffix(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldHasSuffix(FieldRole, v))
+}
+
+// RoleEqualFold applies the EqualFold predicate on the "role" field.
+func RoleEqualFold(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldEqualFold(FieldRole, v))
+}
+
+// RoleContainsFold applies the ContainsFold predicate on the "role" field.
+func RoleContainsFold(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldContainsFold(FieldRole, v))
+}
+
+// KindEQ applies the EQ predicate on the "kind" field.
+func KindEQ(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldEQ(FieldKind, v))
+}
+
+// KindNEQ applies the NEQ predicate on the "kind" field.
+func KindNEQ(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldNEQ(FieldKind, v))
+}
+
+// KindIn applies the In predicate on the "kind" field.
+func KindIn(vs ...string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldIn(FieldKind, vs...))
+}
+
+// KindNotIn applies the NotIn predicate on the "kind" field.
+func KindNotIn(vs ...string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldNotIn(FieldKind, vs...))
+}
+
+// KindGT applies the GT predicate on the "kind" field.
+func KindGT(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldGT(FieldKind, v))
+}
+
+// KindGTE applies the GTE predicate on the "kind" field.
+func KindGTE(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldGTE(FieldKind, v))
+}
+
+// KindLT applies the LT predicate on the "kind" field.
+func KindLT(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldLT(FieldKind, v))
+}
+
+// KindLTE applies the LTE predicate on the "kind" field.
+func KindLTE(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldLTE(FieldKind, v))
+}
+
+// KindContains applies the Contains predicate on the "kind" field.
+func KindContains(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldContains(FieldKind, v))
+}
+
+// KindHasPrefix applies the HasPrefix predicate on the "kind" field.
+func KindHasPrefix(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldHasPrefix(FieldKind, v))
+}
+
+// KindHasSuffix applies the HasSuffix predicate on the "kind" field.
+func KindHasSuffix(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldHasSuffix(FieldKind, v))
+}
+
+// KindEqualFold applies the EqualFold predicate on the "kind" field.
+func KindEqualFold(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldEqualFold(FieldKind, v))
+}
+
+// KindContainsFold applies the ContainsFold predicate on the "kind" field.
+func KindContainsFold(v string) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldContainsFold(FieldKind, v))
+}
+
+// SourceDistributorIDEQ applies the EQ predicate on the "source_distributor_id" field.
+func SourceDistributorIDEQ(v int64) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldEQ(FieldSourceDistributorID, v))
+}
+
+// SourceDistributorIDNEQ applies the NEQ predicate on the "source_distributor_id" field.
+func SourceDistributorIDNEQ(v int64) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldNEQ(FieldSourceDistributorID, v))
+}
+
+// SourceDistributorIDIn applies the In predicate on the "source_distributor_id" field.
+func SourceDistributorIDIn(vs ...int64) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldIn(FieldSourceDistributorID, vs...))
+}
+
+// SourceDistributorIDNotIn applies the NotIn predicate on the "source_distributor_id" field.
+func SourceDistributorIDNotIn(vs ...int64) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldNotIn(FieldSourceDistributorID, vs...))
+}
+
+// SourceDistributorIDGT applies the GT predicate on the "source_distributor_id" field.
+func SourceDistributorIDGT(v int64) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldGT(FieldSourceDistributorID, v))
+}
+
+// SourceDistributorIDGTE applies the GTE predicate on the "source_distributor_id" field.
+func SourceDistributorIDGTE(v int64) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldGTE(FieldSourceDistributorID, v))
+}
+
+// SourceDistributorIDLT applies the LT predicate on the "source_distributor_id" field.
+func SourceDistributorIDLT(v int64) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldLT(FieldSourceDistributorID, v))
+}
+
+// SourceDistributorIDLTE applies the LTE predicate on the "source_distributor_id" field.
+func SourceDistributorIDLTE(v int64) predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldLTE(FieldSourceDistributorID, v))
+}
+
+// SourceDistributorIDIsNil applies the IsNil predicate on the "source_distributor_id" field.
+func SourceDistributorIDIsNil() predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldIsNull(FieldSourceDistributorID))
+}
+
+// SourceDistributorIDNotNil applies the NotNil predicate on the "source_distributor_id" field.
+func SourceDistributorIDNotNil() predicate.DistributorCommission {
+	return predicate.DistributorCommission(sql.FieldNotNull(FieldSourceDistributorID))
 }
 
 // And groups predicates with the AND operator between them.

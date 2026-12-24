@@ -30,5 +30,13 @@ func TestDistributorSchema_UniqueInviteeAndPeriod(t *testing.T) {
 		return e
 	}
 	require.NoError(t, mk(1))
-	require.Error(t, mk(2), "同一被邀请人只能有一条佣金")
+	require.Error(t, mk(2), "同一被邀请人只能有一条首单佣金")
+	renew := func(orderID int64) error {
+		_, e := client.DistributorCommission.Create().SetDistributorID(u.ID).SetInviteeUserID(u.ID).SetOrderID(orderID).
+			SetKind(CommissionKindRenewal).SetTier("low").SetAmountUsd(5).SetOrderCompletedAt(now).SetEligibleAt(now).Save(ctx)
+		return e
+	}
+	require.NoError(t, renew(3))
+	require.NoError(t, renew(4))
+	require.Error(t, renew(4), "每单每角色一条")
 }

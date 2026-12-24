@@ -57,6 +57,9 @@ func newDistHandlerEnv(t *testing.T) *distHandlerEnv {
 	g.GET("/commissions", h.ListCommissions)
 	g.GET("/statements", h.ListStatements)
 	g.GET("/statements/:id", h.GetStatement)
+	g.GET("/children", h.ListChildren)
+	g.POST("/children", h.CreateChild)
+	g.PUT("/children/:id", h.UpdateChild)
 	return &distHandlerEnv{client: client, router: r}
 }
 
@@ -135,4 +138,81 @@ func TestDistributorEndpoints_StatementOwnershipAndMasking(t *testing.T) {
 	code, body = e.get(t, d2, "/api/v1/distributor/statements")
 	require.Equal(t, http.StatusOK, code)
 	require.Equal(t, 0.0, body["data"].(map[string]any)["total"])
+}
+
+func (e *distHandlerEnv) send(t *testing.T, uid int64, method, path, body string) (int, map[string]any) {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("X-Test-User", fmt.Sprint(uid))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	e.router.ServeHTTP(rec, req)
+	var out map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), rec.Body.String())
+	return rec.Code, out
+}
+
+func TestDistributorChildren_Authorization(t *testing.T) {
+	e := newDistHandlerEnv(t)
+	ctx := context.Background()
+	p1, p2, child, normal := e.user(t, "p1@x.com"), e.user(t, "p2@x.com"), e.user(t, "c@x.com"), e.user(t, "n@x.com")
+	e.distributor(t, p1)
+	e.distributor(t, p2)
+	_, err := e.client.Distributor.Create().SetID(child).SetParentID(p1).SetLowAmountUsd(1).SetHighAmountUsd(2).Save(ctx)
+	require.NoError(t, err)
+	childPath := fmt.Sprintf("/api/v1/distributor/children/%d", child)
+
+	for _, uid := range []int64{normal, child} { // 普通用户与二级一律 403
+		for _, r := range [][3]string{
+			{http.MethodGet, "/api/v1/distributor/children", ""},
+			{http.MethodPost, "/api/v1/distributor/children", `{"email":"n@x.com","low_amount_usd":1,"high_amount_usd":1}`},
+			{http.MethodPut, childPath, `{"status":"suspended"}`},
+		} {
+			code, body := e.send(t, uid, r[0], r[1], r[2])
+			require.Equal(t, http.StatusForbidden, code, r)
+			require.Equal(t, "DISTRIBUTOR_CHILD_FORBIDDEN", body["reason"], r)
+		}
+	}
+
+	code, body := e.send(t, p2, http.MethodPut, childPath, `{"status":"suspended"}`)
+	require.Equal(t, http.StatusNotFound, code)
+	require.Equal(t, "DISTRIBUTOR_CHILD_NOT_FOUND", body["reason"])
+	code, body = e.send(t, p2, http.MethodGet, "/api/v1/distributor/children", "")
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, 0.0, body["data"].(map[string]any)["total"])
+	// distAffRepoStub 不设邀请人：任何人都不是被邀请人
+	code, body = e.send(t, p2, http.MethodPost, "/api/v1/distributor/children", `{"email":"c@x.com","low_amount_usd":1,"high_amount_usd":1}`)
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Equal(t, "DISTRIBUTOR_CHILD_NOT_INVITEE", body["reason"])
+
+	code, body = e.send(t, p1, http.MethodPut, childPath, `{"display_name":"小二","status":"suspended"}`)
+	require.Equal(t, http.StatusOK, code, body)
+	item := body["data"].(map[string]any)
+	for _, k := range []string{"user_id", "email", "display_name", "status", "suspended_by_admin", "low_amount_usd", "high_amount_usd",
+		"effective_low_usd", "effective_high_usd", "aff_code", "invitee_count", "converted_count", "parent_income_usd", "created_at", "renewal"} {
+		require.Contains(t, item, k)
+	}
+	require.Len(t, item, 15)
+	require.Equal(t, map[string]any{"mode": "none", "low_usd": nil, "high_usd": nil, "percent": nil}, item["renewal"])
+	require.Equal(t, "suspended", item["status"])
+
+	code, body = e.send(t, p1, http.MethodGet, "/api/v1/distributor/overview", "")
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, 1.0, body["data"].(map[string]any)["level"])
+	require.Equal(t, true, body["data"].(map[string]any)["can_manage_children"])
+	_, body = e.send(t, child, http.MethodGet, "/api/v1/distributor/overview", "")
+	require.Equal(t, 2.0, body["data"].(map[string]any)["level"])
+	require.Equal(t, false, body["data"].(map[string]any)["can_manage_children"])
+	require.Equal(t, 0.0, body["data"].(map[string]any)["renewal_count"])
+
+	// 续订规则：二级不能配置；一级不能超过自己的标准（默认不返时只能 none）
+	code, body = e.send(t, child, http.MethodPut, childPath, `{"renewal":{"mode":"percent","percent":1}}`)
+	require.Equal(t, http.StatusForbidden, code, body)
+	code, body = e.send(t, p1, http.MethodPut, childPath, `{"renewal":{"mode":"percent","percent":1}}`)
+	require.Equal(t, http.StatusBadRequest, code, body)
+	require.Equal(t, "DISTRIBUTOR_CHILD_RENEWAL_EXCEEDED", body["reason"])
+	code, body = e.send(t, p1, http.MethodPut, childPath, `{"renewal":{"mode":"fixed","low_usd":1}}`)
+	require.Equal(t, http.StatusBadRequest, code, body)
+	require.Equal(t, "DISTRIBUTOR_RENEWAL_INVALID", body["reason"])
+	code, body = e.send(t, p1, http.MethodPut, childPath, `{"renewal":{"mode":"none"}}`)
+	require.Equal(t, http.StatusOK, code, body)
 }

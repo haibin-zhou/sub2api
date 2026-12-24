@@ -29,6 +29,7 @@ func TestDistributionRoutesDeniedForScopedKeys(t *testing.T) {
 	}
 	for _, route := range [][2]string{
 		{"GET", "/api/v1/admin/distribution/distributors"},
+		{"PUT", "/api/v1/admin/distribution/distributors/:id/status"},
 		{"POST", "/api/v1/admin/distribution/statements/:id/confirm"},
 		{"POST", "/api/v1/admin/distribution/statements/confirm-batch"},
 		{"GET", "/api/v1/admin/distribution/statements/export"},

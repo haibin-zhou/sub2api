@@ -877,12 +877,26 @@ var (
 		{Name: "certified_by", Type: field.TypeInt64, Nullable: true},
 		{Name: "certified_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
 		{Name: "active_since", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
+		{Name: "parent_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "suspended_by_admin", Type: field.TypeBool, Default: false},
+		{Name: "renewal_mode", Type: field.TypeString, Nullable: true, Size: 8},
+		{Name: "renewal_low_usd", Type: field.TypeFloat64, Nullable: true, SchemaType: map[string]string{"postgres": "decimal(10,2)"}},
+		{Name: "renewal_high_usd", Type: field.TypeFloat64, Nullable: true, SchemaType: map[string]string{"postgres": "decimal(10,2)"}},
+		{Name: "renewal_percent", Type: field.TypeFloat64, Nullable: true, SchemaType: map[string]string{"postgres": "decimal(5,2)"}},
+		{Name: "renewal_since", Type: field.TypeTime, Nullable: true, SchemaType: map[string]string{"postgres": "timestamptz"}},
 	}
 	// DistributorsTable holds the schema information for the "distributors" table.
 	DistributorsTable = &schema.Table{
 		Name:       "distributors",
 		Columns:    DistributorsColumns,
 		PrimaryKey: []*schema.Column{DistributorsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "idx_distributors_parent",
+				Unique:  false,
+				Columns: []*schema.Column{DistributorsColumns[12]},
+			},
+		},
 	}
 	// DistributorCommissionsColumns holds the columns for the "distributor_commissions" table.
 	DistributorCommissionsColumns = []*schema.Column{
@@ -890,8 +904,8 @@ var (
 		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
 		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
 		{Name: "distributor_id", Type: field.TypeInt64},
-		{Name: "invitee_user_id", Type: field.TypeInt64, Unique: true},
-		{Name: "order_id", Type: field.TypeInt64, Unique: true},
+		{Name: "invitee_user_id", Type: field.TypeInt64},
+		{Name: "order_id", Type: field.TypeInt64},
 		{Name: "plan_id", Type: field.TypeInt64, Nullable: true},
 		{Name: "tier", Type: field.TypeString, Size: 8},
 		{Name: "amount_usd", Type: field.TypeFloat64, SchemaType: map[string]string{"postgres": "decimal(10,2)"}},
@@ -900,6 +914,9 @@ var (
 		{Name: "status", Type: field.TypeString, Size: 16, Default: "pending"},
 		{Name: "void_reason", Type: field.TypeString, Default: "", SchemaType: map[string]string{"postgres": "text"}},
 		{Name: "statement_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "role", Type: field.TypeString, Size: 8, Default: "direct"},
+		{Name: "kind", Type: field.TypeString, Size: 8, Default: "first"},
+		{Name: "source_distributor_id", Type: field.TypeInt64, Nullable: true},
 	}
 	// DistributorCommissionsTable holds the schema information for the "distributor_commissions" table.
 	DistributorCommissionsTable = &schema.Table{
@@ -911,6 +928,19 @@ var (
 				Name:    "distributorcommission_distributor_id_status",
 				Unique:  false,
 				Columns: []*schema.Column{DistributorCommissionsColumns[3], DistributorCommissionsColumns[11]},
+			},
+			{
+				Name:    "uq_distributor_commissions_invitee_role_first",
+				Unique:  true,
+				Columns: []*schema.Column{DistributorCommissionsColumns[4], DistributorCommissionsColumns[14]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "kind = 'first'",
+				},
+			},
+			{
+				Name:    "uq_distributor_commissions_order_role",
+				Unique:  true,
+				Columns: []*schema.Column{DistributorCommissionsColumns[5], DistributorCommissionsColumns[14]},
 			},
 		},
 	}

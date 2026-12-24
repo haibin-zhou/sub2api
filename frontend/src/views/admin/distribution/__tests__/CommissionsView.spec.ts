@@ -85,6 +85,15 @@ describe('CommissionsView', () => {
     expect(w.find('[data-testid="unmapped-warning"]').exists()).toBe(false)
   })
 
+  it('labels first-order and renewal commissions', async () => {
+    listCommissions.mockResolvedValue({
+      items: [{ ...mk(1, 'pending'), kind: 'first' }, { ...mk(2, 'pending'), kind: 'renewal' }], total: 2, page: 1, page_size: 20, pages: 1,
+    })
+    const w = mount(CommissionsView, { global: { stubs } })
+    await flushPromises()
+    expect(w.findAll('[data-testid="commission-kind"]').map((n) => n.text())).toEqual(['distribution.kind.first', 'distribution.kind.renewal'])
+  })
+
   it('requires a reason to void, then calls the API and reloads', async () => {
     voidCommission.mockResolvedValue({ id: 1, status: 'void' })
     const w = mount(CommissionsView, { global: { stubs } })

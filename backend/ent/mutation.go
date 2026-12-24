@@ -20768,27 +20768,38 @@ func (m *CompositeModelRouteMutation) ResetEdge(name string) error {
 // DistributorMutation represents an operation that mutates the Distributor nodes in the graph.
 type DistributorMutation struct {
 	config
-	op                 Op
-	typ                string
-	id                 *int64
-	created_at         *time.Time
-	updated_at         *time.Time
-	status             *string
-	kind               *string
-	display_name       *string
-	low_amount_usd     *float64
-	addlow_amount_usd  *float64
-	high_amount_usd    *float64
-	addhigh_amount_usd *float64
-	notes              *string
-	certified_by       *int64
-	addcertified_by    *int64
-	certified_at       *time.Time
-	active_since       *time.Time
-	clearedFields      map[string]struct{}
-	done               bool
-	oldValue           func(context.Context) (*Distributor, error)
-	predicates         []predicate.Distributor
+	op                  Op
+	typ                 string
+	id                  *int64
+	created_at          *time.Time
+	updated_at          *time.Time
+	status              *string
+	kind                *string
+	display_name        *string
+	low_amount_usd      *float64
+	addlow_amount_usd   *float64
+	high_amount_usd     *float64
+	addhigh_amount_usd  *float64
+	notes               *string
+	certified_by        *int64
+	addcertified_by     *int64
+	certified_at        *time.Time
+	active_since        *time.Time
+	parent_id           *int64
+	addparent_id        *int64
+	suspended_by_admin  *bool
+	renewal_mode        *string
+	renewal_low_usd     *float64
+	addrenewal_low_usd  *float64
+	renewal_high_usd    *float64
+	addrenewal_high_usd *float64
+	renewal_percent     *float64
+	addrenewal_percent  *float64
+	renewal_since       *time.Time
+	clearedFields       map[string]struct{}
+	done                bool
+	oldValue            func(context.Context) (*Distributor, error)
+	predicates          []predicate.Distributor
 }
 
 var _ ent.Mutation = (*DistributorMutation)(nil)
@@ -21393,6 +21404,420 @@ func (m *DistributorMutation) ResetActiveSince() {
 	m.active_since = nil
 }
 
+// SetParentID sets the "parent_id" field.
+func (m *DistributorMutation) SetParentID(i int64) {
+	m.parent_id = &i
+	m.addparent_id = nil
+}
+
+// ParentID returns the value of the "parent_id" field in the mutation.
+func (m *DistributorMutation) ParentID() (r int64, exists bool) {
+	v := m.parent_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldParentID returns the old "parent_id" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldParentID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldParentID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldParentID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldParentID: %w", err)
+	}
+	return oldValue.ParentID, nil
+}
+
+// AddParentID adds i to the "parent_id" field.
+func (m *DistributorMutation) AddParentID(i int64) {
+	if m.addparent_id != nil {
+		*m.addparent_id += i
+	} else {
+		m.addparent_id = &i
+	}
+}
+
+// AddedParentID returns the value that was added to the "parent_id" field in this mutation.
+func (m *DistributorMutation) AddedParentID() (r int64, exists bool) {
+	v := m.addparent_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearParentID clears the value of the "parent_id" field.
+func (m *DistributorMutation) ClearParentID() {
+	m.parent_id = nil
+	m.addparent_id = nil
+	m.clearedFields[distributor.FieldParentID] = struct{}{}
+}
+
+// ParentIDCleared returns if the "parent_id" field was cleared in this mutation.
+func (m *DistributorMutation) ParentIDCleared() bool {
+	_, ok := m.clearedFields[distributor.FieldParentID]
+	return ok
+}
+
+// ResetParentID resets all changes to the "parent_id" field.
+func (m *DistributorMutation) ResetParentID() {
+	m.parent_id = nil
+	m.addparent_id = nil
+	delete(m.clearedFields, distributor.FieldParentID)
+}
+
+// SetSuspendedByAdmin sets the "suspended_by_admin" field.
+func (m *DistributorMutation) SetSuspendedByAdmin(b bool) {
+	m.suspended_by_admin = &b
+}
+
+// SuspendedByAdmin returns the value of the "suspended_by_admin" field in the mutation.
+func (m *DistributorMutation) SuspendedByAdmin() (r bool, exists bool) {
+	v := m.suspended_by_admin
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSuspendedByAdmin returns the old "suspended_by_admin" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldSuspendedByAdmin(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSuspendedByAdmin is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSuspendedByAdmin requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSuspendedByAdmin: %w", err)
+	}
+	return oldValue.SuspendedByAdmin, nil
+}
+
+// ResetSuspendedByAdmin resets all changes to the "suspended_by_admin" field.
+func (m *DistributorMutation) ResetSuspendedByAdmin() {
+	m.suspended_by_admin = nil
+}
+
+// SetRenewalMode sets the "renewal_mode" field.
+func (m *DistributorMutation) SetRenewalMode(s string) {
+	m.renewal_mode = &s
+}
+
+// RenewalMode returns the value of the "renewal_mode" field in the mutation.
+func (m *DistributorMutation) RenewalMode() (r string, exists bool) {
+	v := m.renewal_mode
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRenewalMode returns the old "renewal_mode" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldRenewalMode(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRenewalMode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRenewalMode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRenewalMode: %w", err)
+	}
+	return oldValue.RenewalMode, nil
+}
+
+// ClearRenewalMode clears the value of the "renewal_mode" field.
+func (m *DistributorMutation) ClearRenewalMode() {
+	m.renewal_mode = nil
+	m.clearedFields[distributor.FieldRenewalMode] = struct{}{}
+}
+
+// RenewalModeCleared returns if the "renewal_mode" field was cleared in this mutation.
+func (m *DistributorMutation) RenewalModeCleared() bool {
+	_, ok := m.clearedFields[distributor.FieldRenewalMode]
+	return ok
+}
+
+// ResetRenewalMode resets all changes to the "renewal_mode" field.
+func (m *DistributorMutation) ResetRenewalMode() {
+	m.renewal_mode = nil
+	delete(m.clearedFields, distributor.FieldRenewalMode)
+}
+
+// SetRenewalLowUsd sets the "renewal_low_usd" field.
+func (m *DistributorMutation) SetRenewalLowUsd(f float64) {
+	m.renewal_low_usd = &f
+	m.addrenewal_low_usd = nil
+}
+
+// RenewalLowUsd returns the value of the "renewal_low_usd" field in the mutation.
+func (m *DistributorMutation) RenewalLowUsd() (r float64, exists bool) {
+	v := m.renewal_low_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRenewalLowUsd returns the old "renewal_low_usd" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldRenewalLowUsd(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRenewalLowUsd is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRenewalLowUsd requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRenewalLowUsd: %w", err)
+	}
+	return oldValue.RenewalLowUsd, nil
+}
+
+// AddRenewalLowUsd adds f to the "renewal_low_usd" field.
+func (m *DistributorMutation) AddRenewalLowUsd(f float64) {
+	if m.addrenewal_low_usd != nil {
+		*m.addrenewal_low_usd += f
+	} else {
+		m.addrenewal_low_usd = &f
+	}
+}
+
+// AddedRenewalLowUsd returns the value that was added to the "renewal_low_usd" field in this mutation.
+func (m *DistributorMutation) AddedRenewalLowUsd() (r float64, exists bool) {
+	v := m.addrenewal_low_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearRenewalLowUsd clears the value of the "renewal_low_usd" field.
+func (m *DistributorMutation) ClearRenewalLowUsd() {
+	m.renewal_low_usd = nil
+	m.addrenewal_low_usd = nil
+	m.clearedFields[distributor.FieldRenewalLowUsd] = struct{}{}
+}
+
+// RenewalLowUsdCleared returns if the "renewal_low_usd" field was cleared in this mutation.
+func (m *DistributorMutation) RenewalLowUsdCleared() bool {
+	_, ok := m.clearedFields[distributor.FieldRenewalLowUsd]
+	return ok
+}
+
+// ResetRenewalLowUsd resets all changes to the "renewal_low_usd" field.
+func (m *DistributorMutation) ResetRenewalLowUsd() {
+	m.renewal_low_usd = nil
+	m.addrenewal_low_usd = nil
+	delete(m.clearedFields, distributor.FieldRenewalLowUsd)
+}
+
+// SetRenewalHighUsd sets the "renewal_high_usd" field.
+func (m *DistributorMutation) SetRenewalHighUsd(f float64) {
+	m.renewal_high_usd = &f
+	m.addrenewal_high_usd = nil
+}
+
+// RenewalHighUsd returns the value of the "renewal_high_usd" field in the mutation.
+func (m *DistributorMutation) RenewalHighUsd() (r float64, exists bool) {
+	v := m.renewal_high_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRenewalHighUsd returns the old "renewal_high_usd" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldRenewalHighUsd(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRenewalHighUsd is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRenewalHighUsd requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRenewalHighUsd: %w", err)
+	}
+	return oldValue.RenewalHighUsd, nil
+}
+
+// AddRenewalHighUsd adds f to the "renewal_high_usd" field.
+func (m *DistributorMutation) AddRenewalHighUsd(f float64) {
+	if m.addrenewal_high_usd != nil {
+		*m.addrenewal_high_usd += f
+	} else {
+		m.addrenewal_high_usd = &f
+	}
+}
+
+// AddedRenewalHighUsd returns the value that was added to the "renewal_high_usd" field in this mutation.
+func (m *DistributorMutation) AddedRenewalHighUsd() (r float64, exists bool) {
+	v := m.addrenewal_high_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearRenewalHighUsd clears the value of the "renewal_high_usd" field.
+func (m *DistributorMutation) ClearRenewalHighUsd() {
+	m.renewal_high_usd = nil
+	m.addrenewal_high_usd = nil
+	m.clearedFields[distributor.FieldRenewalHighUsd] = struct{}{}
+}
+
+// RenewalHighUsdCleared returns if the "renewal_high_usd" field was cleared in this mutation.
+func (m *DistributorMutation) RenewalHighUsdCleared() bool {
+	_, ok := m.clearedFields[distributor.FieldRenewalHighUsd]
+	return ok
+}
+
+// ResetRenewalHighUsd resets all changes to the "renewal_high_usd" field.
+func (m *DistributorMutation) ResetRenewalHighUsd() {
+	m.renewal_high_usd = nil
+	m.addrenewal_high_usd = nil
+	delete(m.clearedFields, distributor.FieldRenewalHighUsd)
+}
+
+// SetRenewalPercent sets the "renewal_percent" field.
+func (m *DistributorMutation) SetRenewalPercent(f float64) {
+	m.renewal_percent = &f
+	m.addrenewal_percent = nil
+}
+
+// RenewalPercent returns the value of the "renewal_percent" field in the mutation.
+func (m *DistributorMutation) RenewalPercent() (r float64, exists bool) {
+	v := m.renewal_percent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRenewalPercent returns the old "renewal_percent" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldRenewalPercent(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRenewalPercent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRenewalPercent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRenewalPercent: %w", err)
+	}
+	return oldValue.RenewalPercent, nil
+}
+
+// AddRenewalPercent adds f to the "renewal_percent" field.
+func (m *DistributorMutation) AddRenewalPercent(f float64) {
+	if m.addrenewal_percent != nil {
+		*m.addrenewal_percent += f
+	} else {
+		m.addrenewal_percent = &f
+	}
+}
+
+// AddedRenewalPercent returns the value that was added to the "renewal_percent" field in this mutation.
+func (m *DistributorMutation) AddedRenewalPercent() (r float64, exists bool) {
+	v := m.addrenewal_percent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearRenewalPercent clears the value of the "renewal_percent" field.
+func (m *DistributorMutation) ClearRenewalPercent() {
+	m.renewal_percent = nil
+	m.addrenewal_percent = nil
+	m.clearedFields[distributor.FieldRenewalPercent] = struct{}{}
+}
+
+// RenewalPercentCleared returns if the "renewal_percent" field was cleared in this mutation.
+func (m *DistributorMutation) RenewalPercentCleared() bool {
+	_, ok := m.clearedFields[distributor.FieldRenewalPercent]
+	return ok
+}
+
+// ResetRenewalPercent resets all changes to the "renewal_percent" field.
+func (m *DistributorMutation) ResetRenewalPercent() {
+	m.renewal_percent = nil
+	m.addrenewal_percent = nil
+	delete(m.clearedFields, distributor.FieldRenewalPercent)
+}
+
+// SetRenewalSince sets the "renewal_since" field.
+func (m *DistributorMutation) SetRenewalSince(t time.Time) {
+	m.renewal_since = &t
+}
+
+// RenewalSince returns the value of the "renewal_since" field in the mutation.
+func (m *DistributorMutation) RenewalSince() (r time.Time, exists bool) {
+	v := m.renewal_since
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRenewalSince returns the old "renewal_since" field's value of the Distributor entity.
+// If the Distributor object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorMutation) OldRenewalSince(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRenewalSince is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRenewalSince requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRenewalSince: %w", err)
+	}
+	return oldValue.RenewalSince, nil
+}
+
+// ClearRenewalSince clears the value of the "renewal_since" field.
+func (m *DistributorMutation) ClearRenewalSince() {
+	m.renewal_since = nil
+	m.clearedFields[distributor.FieldRenewalSince] = struct{}{}
+}
+
+// RenewalSinceCleared returns if the "renewal_since" field was cleared in this mutation.
+func (m *DistributorMutation) RenewalSinceCleared() bool {
+	_, ok := m.clearedFields[distributor.FieldRenewalSince]
+	return ok
+}
+
+// ResetRenewalSince resets all changes to the "renewal_since" field.
+func (m *DistributorMutation) ResetRenewalSince() {
+	m.renewal_since = nil
+	delete(m.clearedFields, distributor.FieldRenewalSince)
+}
+
 // Where appends a list predicates to the DistributorMutation builder.
 func (m *DistributorMutation) Where(ps ...predicate.Distributor) {
 	m.predicates = append(m.predicates, ps...)
@@ -21427,7 +21852,7 @@ func (m *DistributorMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DistributorMutation) Fields() []string {
-	fields := make([]string, 0, 11)
+	fields := make([]string, 0, 18)
 	if m.created_at != nil {
 		fields = append(fields, distributor.FieldCreatedAt)
 	}
@@ -21461,6 +21886,27 @@ func (m *DistributorMutation) Fields() []string {
 	if m.active_since != nil {
 		fields = append(fields, distributor.FieldActiveSince)
 	}
+	if m.parent_id != nil {
+		fields = append(fields, distributor.FieldParentID)
+	}
+	if m.suspended_by_admin != nil {
+		fields = append(fields, distributor.FieldSuspendedByAdmin)
+	}
+	if m.renewal_mode != nil {
+		fields = append(fields, distributor.FieldRenewalMode)
+	}
+	if m.renewal_low_usd != nil {
+		fields = append(fields, distributor.FieldRenewalLowUsd)
+	}
+	if m.renewal_high_usd != nil {
+		fields = append(fields, distributor.FieldRenewalHighUsd)
+	}
+	if m.renewal_percent != nil {
+		fields = append(fields, distributor.FieldRenewalPercent)
+	}
+	if m.renewal_since != nil {
+		fields = append(fields, distributor.FieldRenewalSince)
+	}
 	return fields
 }
 
@@ -21491,6 +21937,20 @@ func (m *DistributorMutation) Field(name string) (ent.Value, bool) {
 		return m.CertifiedAt()
 	case distributor.FieldActiveSince:
 		return m.ActiveSince()
+	case distributor.FieldParentID:
+		return m.ParentID()
+	case distributor.FieldSuspendedByAdmin:
+		return m.SuspendedByAdmin()
+	case distributor.FieldRenewalMode:
+		return m.RenewalMode()
+	case distributor.FieldRenewalLowUsd:
+		return m.RenewalLowUsd()
+	case distributor.FieldRenewalHighUsd:
+		return m.RenewalHighUsd()
+	case distributor.FieldRenewalPercent:
+		return m.RenewalPercent()
+	case distributor.FieldRenewalSince:
+		return m.RenewalSince()
 	}
 	return nil, false
 }
@@ -21522,6 +21982,20 @@ func (m *DistributorMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldCertifiedAt(ctx)
 	case distributor.FieldActiveSince:
 		return m.OldActiveSince(ctx)
+	case distributor.FieldParentID:
+		return m.OldParentID(ctx)
+	case distributor.FieldSuspendedByAdmin:
+		return m.OldSuspendedByAdmin(ctx)
+	case distributor.FieldRenewalMode:
+		return m.OldRenewalMode(ctx)
+	case distributor.FieldRenewalLowUsd:
+		return m.OldRenewalLowUsd(ctx)
+	case distributor.FieldRenewalHighUsd:
+		return m.OldRenewalHighUsd(ctx)
+	case distributor.FieldRenewalPercent:
+		return m.OldRenewalPercent(ctx)
+	case distributor.FieldRenewalSince:
+		return m.OldRenewalSince(ctx)
 	}
 	return nil, fmt.Errorf("unknown Distributor field %s", name)
 }
@@ -21608,6 +22082,55 @@ func (m *DistributorMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetActiveSince(v)
 		return nil
+	case distributor.FieldParentID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetParentID(v)
+		return nil
+	case distributor.FieldSuspendedByAdmin:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSuspendedByAdmin(v)
+		return nil
+	case distributor.FieldRenewalMode:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRenewalMode(v)
+		return nil
+	case distributor.FieldRenewalLowUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRenewalLowUsd(v)
+		return nil
+	case distributor.FieldRenewalHighUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRenewalHighUsd(v)
+		return nil
+	case distributor.FieldRenewalPercent:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRenewalPercent(v)
+		return nil
+	case distributor.FieldRenewalSince:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRenewalSince(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Distributor field %s", name)
 }
@@ -21625,6 +22148,18 @@ func (m *DistributorMutation) AddedFields() []string {
 	if m.addcertified_by != nil {
 		fields = append(fields, distributor.FieldCertifiedBy)
 	}
+	if m.addparent_id != nil {
+		fields = append(fields, distributor.FieldParentID)
+	}
+	if m.addrenewal_low_usd != nil {
+		fields = append(fields, distributor.FieldRenewalLowUsd)
+	}
+	if m.addrenewal_high_usd != nil {
+		fields = append(fields, distributor.FieldRenewalHighUsd)
+	}
+	if m.addrenewal_percent != nil {
+		fields = append(fields, distributor.FieldRenewalPercent)
+	}
 	return fields
 }
 
@@ -21639,6 +22174,14 @@ func (m *DistributorMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedHighAmountUsd()
 	case distributor.FieldCertifiedBy:
 		return m.AddedCertifiedBy()
+	case distributor.FieldParentID:
+		return m.AddedParentID()
+	case distributor.FieldRenewalLowUsd:
+		return m.AddedRenewalLowUsd()
+	case distributor.FieldRenewalHighUsd:
+		return m.AddedRenewalHighUsd()
+	case distributor.FieldRenewalPercent:
+		return m.AddedRenewalPercent()
 	}
 	return nil, false
 }
@@ -21669,6 +22212,34 @@ func (m *DistributorMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddCertifiedBy(v)
 		return nil
+	case distributor.FieldParentID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddParentID(v)
+		return nil
+	case distributor.FieldRenewalLowUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRenewalLowUsd(v)
+		return nil
+	case distributor.FieldRenewalHighUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRenewalHighUsd(v)
+		return nil
+	case distributor.FieldRenewalPercent:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRenewalPercent(v)
+		return nil
 	}
 	return fmt.Errorf("unknown Distributor numeric field %s", name)
 }
@@ -21685,6 +22256,24 @@ func (m *DistributorMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(distributor.FieldCertifiedBy) {
 		fields = append(fields, distributor.FieldCertifiedBy)
+	}
+	if m.FieldCleared(distributor.FieldParentID) {
+		fields = append(fields, distributor.FieldParentID)
+	}
+	if m.FieldCleared(distributor.FieldRenewalMode) {
+		fields = append(fields, distributor.FieldRenewalMode)
+	}
+	if m.FieldCleared(distributor.FieldRenewalLowUsd) {
+		fields = append(fields, distributor.FieldRenewalLowUsd)
+	}
+	if m.FieldCleared(distributor.FieldRenewalHighUsd) {
+		fields = append(fields, distributor.FieldRenewalHighUsd)
+	}
+	if m.FieldCleared(distributor.FieldRenewalPercent) {
+		fields = append(fields, distributor.FieldRenewalPercent)
+	}
+	if m.FieldCleared(distributor.FieldRenewalSince) {
+		fields = append(fields, distributor.FieldRenewalSince)
 	}
 	return fields
 }
@@ -21708,6 +22297,24 @@ func (m *DistributorMutation) ClearField(name string) error {
 		return nil
 	case distributor.FieldCertifiedBy:
 		m.ClearCertifiedBy()
+		return nil
+	case distributor.FieldParentID:
+		m.ClearParentID()
+		return nil
+	case distributor.FieldRenewalMode:
+		m.ClearRenewalMode()
+		return nil
+	case distributor.FieldRenewalLowUsd:
+		m.ClearRenewalLowUsd()
+		return nil
+	case distributor.FieldRenewalHighUsd:
+		m.ClearRenewalHighUsd()
+		return nil
+	case distributor.FieldRenewalPercent:
+		m.ClearRenewalPercent()
+		return nil
+	case distributor.FieldRenewalSince:
+		m.ClearRenewalSince()
 		return nil
 	}
 	return fmt.Errorf("unknown Distributor nullable field %s", name)
@@ -21749,6 +22356,27 @@ func (m *DistributorMutation) ResetField(name string) error {
 		return nil
 	case distributor.FieldActiveSince:
 		m.ResetActiveSince()
+		return nil
+	case distributor.FieldParentID:
+		m.ResetParentID()
+		return nil
+	case distributor.FieldSuspendedByAdmin:
+		m.ResetSuspendedByAdmin()
+		return nil
+	case distributor.FieldRenewalMode:
+		m.ResetRenewalMode()
+		return nil
+	case distributor.FieldRenewalLowUsd:
+		m.ResetRenewalLowUsd()
+		return nil
+	case distributor.FieldRenewalHighUsd:
+		m.ResetRenewalHighUsd()
+		return nil
+	case distributor.FieldRenewalPercent:
+		m.ResetRenewalPercent()
+		return nil
+	case distributor.FieldRenewalSince:
+		m.ResetRenewalSince()
 		return nil
 	}
 	return fmt.Errorf("unknown Distributor field %s", name)
@@ -21805,32 +22433,36 @@ func (m *DistributorMutation) ResetEdge(name string) error {
 // DistributorCommissionMutation represents an operation that mutates the DistributorCommission nodes in the graph.
 type DistributorCommissionMutation struct {
 	config
-	op                 Op
-	typ                string
-	id                 *int64
-	created_at         *time.Time
-	updated_at         *time.Time
-	distributor_id     *int64
-	adddistributor_id  *int64
-	invitee_user_id    *int64
-	addinvitee_user_id *int64
-	order_id           *int64
-	addorder_id        *int64
-	plan_id            *int64
-	addplan_id         *int64
-	tier               *string
-	amount_usd         *float64
-	addamount_usd      *float64
-	order_completed_at *time.Time
-	eligible_at        *time.Time
-	status             *string
-	void_reason        *string
-	statement_id       *int64
-	addstatement_id    *int64
-	clearedFields      map[string]struct{}
-	done               bool
-	oldValue           func(context.Context) (*DistributorCommission, error)
-	predicates         []predicate.DistributorCommission
+	op                       Op
+	typ                      string
+	id                       *int64
+	created_at               *time.Time
+	updated_at               *time.Time
+	distributor_id           *int64
+	adddistributor_id        *int64
+	invitee_user_id          *int64
+	addinvitee_user_id       *int64
+	order_id                 *int64
+	addorder_id              *int64
+	plan_id                  *int64
+	addplan_id               *int64
+	tier                     *string
+	amount_usd               *float64
+	addamount_usd            *float64
+	order_completed_at       *time.Time
+	eligible_at              *time.Time
+	status                   *string
+	void_reason              *string
+	statement_id             *int64
+	addstatement_id          *int64
+	role                     *string
+	kind                     *string
+	source_distributor_id    *int64
+	addsource_distributor_id *int64
+	clearedFields            map[string]struct{}
+	done                     bool
+	oldValue                 func(context.Context) (*DistributorCommission, error)
+	predicates               []predicate.DistributorCommission
 }
 
 var _ ent.Mutation = (*DistributorCommissionMutation)(nil)
@@ -22547,6 +23179,148 @@ func (m *DistributorCommissionMutation) ResetStatementID() {
 	delete(m.clearedFields, distributorcommission.FieldStatementID)
 }
 
+// SetRole sets the "role" field.
+func (m *DistributorCommissionMutation) SetRole(s string) {
+	m.role = &s
+}
+
+// Role returns the value of the "role" field in the mutation.
+func (m *DistributorCommissionMutation) Role() (r string, exists bool) {
+	v := m.role
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRole returns the old "role" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldRole(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRole is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRole requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRole: %w", err)
+	}
+	return oldValue.Role, nil
+}
+
+// ResetRole resets all changes to the "role" field.
+func (m *DistributorCommissionMutation) ResetRole() {
+	m.role = nil
+}
+
+// SetKind sets the "kind" field.
+func (m *DistributorCommissionMutation) SetKind(s string) {
+	m.kind = &s
+}
+
+// Kind returns the value of the "kind" field in the mutation.
+func (m *DistributorCommissionMutation) Kind() (r string, exists bool) {
+	v := m.kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKind returns the old "kind" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldKind(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKind: %w", err)
+	}
+	return oldValue.Kind, nil
+}
+
+// ResetKind resets all changes to the "kind" field.
+func (m *DistributorCommissionMutation) ResetKind() {
+	m.kind = nil
+}
+
+// SetSourceDistributorID sets the "source_distributor_id" field.
+func (m *DistributorCommissionMutation) SetSourceDistributorID(i int64) {
+	m.source_distributor_id = &i
+	m.addsource_distributor_id = nil
+}
+
+// SourceDistributorID returns the value of the "source_distributor_id" field in the mutation.
+func (m *DistributorCommissionMutation) SourceDistributorID() (r int64, exists bool) {
+	v := m.source_distributor_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSourceDistributorID returns the old "source_distributor_id" field's value of the DistributorCommission entity.
+// If the DistributorCommission object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DistributorCommissionMutation) OldSourceDistributorID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSourceDistributorID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSourceDistributorID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSourceDistributorID: %w", err)
+	}
+	return oldValue.SourceDistributorID, nil
+}
+
+// AddSourceDistributorID adds i to the "source_distributor_id" field.
+func (m *DistributorCommissionMutation) AddSourceDistributorID(i int64) {
+	if m.addsource_distributor_id != nil {
+		*m.addsource_distributor_id += i
+	} else {
+		m.addsource_distributor_id = &i
+	}
+}
+
+// AddedSourceDistributorID returns the value that was added to the "source_distributor_id" field in this mutation.
+func (m *DistributorCommissionMutation) AddedSourceDistributorID() (r int64, exists bool) {
+	v := m.addsource_distributor_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearSourceDistributorID clears the value of the "source_distributor_id" field.
+func (m *DistributorCommissionMutation) ClearSourceDistributorID() {
+	m.source_distributor_id = nil
+	m.addsource_distributor_id = nil
+	m.clearedFields[distributorcommission.FieldSourceDistributorID] = struct{}{}
+}
+
+// SourceDistributorIDCleared returns if the "source_distributor_id" field was cleared in this mutation.
+func (m *DistributorCommissionMutation) SourceDistributorIDCleared() bool {
+	_, ok := m.clearedFields[distributorcommission.FieldSourceDistributorID]
+	return ok
+}
+
+// ResetSourceDistributorID resets all changes to the "source_distributor_id" field.
+func (m *DistributorCommissionMutation) ResetSourceDistributorID() {
+	m.source_distributor_id = nil
+	m.addsource_distributor_id = nil
+	delete(m.clearedFields, distributorcommission.FieldSourceDistributorID)
+}
+
 // Where appends a list predicates to the DistributorCommissionMutation builder.
 func (m *DistributorCommissionMutation) Where(ps ...predicate.DistributorCommission) {
 	m.predicates = append(m.predicates, ps...)
@@ -22581,7 +23355,7 @@ func (m *DistributorCommissionMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DistributorCommissionMutation) Fields() []string {
-	fields := make([]string, 0, 13)
+	fields := make([]string, 0, 16)
 	if m.created_at != nil {
 		fields = append(fields, distributorcommission.FieldCreatedAt)
 	}
@@ -22621,6 +23395,15 @@ func (m *DistributorCommissionMutation) Fields() []string {
 	if m.statement_id != nil {
 		fields = append(fields, distributorcommission.FieldStatementID)
 	}
+	if m.role != nil {
+		fields = append(fields, distributorcommission.FieldRole)
+	}
+	if m.kind != nil {
+		fields = append(fields, distributorcommission.FieldKind)
+	}
+	if m.source_distributor_id != nil {
+		fields = append(fields, distributorcommission.FieldSourceDistributorID)
+	}
 	return fields
 }
 
@@ -22655,6 +23438,12 @@ func (m *DistributorCommissionMutation) Field(name string) (ent.Value, bool) {
 		return m.VoidReason()
 	case distributorcommission.FieldStatementID:
 		return m.StatementID()
+	case distributorcommission.FieldRole:
+		return m.Role()
+	case distributorcommission.FieldKind:
+		return m.Kind()
+	case distributorcommission.FieldSourceDistributorID:
+		return m.SourceDistributorID()
 	}
 	return nil, false
 }
@@ -22690,6 +23479,12 @@ func (m *DistributorCommissionMutation) OldField(ctx context.Context, name strin
 		return m.OldVoidReason(ctx)
 	case distributorcommission.FieldStatementID:
 		return m.OldStatementID(ctx)
+	case distributorcommission.FieldRole:
+		return m.OldRole(ctx)
+	case distributorcommission.FieldKind:
+		return m.OldKind(ctx)
+	case distributorcommission.FieldSourceDistributorID:
+		return m.OldSourceDistributorID(ctx)
 	}
 	return nil, fmt.Errorf("unknown DistributorCommission field %s", name)
 }
@@ -22790,6 +23585,27 @@ func (m *DistributorCommissionMutation) SetField(name string, value ent.Value) e
 		}
 		m.SetStatementID(v)
 		return nil
+	case distributorcommission.FieldRole:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRole(v)
+		return nil
+	case distributorcommission.FieldKind:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKind(v)
+		return nil
+	case distributorcommission.FieldSourceDistributorID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSourceDistributorID(v)
+		return nil
 	}
 	return fmt.Errorf("unknown DistributorCommission field %s", name)
 }
@@ -22816,6 +23632,9 @@ func (m *DistributorCommissionMutation) AddedFields() []string {
 	if m.addstatement_id != nil {
 		fields = append(fields, distributorcommission.FieldStatementID)
 	}
+	if m.addsource_distributor_id != nil {
+		fields = append(fields, distributorcommission.FieldSourceDistributorID)
+	}
 	return fields
 }
 
@@ -22836,6 +23655,8 @@ func (m *DistributorCommissionMutation) AddedField(name string) (ent.Value, bool
 		return m.AddedAmountUsd()
 	case distributorcommission.FieldStatementID:
 		return m.AddedStatementID()
+	case distributorcommission.FieldSourceDistributorID:
+		return m.AddedSourceDistributorID()
 	}
 	return nil, false
 }
@@ -22887,6 +23708,13 @@ func (m *DistributorCommissionMutation) AddField(name string, value ent.Value) e
 		}
 		m.AddStatementID(v)
 		return nil
+	case distributorcommission.FieldSourceDistributorID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSourceDistributorID(v)
+		return nil
 	}
 	return fmt.Errorf("unknown DistributorCommission numeric field %s", name)
 }
@@ -22900,6 +23728,9 @@ func (m *DistributorCommissionMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(distributorcommission.FieldStatementID) {
 		fields = append(fields, distributorcommission.FieldStatementID)
+	}
+	if m.FieldCleared(distributorcommission.FieldSourceDistributorID) {
+		fields = append(fields, distributorcommission.FieldSourceDistributorID)
 	}
 	return fields
 }
@@ -22920,6 +23751,9 @@ func (m *DistributorCommissionMutation) ClearField(name string) error {
 		return nil
 	case distributorcommission.FieldStatementID:
 		m.ClearStatementID()
+		return nil
+	case distributorcommission.FieldSourceDistributorID:
+		m.ClearSourceDistributorID()
 		return nil
 	}
 	return fmt.Errorf("unknown DistributorCommission nullable field %s", name)
@@ -22967,6 +23801,15 @@ func (m *DistributorCommissionMutation) ResetField(name string) error {
 		return nil
 	case distributorcommission.FieldStatementID:
 		m.ResetStatementID()
+		return nil
+	case distributorcommission.FieldRole:
+		m.ResetRole()
+		return nil
+	case distributorcommission.FieldKind:
+		m.ResetKind()
+		return nil
+	case distributorcommission.FieldSourceDistributorID:
+		m.ResetSourceDistributorID()
 		return nil
 	}
 	return fmt.Errorf("unknown DistributorCommission field %s", name)

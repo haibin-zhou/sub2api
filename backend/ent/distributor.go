@@ -38,7 +38,21 @@ type Distributor struct {
 	// CertifiedAt holds the value of the "certified_at" field.
 	CertifiedAt time.Time `json:"certified_at,omitempty"`
 	// ActiveSince holds the value of the "active_since" field.
-	ActiveSince  time.Time `json:"active_since,omitempty"`
+	ActiveSince time.Time `json:"active_since,omitempty"`
+	// ParentID holds the value of the "parent_id" field.
+	ParentID *int64 `json:"parent_id,omitempty"`
+	// SuspendedByAdmin holds the value of the "suspended_by_admin" field.
+	SuspendedByAdmin bool `json:"suspended_by_admin,omitempty"`
+	// RenewalMode holds the value of the "renewal_mode" field.
+	RenewalMode *string `json:"renewal_mode,omitempty"`
+	// RenewalLowUsd holds the value of the "renewal_low_usd" field.
+	RenewalLowUsd *float64 `json:"renewal_low_usd,omitempty"`
+	// RenewalHighUsd holds the value of the "renewal_high_usd" field.
+	RenewalHighUsd *float64 `json:"renewal_high_usd,omitempty"`
+	// RenewalPercent holds the value of the "renewal_percent" field.
+	RenewalPercent *float64 `json:"renewal_percent,omitempty"`
+	// RenewalSince holds the value of the "renewal_since" field.
+	RenewalSince *time.Time `json:"renewal_since,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -47,13 +61,15 @@ func (*Distributor) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case distributor.FieldLowAmountUsd, distributor.FieldHighAmountUsd:
+		case distributor.FieldSuspendedByAdmin:
+			values[i] = new(sql.NullBool)
+		case distributor.FieldLowAmountUsd, distributor.FieldHighAmountUsd, distributor.FieldRenewalLowUsd, distributor.FieldRenewalHighUsd, distributor.FieldRenewalPercent:
 			values[i] = new(sql.NullFloat64)
-		case distributor.FieldID, distributor.FieldCertifiedBy:
+		case distributor.FieldID, distributor.FieldCertifiedBy, distributor.FieldParentID:
 			values[i] = new(sql.NullInt64)
-		case distributor.FieldStatus, distributor.FieldKind, distributor.FieldDisplayName, distributor.FieldNotes:
+		case distributor.FieldStatus, distributor.FieldKind, distributor.FieldDisplayName, distributor.FieldNotes, distributor.FieldRenewalMode:
 			values[i] = new(sql.NullString)
-		case distributor.FieldCreatedAt, distributor.FieldUpdatedAt, distributor.FieldCertifiedAt, distributor.FieldActiveSince:
+		case distributor.FieldCreatedAt, distributor.FieldUpdatedAt, distributor.FieldCertifiedAt, distributor.FieldActiveSince, distributor.FieldRenewalSince:
 			values[i] = new(sql.NullTime)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -145,6 +161,54 @@ func (_m *Distributor) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.ActiveSince = value.Time
 			}
+		case distributor.FieldParentID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field parent_id", values[i])
+			} else if value.Valid {
+				_m.ParentID = new(int64)
+				*_m.ParentID = value.Int64
+			}
+		case distributor.FieldSuspendedByAdmin:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field suspended_by_admin", values[i])
+			} else if value.Valid {
+				_m.SuspendedByAdmin = value.Bool
+			}
+		case distributor.FieldRenewalMode:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field renewal_mode", values[i])
+			} else if value.Valid {
+				_m.RenewalMode = new(string)
+				*_m.RenewalMode = value.String
+			}
+		case distributor.FieldRenewalLowUsd:
+			if value, ok := values[i].(*sql.NullFloat64); !ok {
+				return fmt.Errorf("unexpected type %T for field renewal_low_usd", values[i])
+			} else if value.Valid {
+				_m.RenewalLowUsd = new(float64)
+				*_m.RenewalLowUsd = value.Float64
+			}
+		case distributor.FieldRenewalHighUsd:
+			if value, ok := values[i].(*sql.NullFloat64); !ok {
+				return fmt.Errorf("unexpected type %T for field renewal_high_usd", values[i])
+			} else if value.Valid {
+				_m.RenewalHighUsd = new(float64)
+				*_m.RenewalHighUsd = value.Float64
+			}
+		case distributor.FieldRenewalPercent:
+			if value, ok := values[i].(*sql.NullFloat64); !ok {
+				return fmt.Errorf("unexpected type %T for field renewal_percent", values[i])
+			} else if value.Valid {
+				_m.RenewalPercent = new(float64)
+				*_m.RenewalPercent = value.Float64
+			}
+		case distributor.FieldRenewalSince:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field renewal_since", values[i])
+			} else if value.Valid {
+				_m.RenewalSince = new(time.Time)
+				*_m.RenewalSince = value.Time
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -219,6 +283,39 @@ func (_m *Distributor) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("active_since=")
 	builder.WriteString(_m.ActiveSince.Format(time.ANSIC))
+	builder.WriteString(", ")
+	if v := _m.ParentID; v != nil {
+		builder.WriteString("parent_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("suspended_by_admin=")
+	builder.WriteString(fmt.Sprintf("%v", _m.SuspendedByAdmin))
+	builder.WriteString(", ")
+	if v := _m.RenewalMode; v != nil {
+		builder.WriteString("renewal_mode=")
+		builder.WriteString(*v)
+	}
+	builder.WriteString(", ")
+	if v := _m.RenewalLowUsd; v != nil {
+		builder.WriteString("renewal_low_usd=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.RenewalHighUsd; v != nil {
+		builder.WriteString("renewal_high_usd=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.RenewalPercent; v != nil {
+		builder.WriteString("renewal_percent=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.RenewalSince; v != nil {
+		builder.WriteString("renewal_since=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

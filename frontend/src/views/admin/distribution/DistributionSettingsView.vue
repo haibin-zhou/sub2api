@@ -26,6 +26,17 @@
         </div>
       </div>
 
+      <div class="card p-5" data-testid="renewal-card">
+        <div class="max-w-xl">
+          <RenewalRuleField
+            v-model="renewal"
+            :label="t('admin.distribution.settings.renewalDefault')"
+            :hkd-per-usd="hkdPerUsd"
+          />
+          <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.distribution.settings.renewalHint') }}</p>
+        </div>
+      </div>
+
       <div class="card overflow-hidden">
         <div class="px-5 pt-4 text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.distribution.settings.planTiers') }}</div>
         <p class="px-5 pb-2 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.distribution.settings.planTiersHint') }}</p>
@@ -82,7 +93,10 @@ import { useAppStore } from '@/stores/app'
 import { distributorsAdminAPI, type CommissionTier, type DistributionSettings } from '@/api/admin/distributors'
 import { adminPaymentAPI } from '@/api/admin/payment'
 import type { SubscriptionPlan } from '@/types/payment'
-import { extractApiErrorMessage } from '@/utils/apiError'
+import { extractApiErrorCode, extractApiErrorMessage } from '@/utils/apiError'
+import RenewalRuleField from '@/components/distribution/RenewalRuleField.vue'
+import { parseRenewal, toRenewalForm } from '@/components/distribution/renewal'
+import { distributorErrorText } from './utils'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 
@@ -109,6 +123,9 @@ const form = reactive({
   eligible_days: '' as number | string,
 })
 
+const renewal = ref(toRenewalForm(null))
+const hkdPerUsd = ref<number | undefined>()
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 function isValidDate(s: string): boolean {
@@ -127,6 +144,8 @@ function apply(s: DistributionSettings) {
   form.default_low_usd = s.default_low_usd
   form.default_high_usd = s.default_high_usd
   form.eligible_days = s.eligible_days
+  renewal.value = toRenewalForm(s.renewal)
+  hkdPerUsd.value = s.hkd_per_usd
   holidaysText.value = (s.holidays ?? []).join('\n')
   extraWorkdaysText.value = (s.extra_workdays ?? []).join('\n')
   for (const p of plans.value) tiers[p.id] = s.plan_tiers?.[String(p.id)] ?? 'none'
@@ -183,7 +202,13 @@ async function save() {
     appStore.showError(t('admin.distribution.settings.invalidDays'))
     return
   }
+  const parsedRenewal = parseRenewal(renewal.value)
+  if (parsedRenewal.error) {
+    appStore.showError(t('distribution.renewal.invalid'))
+    return
+  }
   const body: Partial<DistributionSettings> = {
+    renewal: parsedRenewal.rule!,
     enabled: form.enabled,
     default_low_usd: low,
     default_high_usd: high,
@@ -206,7 +231,9 @@ async function save() {
     apply(saved)
     appStore.showSuccess(t('admin.distribution.saved'))
   } catch (err) {
-    appStore.showError(extractApiErrorMessage(err, t('admin.distribution.saveFailed')))
+    appStore.showError(
+      distributorErrorText(t, extractApiErrorCode(err), extractApiErrorMessage(err, ''), t('admin.distribution.saveFailed'))
+    )
   } finally {
     saving.value = false
   }

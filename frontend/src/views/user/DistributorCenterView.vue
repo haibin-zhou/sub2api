@@ -12,6 +12,7 @@
       <template v-else>
         <div class="rounded-lg bg-primary-50 p-4 text-sm text-primary-800 dark:bg-primary-900/20 dark:text-primary-200" data-testid="banner">
           {{ t('distribution.center.banner', { days: overview.eligible_days, low: overview.low_usd, high: overview.high_usd }) }}
+          <p v-if="overview.renewal" class="mt-1" data-testid="banner-renewal">{{ renewalBanner }}</p>
         </div>
         <div v-if="overview.status === 'suspended'" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
           {{ t('distribution.center.suspendedNotice') }}
@@ -23,7 +24,7 @@
             <code class="flex-1 truncate rounded bg-gray-100 px-3 py-2 text-sm dark:bg-dark-700" data-testid="invite-link">{{ inviteLink }}</code>
             <button type="button" class="btn btn-secondary" @click="copyLink">{{ t('distribution.center.copy') }}</button>
           </div>
-          <div class="mt-4 flex gap-8 text-sm">
+          <div class="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-sm">
             <div>
               <span class="text-gray-500 dark:text-gray-400">{{ t('distribution.center.inviteeCount') }}</span>
               <span class="ml-2 text-lg font-semibold">{{ overview.invitee_count }}</span>
@@ -31,6 +32,10 @@
             <div>
               <span class="text-gray-500 dark:text-gray-400">{{ t('distribution.center.convertedCount') }}</span>
               <span class="ml-2 text-lg font-semibold">{{ overview.converted_count }}</span>
+            </div>
+            <div v-if="overview.renewal_count !== undefined" data-testid="renewal-count">
+              <span class="text-gray-500 dark:text-gray-400">{{ t('distribution.center.renewalCount') }}</span>
+              <span class="ml-2 text-lg font-semibold">{{ overview.renewal_count }}</span>
             </div>
           </div>
         </div>
@@ -50,7 +55,15 @@
           </div>
         </div>
 
-        <div class="card overflow-hidden">
+        <ChildDistributorsSection
+          v-if="showChildren"
+          :read-only="overview.status === 'suspended' || !overview.can_manage_children"
+          :own-low="overview.low_usd"
+          :own-high="overview.high_usd"
+          :own-renewal="overview.renewal"
+        />
+
+        <div class="card overflow-x-auto">
           <div class="border-b border-gray-100 px-5 py-3 font-medium dark:border-dark-700">{{ t('distribution.center.statements') }}</div>
           <div v-if="statements.length === 0" class="p-6 text-center text-sm text-gray-500">{{ t('distribution.center.noStatements') }}</div>
           <table v-else class="w-full text-sm">
@@ -92,7 +105,11 @@
                         </thead>
                         <tbody>
                           <tr v-for="c in detail.items || []" :key="c.id">
-                            <td class="py-1 pr-3">{{ c.invitee_email }}</td>
+                            <td class="py-1 pr-3">
+                              {{ c.invitee_email }}
+                              <CommissionKindTag :kind="c.kind" />
+                              <CommissionRoleTag :role="c.role" :source-name="c.source_distributor_name" />
+                            </td>
                             <td class="py-1 pr-3">{{ c.plan_name }}</td>
                             <td class="py-1 pr-3">{{ t(`distribution.center.tierName.${c.tier}`) }}</td>
                             <td class="py-1 pr-3">{{ formatDateOnly(c.order_completed_at) }}</td>
@@ -115,7 +132,7 @@
           </table>
         </div>
 
-        <div class="card overflow-hidden">
+        <div class="card overflow-x-auto">
           <div class="border-b border-gray-100 px-5 py-3 font-medium dark:border-dark-700">{{ t('distribution.center.commissions') }}</div>
           <div v-if="commissionsError" class="p-6 text-center text-sm text-red-600 dark:text-red-400" data-testid="commissions-error">
             {{ t('distribution.center.commissionsLoadFailed') }}
@@ -136,7 +153,11 @@
             </thead>
             <tbody>
               <tr v-for="c in commissions" :key="c.id" class="border-t border-gray-100 dark:border-dark-700">
-                <td class="px-4 py-2">{{ c.invitee_email }}</td>
+                <td class="px-4 py-2">
+                  {{ c.invitee_email }}
+                  <CommissionKindTag :kind="c.kind" />
+                  <CommissionRoleTag :role="c.role" :source-name="c.source_distributor_name" />
+                </td>
                 <td class="px-4 py-2">{{ c.plan_name }}</td>
                 <td class="px-4 py-2">{{ money(c.amount_usd) }}</td>
                 <td class="px-4 py-2">{{ formatDateOnly(c.order_completed_at) }}</td>
@@ -184,6 +205,10 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import ChildDistributorsSection from '@/components/distribution/ChildDistributorsSection.vue'
+import CommissionRoleTag from '@/components/distribution/CommissionRoleTag.vue'
+import CommissionKindTag from '@/components/distribution/CommissionKindTag.vue'
+import { formatRenewal } from '@/components/distribution/renewal'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -207,6 +232,19 @@ const inviteLink = computed(() => {
   if (!code) return ''
   const origin = typeof window === 'undefined' ? '' : window.location.origin
   return `${origin}/register?aff=${encodeURIComponent(code)}`
+})
+
+const showChildren = computed(() => {
+  const o = overview.value
+  return !!o && (!!o.can_manage_children || (o.level === 1 && o.status === 'suspended'))
+})
+
+const renewalBanner = computed(() => {
+  const o = overview.value
+  if (!o?.renewal) return ''
+  if (o.renewal.mode === 'none') return t('distribution.center.renewalNone')
+  const key = o.renewal.mode === 'percent' ? 'renewalPercent' : 'renewalFixed'
+  return t(`distribution.center.${key}`, { rule: formatRenewal(t, o.renewal), days: o.eligible_days })
 })
 
 async function copyLink() {

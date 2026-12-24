@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -40,6 +41,17 @@ type DistributorView struct {
 	UnpaidUSD        float64   `json:"unpaid_usd"`
 	PaidUSD          float64   `json:"paid_usd"`
 	CertifiedAt      time.Time `json:"certified_at"`
+	// 层级信息
+	ParentID          *int64 `json:"parent_id"`
+	ParentEmail       string `json:"parent_email"`
+	ParentDisplayName string `json:"parent_display_name"`
+	Level             int    `json:"level"`
+	ChildCount        int    `json:"child_count"`
+	SuspendedByAdmin  bool   `json:"suspended_by_admin"`
+	// Renewal 自身续订设置（null = 一级跟随默认 / 二级不返）；EffectiveRenewal 实际生效规则。
+	Renewal          *RenewalRule `json:"renewal"`
+	EffectiveRenewal RenewalRule  `json:"effective_renewal"`
+	renewalCount     int
 }
 
 type CommissionView struct {
@@ -59,6 +71,11 @@ type CommissionView struct {
 	VoidReason       string    `json:"void_reason"`
 	StatementID      *int64    `json:"statement_id"`
 	StatementPeriod  string    `json:"statement_period"`
+	Role             string    `json:"role"`
+	// Kind: first 首单；renewal 续订。
+	Kind string `json:"kind"`
+	// SourceDistributorName parent 行对应的二级（显示名，空则邮箱）；direct 行为空串。
+	SourceDistributorName string `json:"source_distributor_name"`
 }
 
 type StatementView struct {
@@ -98,6 +115,12 @@ type DistributorOverview struct {
 	LowUSD         float64 `json:"low_usd"`
 	HighUSD        float64 `json:"high_usd"`
 	EligibleDays   int     `json:"eligible_days"`
+	// 仅分销商返回
+	Level             int   `json:"level,omitempty"`
+	CanManageChildren *bool `json:"can_manage_children,omitempty"`
+	// Renewal 自身实际生效的续订规则；RenewalCount 直接客户的未作废续订佣金笔数。
+	Renewal      *RenewalRule `json:"renewal,omitempty"`
+	RenewalCount *int         `json:"renewal_count,omitempty"`
 }
 
 // CommissionFilter ForDistributor=true 表示分销商端调用：被邀请人邮箱脱敏。
@@ -142,7 +165,7 @@ func (s *DistributorService) ParseSettleDate(raw string) (time.Time, error) {
 
 type distAgg struct {
 	pending, unpaid, paid float64
-	converted             int
+	converted, renewals   int
 }
 
 // aggregate 按分销商汇总佣金与账单金额。
@@ -157,11 +180,14 @@ func (s *DistributorService) aggregate(ctx context.Context, ids []int64) (map[in
 	var crows []struct {
 		DistributorID int64   `json:"distributor_id"`
 		Status        string  `json:"status"`
+		Role          string  `json:"role"`
+		Kind          string  `json:"kind"`
 		Sum           float64 `json:"sum"`
 		Count         int     `json:"count"`
 	}
 	if err := s.entClient.DistributorCommission.Query().Where(distributorcommission.DistributorIDIn(ids...)).
-		GroupBy(distributorcommission.FieldDistributorID, distributorcommission.FieldStatus).
+		GroupBy(distributorcommission.FieldDistributorID, distributorcommission.FieldStatus, distributorcommission.FieldRole,
+			distributorcommission.FieldKind).
 		Aggregate(dbent.Sum(distributorcommission.FieldAmountUsd), dbent.Count()).Scan(ctx, &crows); err != nil {
 		return nil, err
 	}
@@ -170,7 +196,13 @@ func (s *DistributorService) aggregate(ctx context.Context, ids []int64) (map[in
 		if a == nil || r.Status == CommissionStatusVoid {
 			continue
 		}
-		a.converted += r.Count
+		if r.Role == CommissionRoleDirect { // 一级分成不是本人直邀客户
+			if r.Kind == CommissionKindRenewal {
+				a.renewals += r.Count
+			} else {
+				a.converted += r.Count
+			}
+		}
 		if r.Status == CommissionStatusPending {
 			a.pending += r.Sum
 		}
@@ -253,6 +285,17 @@ func (s *DistributorService) buildDistributorViews(ctx context.Context, list []*
 	if err != nil {
 		return nil, err
 	}
+	parents, childCounts, err := s.hierarchy(ctx, list)
+	if err != nil {
+		return nil, err
+	}
+	for id := range parents {
+		ids = append(ids, id)
+	}
+	parentUsers, err := s.usersByID(ctx, ids[len(list):])
+	if err != nil {
+		return nil, err
+	}
 	st := s.LoadSettings(ctx)
 	out := make([]DistributorView, 0, len(list))
 	for _, d := range list {
@@ -262,17 +305,98 @@ func (s *DistributorService) buildDistributorViews(ctx context.Context, list []*
 		}
 		v := DistributorView{UserID: d.ID, Status: d.Status, Kind: d.Kind, DisplayName: d.DisplayName, Notes: d.Notes,
 			LowAmountUSD: d.LowAmountUsd, HighAmountUSD: d.HighAmountUsd,
-			EffectiveLowUSD: st.AmountFor(DistributorTierLow, d), EffectiveHighUSD: st.AmountFor(DistributorTierHigh, d),
-			AffCode: summary.AffCode, InviteeCount: summary.AffCount, CertifiedAt: d.CertifiedAt}
+			AffCode: summary.AffCode, InviteeCount: summary.AffCount, CertifiedAt: d.CertifiedAt,
+			ParentID: d.ParentID, Level: 1, ChildCount: childCounts[d.ID], SuspendedByAdmin: d.SuspendedByAdmin}
+		var parent *dbent.Distributor
+		if d.ParentID != nil {
+			v.Level = 2
+			if parent = parents[*d.ParentID]; parent != nil {
+				v.ParentDisplayName = parent.DisplayName
+			}
+			if u := parentUsers[*d.ParentID]; u != nil {
+				v.ParentEmail = u.Email
+			}
+		}
+		v.EffectiveLowUSD = effectiveAmount(st, DistributorTierLow, d, parent)
+		v.EffectiveHighUSD = effectiveAmount(st, DistributorTierHigh, d, parent)
+		v.Renewal = distributorRenewal(d)
+		v.EffectiveRenewal = displayRenewal(st, d, parent)
 		if u := users[d.ID]; u != nil {
 			v.Email, v.Username = u.Email, u.Username
 		}
 		if a := agg[d.ID]; a != nil {
 			v.ConvertedCount, v.PendingUSD, v.UnpaidUSD, v.PaidUSD = a.converted, a.pending, a.unpaid, a.paid
+			v.renewalCount = a.renewals
 		}
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// effectiveAmount 实际生效金额：二级以一级的标准封顶。
+func effectiveAmount(st DistributorSettings, tier string, d, parent *dbent.Distributor) float64 {
+	a := st.AmountFor(tier, d)
+	if parent != nil {
+		a = math.Min(a, st.AmountFor(tier, parent))
+	}
+	return a
+}
+
+// hierarchy 批量读取列表中二级的上级记录，以及各分销商名下的二级数量。
+func (s *DistributorService) hierarchy(ctx context.Context, list []*dbent.Distributor) (map[int64]*dbent.Distributor, map[int64]int, error) {
+	parents, counts := map[int64]*dbent.Distributor{}, map[int64]int{}
+	ids := make([]int64, 0, len(list))
+	var parentIDs []int64
+	for _, d := range list {
+		ids = append(ids, d.ID)
+		if d.ParentID != nil {
+			parentIDs = append(parentIDs, *d.ParentID)
+		}
+	}
+	if len(parentIDs) > 0 {
+		ps, err := s.entClient.Distributor.Query().Where(distributor.IDIn(uniqueIDs(parentIDs)...)).All(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, p := range ps {
+			parents[p.ID] = p
+		}
+	}
+	if len(ids) > 0 {
+		var rows []struct {
+			ParentID int64 `json:"parent_id"`
+			Count    int   `json:"count"`
+		}
+		if err := s.entClient.Distributor.Query().Where(distributor.ParentIDIn(ids...)).
+			GroupBy(distributor.FieldParentID).Aggregate(dbent.Count()).Scan(ctx, &rows); err != nil {
+			return nil, nil, err
+		}
+		for _, r := range rows {
+			counts[r.ParentID] = r.Count
+		}
+	}
+	return parents, counts, nil
+}
+
+// sourceNames parent 行对应二级的名称：显示名，空则邮箱。
+func (s *DistributorService) sourceNames(ctx context.Context, ids []int64, users map[int64]*dbent.User) (map[int64]string, error) {
+	names := map[int64]string{}
+	if len(ids) == 0 {
+		return names, nil
+	}
+	list, err := s.entClient.Distributor.Query().Where(distributor.IDIn(uniqueIDs(ids)...)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range list {
+		names[d.ID] = d.DisplayName
+	}
+	for _, id := range ids {
+		if u := users[id]; names[id] == "" && u != nil {
+			names[id] = u.Email
+		}
+	}
+	return names, nil
 }
 
 // ListDistributors 分页列出分销商；keyword 匹配邮箱、用户名或显示名。
@@ -325,9 +449,13 @@ func (s *DistributorService) GetDistributor(ctx context.Context, userID int64) (
 }
 
 func (s *DistributorService) buildCommissionViews(ctx context.Context, list []*dbent.DistributorCommission, mask bool) ([]CommissionView, error) {
-	var userIDs, planIDs, stmtIDs []int64
+	var userIDs, planIDs, stmtIDs, sourceIDs []int64
 	for _, c := range list {
 		userIDs = append(userIDs, c.DistributorID, c.InviteeUserID)
+		if c.SourceDistributorID != nil {
+			userIDs = append(userIDs, *c.SourceDistributorID)
+			sourceIDs = append(sourceIDs, *c.SourceDistributorID)
+		}
 		if c.PlanID != nil {
 			planIDs = append(planIDs, *c.PlanID)
 		}
@@ -359,6 +487,10 @@ func (s *DistributorService) buildCommissionViews(ctx context.Context, list []*d
 			periods[st.ID] = st.Period
 		}
 	}
+	sources, err := s.sourceNames(ctx, sourceIDs, users)
+	if err != nil {
+		return nil, err
+	}
 	email := func(id int64) string {
 		if u := users[id]; u != nil {
 			return u.Email
@@ -370,7 +502,10 @@ func (s *DistributorService) buildCommissionViews(ctx context.Context, list []*d
 		v := CommissionView{ID: c.ID, DistributorID: c.DistributorID, DistributorEmail: email(c.DistributorID),
 			InviteeUserID: c.InviteeUserID, InviteeEmail: email(c.InviteeUserID), OrderID: c.OrderID, PlanID: c.PlanID,
 			Tier: c.Tier, AmountUSD: c.AmountUsd, OrderCompletedAt: c.OrderCompletedAt, EligibleAt: c.EligibleAt,
-			Status: c.Status, VoidReason: c.VoidReason, StatementID: c.StatementID}
+			Status: c.Status, VoidReason: c.VoidReason, StatementID: c.StatementID, Role: c.Role, Kind: c.Kind}
+		if c.SourceDistributorID != nil {
+			v.SourceDistributorName = sources[*c.SourceDistributorID]
+		}
 		if mask {
 			v.InviteeEmail = maskEmail(v.InviteeEmail)
 			v.InviteeUserID, v.OrderID = 0, 0
@@ -521,9 +656,20 @@ func (s *DistributorService) Overview(ctx context.Context, userID int64) (*Distr
 	}
 	v := views[0]
 	st := s.LoadSettings(ctx)
-	return &DistributorOverview{IsDistributor: true, Status: v.Status, AffCode: v.AffCode, InviteeCount: v.InviteeCount,
+	if d.ParentID != nil && v.Status == DistributorStatusActive { // 一级停用时二级一并视为停用
+		active, err := s.IsActiveDistributor(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		if !active {
+			v.Status = DistributorStatusSuspended
+		}
+	}
+	canManage := v.Level == 1 && v.Status == DistributorStatusActive
+	return &DistributorOverview{IsDistributor: true, Level: v.Level, CanManageChildren: &canManage, Status: v.Status, AffCode: v.AffCode, InviteeCount: v.InviteeCount,
 		ConvertedCount: v.ConvertedCount, PendingUSD: v.PendingUSD, UnpaidUSD: v.UnpaidUSD, PaidUSD: v.PaidUSD,
-		LowUSD: v.EffectiveLowUSD, HighUSD: v.EffectiveHighUSD, EligibleDays: st.EligibleDays}, nil
+		LowUSD: v.EffectiveLowUSD, HighUSD: v.EffectiveHighUSD, EligibleDays: st.EligibleDays,
+		Renewal: &v.EffectiveRenewal, RenewalCount: &v.renewalCount}, nil
 }
 
 // SortedDays 把日期集合转为升序切片（设置接口 DTO 使用）。

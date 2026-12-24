@@ -93,7 +93,11 @@
                         </thead>
                         <tbody>
                           <tr v-for="c in details[s.id].items || []" :key="c.id">
-                            <td class="py-1">{{ c.invitee_email }}</td>
+                            <td class="py-1">
+                              {{ c.invitee_email }}
+                              <CommissionKindTag :kind="c.kind" />
+                              <CommissionRoleTag :role="c.role" :source-name="c.source_distributor_name" />
+                            </td>
                             <td class="py-1">{{ c.plan_name }}</td>
                             <td class="py-1">{{ t(`admin.distribution.tier.${c.tier}`) }}</td>
                             <td class="py-1 text-right">{{ usd(c.amount_usd) }}</td>
@@ -194,6 +198,8 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import Icon from '@/components/icons/Icon.vue'
+import CommissionRoleTag from '@/components/distribution/CommissionRoleTag.vue'
+import CommissionKindTag from '@/components/distribution/CommissionKindTag.vue'
 import { distributorErrorText, formatDate, formatDateTime, usd } from './utils'
 
 const { t } = useI18n()

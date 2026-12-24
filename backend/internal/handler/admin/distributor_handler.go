@@ -115,6 +115,28 @@ func (h *DistributorHandler) UpdateDistributor(c *gin.Context) {
 	h.respondDistributor(c, id)
 }
 
+type SetDistributorStatusRequest struct {
+	Status string `json:"status"`
+}
+
+// SetDistributorStatus PUT /api/v1/admin/distribution/distributors/:id/status（启用开关，只改状态）
+func (h *DistributorHandler) SetDistributorStatus(c *gin.Context) {
+	id, ok := parsePathID(c, "id")
+	if !ok {
+		return
+	}
+	var req SetDistributorStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	if _, err := h.svc.SetStatus(c.Request.Context(), id, req.Status); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	h.respondDistributor(c, id)
+}
+
 func (h *DistributorHandler) respondDistributor(c *gin.Context, id int64) {
 	v, err := h.svc.GetDistributor(c.Request.Context(), id)
 	if err != nil {
@@ -393,6 +415,10 @@ type DistributorSettingsDTO struct {
 	PlanTiers      *map[string]string `json:"plan_tiers"`
 	Holidays       *[]string          `json:"holidays"`
 	ExtraWorkdays  *[]string          `json:"extra_workdays"`
+	// Renewal 续订返佣默认规则。
+	Renewal *service.RenewalRule `json:"renewal"`
+	// HKDPerUSD 只读：续订按比例时的 HKD 汇率，PUT 忽略。
+	HKDPerUSD *float64 `json:"hkd_per_usd,omitempty"`
 }
 
 func distributorSettingsToDTO(st service.DistributorSettings) DistributorSettingsDTO {
@@ -402,7 +428,8 @@ func distributorSettingsToDTO(st service.DistributorSettings) DistributorSetting
 	}
 	holidays, extra := service.SortedDays(st.Holidays), service.SortedDays(st.ExtraWorkdays)
 	return DistributorSettingsDTO{Enabled: &st.Enabled, DefaultLowUSD: &st.DefaultLowUSD, DefaultHighUSD: &st.DefaultHighUSD,
-		EligibleDays: &st.EligibleDays, PlanTiers: &tiers, Holidays: &holidays, ExtraWorkdays: &extra}
+		EligibleDays: &st.EligibleDays, PlanTiers: &tiers, Holidays: &holidays, ExtraWorkdays: &extra,
+		Renewal: &st.Renewal, HKDPerUSD: &st.HKDPerUSD}
 }
 
 // applyTo 把请求中出现的字段覆盖到 st 上。
@@ -429,6 +456,9 @@ func (d DistributorSettingsDTO) applyTo(st *service.DistributorSettings) error {
 			tiers[id] = t
 		}
 		st.PlanTiers = tiers
+	}
+	if d.Renewal != nil {
+		st.Renewal = *d.Renewal
 	}
 	toSet := func(days []string) map[string]bool {
 		m := make(map[string]bool, len(days))

@@ -4,6 +4,9 @@
 
 import { apiClient } from '../client'
 import type { PaginatedResponse } from '@/types'
+import type { CommissionKind, RenewalRule } from '../distributor'
+
+export type { CommissionKind, RenewalRule }
 
 export type DistributorKind = 'blogger' | 'teacher' | 'other'
 export type DistributorStatus = 'active' | 'suspended'
@@ -30,6 +33,15 @@ export interface DistributorView {
   unpaid_usd: number
   paid_usd: number
   certified_at: string
+  parent_id: number | null
+  parent_email: string
+  parent_display_name: string
+  level: number
+  child_count: number
+  suspended_by_admin: boolean
+  /** 自身设置；null = 一级跟随默认 / 二级不返 */
+  renewal?: RenewalRule | null
+  effective_renewal?: RenewalRule
 }
 
 export interface DistributorWriteRequest {
@@ -39,6 +51,7 @@ export interface DistributorWriteRequest {
   notes: string
   low_amount_usd?: number | null
   high_amount_usd?: number | null
+  renewal?: RenewalRule | null
 }
 
 export interface CertifyDistributorRequest extends DistributorWriteRequest {
@@ -62,6 +75,9 @@ export interface CommissionView {
   void_reason: string
   statement_id: number | null
   statement_period: string
+  role?: 'direct' | 'parent'
+  kind?: CommissionKind
+  source_distributor_name?: string
 }
 
 export interface StatementAdjustment {
@@ -110,6 +126,9 @@ export interface DistributionSettings {
   plan_tiers: Record<string, CommissionTier>
   holidays: string[]
   extra_workdays: string[]
+  renewal?: RenewalRule
+  /** 只读：比例续订返佣折算港币使用的汇率 */
+  hkd_per_usd?: number
 }
 
 export interface SettlementRunResult {
@@ -149,6 +168,11 @@ export async function certify(req: CertifyDistributorRequest): Promise<Distribut
 
 export async function update(userId: number, req: DistributorWriteRequest): Promise<DistributorView> {
   const { data } = await apiClient.put<DistributorView>(`${BASE}/distributors/${userId}`, req)
+  return data
+}
+
+export async function setStatus(userId: number, status: DistributorStatus): Promise<DistributorView> {
+  const { data } = await apiClient.put<DistributorView>(`${BASE}/distributors/${userId}/status`, { status })
   return data
 }
 
@@ -243,6 +267,7 @@ export const distributorsAdminAPI = {
   listDistributors,
   certify,
   update,
+  setStatus,
   bindInvitee,
   listCommissions,
   voidCommission,

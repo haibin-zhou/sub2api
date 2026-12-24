@@ -176,6 +176,104 @@ func (_c *DistributorCreate) SetNillableActiveSince(v *time.Time) *DistributorCr
 	return _c
 }
 
+// SetParentID sets the "parent_id" field.
+func (_c *DistributorCreate) SetParentID(v int64) *DistributorCreate {
+	_c.mutation.SetParentID(v)
+	return _c
+}
+
+// SetNillableParentID sets the "parent_id" field if the given value is not nil.
+func (_c *DistributorCreate) SetNillableParentID(v *int64) *DistributorCreate {
+	if v != nil {
+		_c.SetParentID(*v)
+	}
+	return _c
+}
+
+// SetSuspendedByAdmin sets the "suspended_by_admin" field.
+func (_c *DistributorCreate) SetSuspendedByAdmin(v bool) *DistributorCreate {
+	_c.mutation.SetSuspendedByAdmin(v)
+	return _c
+}
+
+// SetNillableSuspendedByAdmin sets the "suspended_by_admin" field if the given value is not nil.
+func (_c *DistributorCreate) SetNillableSuspendedByAdmin(v *bool) *DistributorCreate {
+	if v != nil {
+		_c.SetSuspendedByAdmin(*v)
+	}
+	return _c
+}
+
+// SetRenewalMode sets the "renewal_mode" field.
+func (_c *DistributorCreate) SetRenewalMode(v string) *DistributorCreate {
+	_c.mutation.SetRenewalMode(v)
+	return _c
+}
+
+// SetNillableRenewalMode sets the "renewal_mode" field if the given value is not nil.
+func (_c *DistributorCreate) SetNillableRenewalMode(v *string) *DistributorCreate {
+	if v != nil {
+		_c.SetRenewalMode(*v)
+	}
+	return _c
+}
+
+// SetRenewalLowUsd sets the "renewal_low_usd" field.
+func (_c *DistributorCreate) SetRenewalLowUsd(v float64) *DistributorCreate {
+	_c.mutation.SetRenewalLowUsd(v)
+	return _c
+}
+
+// SetNillableRenewalLowUsd sets the "renewal_low_usd" field if the given value is not nil.
+func (_c *DistributorCreate) SetNillableRenewalLowUsd(v *float64) *DistributorCreate {
+	if v != nil {
+		_c.SetRenewalLowUsd(*v)
+	}
+	return _c
+}
+
+// SetRenewalHighUsd sets the "renewal_high_usd" field.
+func (_c *DistributorCreate) SetRenewalHighUsd(v float64) *DistributorCreate {
+	_c.mutation.SetRenewalHighUsd(v)
+	return _c
+}
+
+// SetNillableRenewalHighUsd sets the "renewal_high_usd" field if the given value is not nil.
+func (_c *DistributorCreate) SetNillableRenewalHighUsd(v *float64) *DistributorCreate {
+	if v != nil {
+		_c.SetRenewalHighUsd(*v)
+	}
+	return _c
+}
+
+// SetRenewalPercent sets the "renewal_percent" field.
+func (_c *DistributorCreate) SetRenewalPercent(v float64) *DistributorCreate {
+	_c.mutation.SetRenewalPercent(v)
+	return _c
+}
+
+// SetNillableRenewalPercent sets the "renewal_percent" field if the given value is not nil.
+func (_c *DistributorCreate) SetNillableRenewalPercent(v *float64) *DistributorCreate {
+	if v != nil {
+		_c.SetRenewalPercent(*v)
+	}
+	return _c
+}
+
+// SetRenewalSince sets the "renewal_since" field.
+func (_c *DistributorCreate) SetRenewalSince(v time.Time) *DistributorCreate {
+	_c.mutation.SetRenewalSince(v)
+	return _c
+}
+
+// SetNillableRenewalSince sets the "renewal_since" field if the given value is not nil.
+func (_c *DistributorCreate) SetNillableRenewalSince(v *time.Time) *DistributorCreate {
+	if v != nil {
+		_c.SetRenewalSince(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *DistributorCreate) SetID(v int64) *DistributorCreate {
 	_c.mutation.SetID(v)
@@ -249,6 +347,10 @@ func (_c *DistributorCreate) defaults() {
 		v := distributor.DefaultActiveSince()
 		_c.mutation.SetActiveSince(v)
 	}
+	if _, ok := _c.mutation.SuspendedByAdmin(); !ok {
+		v := distributor.DefaultSuspendedByAdmin
+		_c.mutation.SetSuspendedByAdmin(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -291,6 +393,14 @@ func (_c *DistributorCreate) check() error {
 	}
 	if _, ok := _c.mutation.ActiveSince(); !ok {
 		return &ValidationError{Name: "active_since", err: errors.New(`ent: missing required field "Distributor.active_since"`)}
+	}
+	if _, ok := _c.mutation.SuspendedByAdmin(); !ok {
+		return &ValidationError{Name: "suspended_by_admin", err: errors.New(`ent: missing required field "Distributor.suspended_by_admin"`)}
+	}
+	if v, ok := _c.mutation.RenewalMode(); ok {
+		if err := distributor.RenewalModeValidator(v); err != nil {
+			return &ValidationError{Name: "renewal_mode", err: fmt.Errorf(`ent: validator failed for field "Distributor.renewal_mode": %w`, err)}
+		}
 	}
 	return nil
 }
@@ -368,6 +478,34 @@ func (_c *DistributorCreate) createSpec() (*Distributor, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ActiveSince(); ok {
 		_spec.SetField(distributor.FieldActiveSince, field.TypeTime, value)
 		_node.ActiveSince = value
+	}
+	if value, ok := _c.mutation.ParentID(); ok {
+		_spec.SetField(distributor.FieldParentID, field.TypeInt64, value)
+		_node.ParentID = &value
+	}
+	if value, ok := _c.mutation.SuspendedByAdmin(); ok {
+		_spec.SetField(distributor.FieldSuspendedByAdmin, field.TypeBool, value)
+		_node.SuspendedByAdmin = value
+	}
+	if value, ok := _c.mutation.RenewalMode(); ok {
+		_spec.SetField(distributor.FieldRenewalMode, field.TypeString, value)
+		_node.RenewalMode = &value
+	}
+	if value, ok := _c.mutation.RenewalLowUsd(); ok {
+		_spec.SetField(distributor.FieldRenewalLowUsd, field.TypeFloat64, value)
+		_node.RenewalLowUsd = &value
+	}
+	if value, ok := _c.mutation.RenewalHighUsd(); ok {
+		_spec.SetField(distributor.FieldRenewalHighUsd, field.TypeFloat64, value)
+		_node.RenewalHighUsd = &value
+	}
+	if value, ok := _c.mutation.RenewalPercent(); ok {
+		_spec.SetField(distributor.FieldRenewalPercent, field.TypeFloat64, value)
+		_node.RenewalPercent = &value
+	}
+	if value, ok := _c.mutation.RenewalSince(); ok {
+		_spec.SetField(distributor.FieldRenewalSince, field.TypeTime, value)
+		_node.RenewalSince = &value
 	}
 	return _node, _spec
 }
@@ -574,6 +712,150 @@ func (u *DistributorUpsert) SetActiveSince(v time.Time) *DistributorUpsert {
 // UpdateActiveSince sets the "active_since" field to the value that was provided on create.
 func (u *DistributorUpsert) UpdateActiveSince() *DistributorUpsert {
 	u.SetExcluded(distributor.FieldActiveSince)
+	return u
+}
+
+// SetParentID sets the "parent_id" field.
+func (u *DistributorUpsert) SetParentID(v int64) *DistributorUpsert {
+	u.Set(distributor.FieldParentID, v)
+	return u
+}
+
+// UpdateParentID sets the "parent_id" field to the value that was provided on create.
+func (u *DistributorUpsert) UpdateParentID() *DistributorUpsert {
+	u.SetExcluded(distributor.FieldParentID)
+	return u
+}
+
+// AddParentID adds v to the "parent_id" field.
+func (u *DistributorUpsert) AddParentID(v int64) *DistributorUpsert {
+	u.Add(distributor.FieldParentID, v)
+	return u
+}
+
+// ClearParentID clears the value of the "parent_id" field.
+func (u *DistributorUpsert) ClearParentID() *DistributorUpsert {
+	u.SetNull(distributor.FieldParentID)
+	return u
+}
+
+// SetSuspendedByAdmin sets the "suspended_by_admin" field.
+func (u *DistributorUpsert) SetSuspendedByAdmin(v bool) *DistributorUpsert {
+	u.Set(distributor.FieldSuspendedByAdmin, v)
+	return u
+}
+
+// UpdateSuspendedByAdmin sets the "suspended_by_admin" field to the value that was provided on create.
+func (u *DistributorUpsert) UpdateSuspendedByAdmin() *DistributorUpsert {
+	u.SetExcluded(distributor.FieldSuspendedByAdmin)
+	return u
+}
+
+// SetRenewalMode sets the "renewal_mode" field.
+func (u *DistributorUpsert) SetRenewalMode(v string) *DistributorUpsert {
+	u.Set(distributor.FieldRenewalMode, v)
+	return u
+}
+
+// UpdateRenewalMode sets the "renewal_mode" field to the value that was provided on create.
+func (u *DistributorUpsert) UpdateRenewalMode() *DistributorUpsert {
+	u.SetExcluded(distributor.FieldRenewalMode)
+	return u
+}
+
+// ClearRenewalMode clears the value of the "renewal_mode" field.
+func (u *DistributorUpsert) ClearRenewalMode() *DistributorUpsert {
+	u.SetNull(distributor.FieldRenewalMode)
+	return u
+}
+
+// SetRenewalLowUsd sets the "renewal_low_usd" field.
+func (u *DistributorUpsert) SetRenewalLowUsd(v float64) *DistributorUpsert {
+	u.Set(distributor.FieldRenewalLowUsd, v)
+	return u
+}
+
+// UpdateRenewalLowUsd sets the "renewal_low_usd" field to the value that was provided on create.
+func (u *DistributorUpsert) UpdateRenewalLowUsd() *DistributorUpsert {
+	u.SetExcluded(distributor.FieldRenewalLowUsd)
+	return u
+}
+
+// AddRenewalLowUsd adds v to the "renewal_low_usd" field.
+func (u *DistributorUpsert) AddRenewalLowUsd(v float64) *DistributorUpsert {
+	u.Add(distributor.FieldRenewalLowUsd, v)
+	return u
+}
+
+// ClearRenewalLowUsd clears the value of the "renewal_low_usd" field.
+func (u *DistributorUpsert) ClearRenewalLowUsd() *DistributorUpsert {
+	u.SetNull(distributor.FieldRenewalLowUsd)
+	return u
+}
+
+// SetRenewalHighUsd sets the "renewal_high_usd" field.
+func (u *DistributorUpsert) SetRenewalHighUsd(v float64) *DistributorUpsert {
+	u.Set(distributor.FieldRenewalHighUsd, v)
+	return u
+}
+
+// UpdateRenewalHighUsd sets the "renewal_high_usd" field to the value that was provided on create.
+func (u *DistributorUpsert) UpdateRenewalHighUsd() *DistributorUpsert {
+	u.SetExcluded(distributor.FieldRenewalHighUsd)
+	return u
+}
+
+// AddRenewalHighUsd adds v to the "renewal_high_usd" field.
+func (u *DistributorUpsert) AddRenewalHighUsd(v float64) *DistributorUpsert {
+	u.Add(distributor.FieldRenewalHighUsd, v)
+	return u
+}
+
+// ClearRenewalHighUsd clears the value of the "renewal_high_usd" field.
+func (u *DistributorUpsert) ClearRenewalHighUsd() *DistributorUpsert {
+	u.SetNull(distributor.FieldRenewalHighUsd)
+	return u
+}
+
+// SetRenewalPercent sets the "renewal_percent" field.
+func (u *DistributorUpsert) SetRenewalPercent(v float64) *DistributorUpsert {
+	u.Set(distributor.FieldRenewalPercent, v)
+	return u
+}
+
+// UpdateRenewalPercent sets the "renewal_percent" field to the value that was provided on create.
+func (u *DistributorUpsert) UpdateRenewalPercent() *DistributorUpsert {
+	u.SetExcluded(distributor.FieldRenewalPercent)
+	return u
+}
+
+// AddRenewalPercent adds v to the "renewal_percent" field.
+func (u *DistributorUpsert) AddRenewalPercent(v float64) *DistributorUpsert {
+	u.Add(distributor.FieldRenewalPercent, v)
+	return u
+}
+
+// ClearRenewalPercent clears the value of the "renewal_percent" field.
+func (u *DistributorUpsert) ClearRenewalPercent() *DistributorUpsert {
+	u.SetNull(distributor.FieldRenewalPercent)
+	return u
+}
+
+// SetRenewalSince sets the "renewal_since" field.
+func (u *DistributorUpsert) SetRenewalSince(v time.Time) *DistributorUpsert {
+	u.Set(distributor.FieldRenewalSince, v)
+	return u
+}
+
+// UpdateRenewalSince sets the "renewal_since" field to the value that was provided on create.
+func (u *DistributorUpsert) UpdateRenewalSince() *DistributorUpsert {
+	u.SetExcluded(distributor.FieldRenewalSince)
+	return u
+}
+
+// ClearRenewalSince clears the value of the "renewal_since" field.
+func (u *DistributorUpsert) ClearRenewalSince() *DistributorUpsert {
+	u.SetNull(distributor.FieldRenewalSince)
 	return u
 }
 
@@ -807,6 +1089,174 @@ func (u *DistributorUpsertOne) SetActiveSince(v time.Time) *DistributorUpsertOne
 func (u *DistributorUpsertOne) UpdateActiveSince() *DistributorUpsertOne {
 	return u.Update(func(s *DistributorUpsert) {
 		s.UpdateActiveSince()
+	})
+}
+
+// SetParentID sets the "parent_id" field.
+func (u *DistributorUpsertOne) SetParentID(v int64) *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetParentID(v)
+	})
+}
+
+// AddParentID adds v to the "parent_id" field.
+func (u *DistributorUpsertOne) AddParentID(v int64) *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.AddParentID(v)
+	})
+}
+
+// UpdateParentID sets the "parent_id" field to the value that was provided on create.
+func (u *DistributorUpsertOne) UpdateParentID() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateParentID()
+	})
+}
+
+// ClearParentID clears the value of the "parent_id" field.
+func (u *DistributorUpsertOne) ClearParentID() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.ClearParentID()
+	})
+}
+
+// SetSuspendedByAdmin sets the "suspended_by_admin" field.
+func (u *DistributorUpsertOne) SetSuspendedByAdmin(v bool) *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetSuspendedByAdmin(v)
+	})
+}
+
+// UpdateSuspendedByAdmin sets the "suspended_by_admin" field to the value that was provided on create.
+func (u *DistributorUpsertOne) UpdateSuspendedByAdmin() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateSuspendedByAdmin()
+	})
+}
+
+// SetRenewalMode sets the "renewal_mode" field.
+func (u *DistributorUpsertOne) SetRenewalMode(v string) *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetRenewalMode(v)
+	})
+}
+
+// UpdateRenewalMode sets the "renewal_mode" field to the value that was provided on create.
+func (u *DistributorUpsertOne) UpdateRenewalMode() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateRenewalMode()
+	})
+}
+
+// ClearRenewalMode clears the value of the "renewal_mode" field.
+func (u *DistributorUpsertOne) ClearRenewalMode() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.ClearRenewalMode()
+	})
+}
+
+// SetRenewalLowUsd sets the "renewal_low_usd" field.
+func (u *DistributorUpsertOne) SetRenewalLowUsd(v float64) *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetRenewalLowUsd(v)
+	})
+}
+
+// AddRenewalLowUsd adds v to the "renewal_low_usd" field.
+func (u *DistributorUpsertOne) AddRenewalLowUsd(v float64) *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.AddRenewalLowUsd(v)
+	})
+}
+
+// UpdateRenewalLowUsd sets the "renewal_low_usd" field to the value that was provided on create.
+func (u *DistributorUpsertOne) UpdateRenewalLowUsd() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateRenewalLowUsd()
+	})
+}
+
+// ClearRenewalLowUsd clears the value of the "renewal_low_usd" field.
+func (u *DistributorUpsertOne) ClearRenewalLowUsd() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.ClearRenewalLowUsd()
+	})
+}
+
+// SetRenewalHighUsd sets the "renewal_high_usd" field.
+func (u *DistributorUpsertOne) SetRenewalHighUsd(v float64) *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetRenewalHighUsd(v)
+	})
+}
+
+// AddRenewalHighUsd adds v to the "renewal_high_usd" field.
+func (u *DistributorUpsertOne) AddRenewalHighUsd(v float64) *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.AddRenewalHighUsd(v)
+	})
+}
+
+// UpdateRenewalHighUsd sets the "renewal_high_usd" field to the value that was provided on create.
+func (u *DistributorUpsertOne) UpdateRenewalHighUsd() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateRenewalHighUsd()
+	})
+}
+
+// ClearRenewalHighUsd clears the value of the "renewal_high_usd" field.
+func (u *DistributorUpsertOne) ClearRenewalHighUsd() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.ClearRenewalHighUsd()
+	})
+}
+
+// SetRenewalPercent sets the "renewal_percent" field.
+func (u *DistributorUpsertOne) SetRenewalPercent(v float64) *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetRenewalPercent(v)
+	})
+}
+
+// AddRenewalPercent adds v to the "renewal_percent" field.
+func (u *DistributorUpsertOne) AddRenewalPercent(v float64) *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.AddRenewalPercent(v)
+	})
+}
+
+// UpdateRenewalPercent sets the "renewal_percent" field to the value that was provided on create.
+func (u *DistributorUpsertOne) UpdateRenewalPercent() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateRenewalPercent()
+	})
+}
+
+// ClearRenewalPercent clears the value of the "renewal_percent" field.
+func (u *DistributorUpsertOne) ClearRenewalPercent() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.ClearRenewalPercent()
+	})
+}
+
+// SetRenewalSince sets the "renewal_since" field.
+func (u *DistributorUpsertOne) SetRenewalSince(v time.Time) *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetRenewalSince(v)
+	})
+}
+
+// UpdateRenewalSince sets the "renewal_since" field to the value that was provided on create.
+func (u *DistributorUpsertOne) UpdateRenewalSince() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateRenewalSince()
+	})
+}
+
+// ClearRenewalSince clears the value of the "renewal_since" field.
+func (u *DistributorUpsertOne) ClearRenewalSince() *DistributorUpsertOne {
+	return u.Update(func(s *DistributorUpsert) {
+		s.ClearRenewalSince()
 	})
 }
 
@@ -1206,6 +1656,174 @@ func (u *DistributorUpsertBulk) SetActiveSince(v time.Time) *DistributorUpsertBu
 func (u *DistributorUpsertBulk) UpdateActiveSince() *DistributorUpsertBulk {
 	return u.Update(func(s *DistributorUpsert) {
 		s.UpdateActiveSince()
+	})
+}
+
+// SetParentID sets the "parent_id" field.
+func (u *DistributorUpsertBulk) SetParentID(v int64) *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetParentID(v)
+	})
+}
+
+// AddParentID adds v to the "parent_id" field.
+func (u *DistributorUpsertBulk) AddParentID(v int64) *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.AddParentID(v)
+	})
+}
+
+// UpdateParentID sets the "parent_id" field to the value that was provided on create.
+func (u *DistributorUpsertBulk) UpdateParentID() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateParentID()
+	})
+}
+
+// ClearParentID clears the value of the "parent_id" field.
+func (u *DistributorUpsertBulk) ClearParentID() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.ClearParentID()
+	})
+}
+
+// SetSuspendedByAdmin sets the "suspended_by_admin" field.
+func (u *DistributorUpsertBulk) SetSuspendedByAdmin(v bool) *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetSuspendedByAdmin(v)
+	})
+}
+
+// UpdateSuspendedByAdmin sets the "suspended_by_admin" field to the value that was provided on create.
+func (u *DistributorUpsertBulk) UpdateSuspendedByAdmin() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateSuspendedByAdmin()
+	})
+}
+
+// SetRenewalMode sets the "renewal_mode" field.
+func (u *DistributorUpsertBulk) SetRenewalMode(v string) *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetRenewalMode(v)
+	})
+}
+
+// UpdateRenewalMode sets the "renewal_mode" field to the value that was provided on create.
+func (u *DistributorUpsertBulk) UpdateRenewalMode() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateRenewalMode()
+	})
+}
+
+// ClearRenewalMode clears the value of the "renewal_mode" field.
+func (u *DistributorUpsertBulk) ClearRenewalMode() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.ClearRenewalMode()
+	})
+}
+
+// SetRenewalLowUsd sets the "renewal_low_usd" field.
+func (u *DistributorUpsertBulk) SetRenewalLowUsd(v float64) *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetRenewalLowUsd(v)
+	})
+}
+
+// AddRenewalLowUsd adds v to the "renewal_low_usd" field.
+func (u *DistributorUpsertBulk) AddRenewalLowUsd(v float64) *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.AddRenewalLowUsd(v)
+	})
+}
+
+// UpdateRenewalLowUsd sets the "renewal_low_usd" field to the value that was provided on create.
+func (u *DistributorUpsertBulk) UpdateRenewalLowUsd() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateRenewalLowUsd()
+	})
+}
+
+// ClearRenewalLowUsd clears the value of the "renewal_low_usd" field.
+func (u *DistributorUpsertBulk) ClearRenewalLowUsd() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.ClearRenewalLowUsd()
+	})
+}
+
+// SetRenewalHighUsd sets the "renewal_high_usd" field.
+func (u *DistributorUpsertBulk) SetRenewalHighUsd(v float64) *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetRenewalHighUsd(v)
+	})
+}
+
+// AddRenewalHighUsd adds v to the "renewal_high_usd" field.
+func (u *DistributorUpsertBulk) AddRenewalHighUsd(v float64) *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.AddRenewalHighUsd(v)
+	})
+}
+
+// UpdateRenewalHighUsd sets the "renewal_high_usd" field to the value that was provided on create.
+func (u *DistributorUpsertBulk) UpdateRenewalHighUsd() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateRenewalHighUsd()
+	})
+}
+
+// ClearRenewalHighUsd clears the value of the "renewal_high_usd" field.
+func (u *DistributorUpsertBulk) ClearRenewalHighUsd() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.ClearRenewalHighUsd()
+	})
+}
+
+// SetRenewalPercent sets the "renewal_percent" field.
+func (u *DistributorUpsertBulk) SetRenewalPercent(v float64) *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetRenewalPercent(v)
+	})
+}
+
+// AddRenewalPercent adds v to the "renewal_percent" field.
+func (u *DistributorUpsertBulk) AddRenewalPercent(v float64) *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.AddRenewalPercent(v)
+	})
+}
+
+// UpdateRenewalPercent sets the "renewal_percent" field to the value that was provided on create.
+func (u *DistributorUpsertBulk) UpdateRenewalPercent() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateRenewalPercent()
+	})
+}
+
+// ClearRenewalPercent clears the value of the "renewal_percent" field.
+func (u *DistributorUpsertBulk) ClearRenewalPercent() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.ClearRenewalPercent()
+	})
+}
+
+// SetRenewalSince sets the "renewal_since" field.
+func (u *DistributorUpsertBulk) SetRenewalSince(v time.Time) *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.SetRenewalSince(v)
+	})
+}
+
+// UpdateRenewalSince sets the "renewal_since" field to the value that was provided on create.
+func (u *DistributorUpsertBulk) UpdateRenewalSince() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.UpdateRenewalSince()
+	})
+}
+
+// ClearRenewalSince clears the value of the "renewal_since" field.
+func (u *DistributorUpsertBulk) ClearRenewalSince() *DistributorUpsertBulk {
+	return u.Update(func(s *DistributorUpsert) {
+		s.ClearRenewalSince()
 	})
 }
 

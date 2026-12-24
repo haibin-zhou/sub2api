@@ -242,6 +242,61 @@ func (_u *DistributorCommissionUpdate) ClearStatementID() *DistributorCommission
 	return _u
 }
 
+// SetRole sets the "role" field.
+func (_u *DistributorCommissionUpdate) SetRole(v string) *DistributorCommissionUpdate {
+	_u.mutation.SetRole(v)
+	return _u
+}
+
+// SetNillableRole sets the "role" field if the given value is not nil.
+func (_u *DistributorCommissionUpdate) SetNillableRole(v *string) *DistributorCommissionUpdate {
+	if v != nil {
+		_u.SetRole(*v)
+	}
+	return _u
+}
+
+// SetKind sets the "kind" field.
+func (_u *DistributorCommissionUpdate) SetKind(v string) *DistributorCommissionUpdate {
+	_u.mutation.SetKind(v)
+	return _u
+}
+
+// SetNillableKind sets the "kind" field if the given value is not nil.
+func (_u *DistributorCommissionUpdate) SetNillableKind(v *string) *DistributorCommissionUpdate {
+	if v != nil {
+		_u.SetKind(*v)
+	}
+	return _u
+}
+
+// SetSourceDistributorID sets the "source_distributor_id" field.
+func (_u *DistributorCommissionUpdate) SetSourceDistributorID(v int64) *DistributorCommissionUpdate {
+	_u.mutation.ResetSourceDistributorID()
+	_u.mutation.SetSourceDistributorID(v)
+	return _u
+}
+
+// SetNillableSourceDistributorID sets the "source_distributor_id" field if the given value is not nil.
+func (_u *DistributorCommissionUpdate) SetNillableSourceDistributorID(v *int64) *DistributorCommissionUpdate {
+	if v != nil {
+		_u.SetSourceDistributorID(*v)
+	}
+	return _u
+}
+
+// AddSourceDistributorID adds value to the "source_distributor_id" field.
+func (_u *DistributorCommissionUpdate) AddSourceDistributorID(v int64) *DistributorCommissionUpdate {
+	_u.mutation.AddSourceDistributorID(v)
+	return _u
+}
+
+// ClearSourceDistributorID clears the value of the "source_distributor_id" field.
+func (_u *DistributorCommissionUpdate) ClearSourceDistributorID() *DistributorCommissionUpdate {
+	_u.mutation.ClearSourceDistributorID()
+	return _u
+}
+
 // Mutation returns the DistributorCommissionMutation object of the builder.
 func (_u *DistributorCommissionUpdate) Mutation() *DistributorCommissionMutation {
 	return _u.mutation
@@ -293,6 +348,16 @@ func (_u *DistributorCommissionUpdate) check() error {
 	if v, ok := _u.mutation.Status(); ok {
 		if err := distributorcommission.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "DistributorCommission.status": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.Role(); ok {
+		if err := distributorcommission.RoleValidator(v); err != nil {
+			return &ValidationError{Name: "role", err: fmt.Errorf(`ent: validator failed for field "DistributorCommission.role": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.Kind(); ok {
+		if err := distributorcommission.KindValidator(v); err != nil {
+			return &ValidationError{Name: "kind", err: fmt.Errorf(`ent: validator failed for field "DistributorCommission.kind": %w`, err)}
 		}
 	}
 	return nil
@@ -369,6 +434,21 @@ func (_u *DistributorCommissionUpdate) sqlSave(ctx context.Context) (_node int, 
 	}
 	if _u.mutation.StatementIDCleared() {
 		_spec.ClearField(distributorcommission.FieldStatementID, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.Role(); ok {
+		_spec.SetField(distributorcommission.FieldRole, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Kind(); ok {
+		_spec.SetField(distributorcommission.FieldKind, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.SourceDistributorID(); ok {
+		_spec.SetField(distributorcommission.FieldSourceDistributorID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedSourceDistributorID(); ok {
+		_spec.AddField(distributorcommission.FieldSourceDistributorID, field.TypeInt64, value)
+	}
+	if _u.mutation.SourceDistributorIDCleared() {
+		_spec.ClearField(distributorcommission.FieldSourceDistributorID, field.TypeInt64)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -604,6 +684,61 @@ func (_u *DistributorCommissionUpdateOne) ClearStatementID() *DistributorCommiss
 	return _u
 }
 
+// SetRole sets the "role" field.
+func (_u *DistributorCommissionUpdateOne) SetRole(v string) *DistributorCommissionUpdateOne {
+	_u.mutation.SetRole(v)
+	return _u
+}
+
+// SetNillableRole sets the "role" field if the given value is not nil.
+func (_u *DistributorCommissionUpdateOne) SetNillableRole(v *string) *DistributorCommissionUpdateOne {
+	if v != nil {
+		_u.SetRole(*v)
+	}
+	return _u
+}
+
+// SetKind sets the "kind" field.
+func (_u *DistributorCommissionUpdateOne) SetKind(v string) *DistributorCommissionUpdateOne {
+	_u.mutation.SetKind(v)
+	return _u
+}
+
+// SetNillableKind sets the "kind" field if the given value is not nil.
+func (_u *DistributorCommissionUpdateOne) SetNillableKind(v *string) *DistributorCommissionUpdateOne {
+	if v != nil {
+		_u.SetKind(*v)
+	}
+	return _u
+}
+
+// SetSourceDistributorID sets the "source_distributor_id" field.
+func (_u *DistributorCommissionUpdateOne) SetSourceDistributorID(v int64) *DistributorCommissionUpdateOne {
+	_u.mutation.ResetSourceDistributorID()
+	_u.mutation.SetSourceDistributorID(v)
+	return _u
+}
+
+// SetNillableSourceDistributorID sets the "source_distributor_id" field if the given value is not nil.
+func (_u *DistributorCommissionUpdateOne) SetNillableSourceDistributorID(v *int64) *DistributorCommissionUpdateOne {
+	if v != nil {
+		_u.SetSourceDistributorID(*v)
+	}
+	return _u
+}
+
+// AddSourceDistributorID adds value to the "source_distributor_id" field.
+func (_u *DistributorCommissionUpdateOne) AddSourceDistributorID(v int64) *DistributorCommissionUpdateOne {
+	_u.mutation.AddSourceDistributorID(v)
+	return _u
+}
+
+// ClearSourceDistributorID clears the value of the "source_distributor_id" field.
+func (_u *DistributorCommissionUpdateOne) ClearSourceDistributorID() *DistributorCommissionUpdateOne {
+	_u.mutation.ClearSourceDistributorID()
+	return _u
+}
+
 // Mutation returns the DistributorCommissionMutation object of the builder.
 func (_u *DistributorCommissionUpdateOne) Mutation() *DistributorCommissionMutation {
 	return _u.mutation
@@ -668,6 +803,16 @@ func (_u *DistributorCommissionUpdateOne) check() error {
 	if v, ok := _u.mutation.Status(); ok {
 		if err := distributorcommission.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "DistributorCommission.status": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.Role(); ok {
+		if err := distributorcommission.RoleValidator(v); err != nil {
+			return &ValidationError{Name: "role", err: fmt.Errorf(`ent: validator failed for field "DistributorCommission.role": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.Kind(); ok {
+		if err := distributorcommission.KindValidator(v); err != nil {
+			return &ValidationError{Name: "kind", err: fmt.Errorf(`ent: validator failed for field "DistributorCommission.kind": %w`, err)}
 		}
 	}
 	return nil
@@ -761,6 +906,21 @@ func (_u *DistributorCommissionUpdateOne) sqlSave(ctx context.Context) (_node *D
 	}
 	if _u.mutation.StatementIDCleared() {
 		_spec.ClearField(distributorcommission.FieldStatementID, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.Role(); ok {
+		_spec.SetField(distributorcommission.FieldRole, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Kind(); ok {
+		_spec.SetField(distributorcommission.FieldKind, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.SourceDistributorID(); ok {
+		_spec.SetField(distributorcommission.FieldSourceDistributorID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedSourceDistributorID(); ok {
+		_spec.AddField(distributorcommission.FieldSourceDistributorID, field.TypeInt64, value)
+	}
+	if _u.mutation.SourceDistributorIDCleared() {
+		_spec.ClearField(distributorcommission.FieldSourceDistributorID, field.TypeInt64)
 	}
 	_node = &DistributorCommission{config: _u.config}
 	_spec.Assign = _node.assignValues

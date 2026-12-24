@@ -21,6 +21,13 @@ const (
 	// SettingKeyDistributorEnabledSince 总开关最近一次由关到开的时间（RFC3339），仅服务端维护。
 	SettingKeyDistributorEnabledSince = "distributor_enabled_since"
 
+	// 续订返佣全局默认；since 为由「不返」变「返」的时间，仅服务端维护。
+	SettingKeyDistributorRenewalMode    = "distributor_renewal_mode"
+	SettingKeyDistributorRenewalLowUSD  = "distributor_renewal_low_usd"
+	SettingKeyDistributorRenewalHighUSD = "distributor_renewal_high_usd"
+	SettingKeyDistributorRenewalPercent = "distributor_renewal_percent"
+	SettingKeyDistributorRenewalSince   = "distributor_renewal_since"
+
 	DistributorTierLow  = "low"
 	DistributorTierHigh = "high"
 )
@@ -29,6 +36,10 @@ var distributorSettingKeys = []string{
 	SettingKeyDistributorEnabled, SettingKeyDistributorDefaultLowUSD, SettingKeyDistributorDefaultHighUSD,
 	SettingKeyDistributorEligibleDays, SettingKeyDistributorPlanTiers, SettingKeyDistributorHolidays,
 	SettingKeyDistributorExtraWorkdays, SettingKeyDistributorEnabledSince,
+	SettingKeyDistributorRenewalMode, SettingKeyDistributorRenewalLowUSD, SettingKeyDistributorRenewalHighUSD,
+	SettingKeyDistributorRenewalPercent, SettingKeyDistributorRenewalSince,
+	// 续订按比例时的换算汇率，只读。
+	SettingKeyReferralHKDPerUSD, SettingSubscriptionUSDToCNYRate,
 }
 
 type DistributorSettings struct {
@@ -41,6 +52,12 @@ type DistributorSettings struct {
 	ExtraWorkdays  map[string]bool  `json:"-"`
 	// EnabledSince 总开关最近一次开启时间；零值表示未记录（不限制）。只读，SaveSettings 不按此字段写入。
 	EnabledSince time.Time `json:"-"`
+	// Renewal 续订返佣全局默认规则。
+	Renewal RenewalRule `json:"renewal"`
+	// 以下只读，SaveSettings 不按其写入。
+	RenewalSince time.Time `json:"-"`
+	HKDPerUSD    float64   `json:"-"`
+	USDToCNYRate float64   `json:"-"`
 }
 
 func parseDistributorSettings(v map[string]string) DistributorSettings {
@@ -75,7 +92,29 @@ func parseDistributorSettings(v map[string]string) DistributorSettings {
 			}
 		}
 	}
+	st.Renewal = parseGlobalRenewal(v)
+	if t, err := time.Parse(time.RFC3339, v[SettingKeyDistributorRenewalSince]); err == nil {
+		st.RenewalSince = t
+	}
+	st.HKDPerUSD = parseReferralSettings(v).HKDPerUSD
+	st.USDToCNYRate = normalizeSubscriptionUSDToCNYRate(pcParseFloat(v[SettingSubscriptionUSDToCNYRate], 0))
 	return st
+}
+
+// parseGlobalRenewal 缺省或无法解析时视为不返。
+func parseGlobalRenewal(v map[string]string) RenewalRule {
+	num := func(key string) *float64 {
+		if f, err := strconv.ParseFloat(v[key], 64); err == nil {
+			return &f
+		}
+		return nil
+	}
+	r, err := normalizeRenewal(RenewalRule{Mode: v[SettingKeyDistributorRenewalMode], LowUSD: num(SettingKeyDistributorRenewalLowUSD),
+		HighUSD: num(SettingKeyDistributorRenewalHighUSD), Percent: num(SettingKeyDistributorRenewalPercent)})
+	if err != nil {
+		return RenewalRule{Mode: RenewalModeNone}
+	}
+	return r
 }
 
 func validateDistributorSettings(st DistributorSettings) error {
@@ -115,7 +154,17 @@ func encodeDistributorSettings(st DistributorSettings) map[string]string {
 		b, _ := json.Marshal(out)
 		return string(b)
 	}
+	amount := func(a *float64) string {
+		if a == nil {
+			return ""
+		}
+		return strconv.FormatFloat(*a, 'f', 2, 64)
+	}
 	return map[string]string{
+		SettingKeyDistributorRenewalMode:    st.Renewal.Mode,
+		SettingKeyDistributorRenewalLowUSD:  amount(st.Renewal.LowUSD),
+		SettingKeyDistributorRenewalHighUSD: amount(st.Renewal.HighUSD),
+		SettingKeyDistributorRenewalPercent: amount(st.Renewal.Percent),
 		SettingKeyDistributorEnabled:        strconv.FormatBool(st.Enabled),
 		SettingKeyDistributorDefaultLowUSD:  strconv.FormatFloat(st.DefaultLowUSD, 'f', 2, 64),
 		SettingKeyDistributorDefaultHighUSD: strconv.FormatFloat(st.DefaultHighUSD, 'f', 2, 64),

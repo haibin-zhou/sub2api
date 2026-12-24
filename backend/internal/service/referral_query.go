@@ -133,7 +133,7 @@ func (s *ReferralService) referralEligibility(ctx context.Context, userID int64,
 	if !st.Enabled {
 		return false, ReferralIneligibleDisabled, nil
 	}
-	if dist, err := s.isActiveDistributor(ctx, userID); err != nil {
+	if dist, err := s.isDistributor(ctx, userID); err != nil {
 		return false, "", err
 	} else if dist {
 		return false, ReferralIneligibleDistributor, nil

@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import DistributorsView from '../DistributorsView.vue'
 
-const { listDistributors, bindInvitee, update, certify, listUsers, showError, showSuccess } = vi.hoisted(() => ({
+const { listDistributors, bindInvitee, update, setStatus, certify, listUsers, showError, showSuccess } = vi.hoisted(() => ({
   listDistributors: vi.fn(),
   bindInvitee: vi.fn(),
   update: vi.fn(),
+  setStatus: vi.fn(),
   certify: vi.fn(),
   listUsers: vi.fn(),
   showError: vi.fn(),
@@ -13,8 +14,8 @@ const { listDistributors, bindInvitee, update, certify, listUsers, showError, sh
 }))
 
 vi.mock('@/api/admin/distributors', () => ({
-  distributorsAdminAPI: { listDistributors, bindInvitee, update, certify },
-  default: { listDistributors, bindInvitee, update, certify },
+  distributorsAdminAPI: { listDistributors, bindInvitee, update, setStatus, certify },
+  default: { listDistributors, bindInvitee, update, setStatus, certify },
 }))
 vi.mock('@/api/admin/users', () => ({ list: listUsers, default: { list: listUsers } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError, showSuccess }) }))
@@ -45,7 +46,7 @@ const row = {
 
 describe('DistributorsView', () => {
   beforeEach(() => {
-    for (const m of [listDistributors, bindInvitee, update, certify, listUsers, showError, showSuccess]) m.mockReset()
+    for (const m of [listDistributors, bindInvitee, update, setStatus, certify, listUsers, showError, showSuccess]) m.mockReset()
     listDistributors.mockResolvedValue({ items: [row], total: 1, page: 1, page_size: 20, pages: 1 })
   })
 
@@ -89,13 +90,55 @@ describe('DistributorsView', () => {
     expect(showError).toHaveBeenCalledWith('admin.distribution.distributors.bindHasOrders')
   })
 
-  it('suspend toggles status via update keeping other fields', async () => {
-    update.mockResolvedValue(row)
+  it('confirms before turning off and warns about sub-distributors', async () => {
+    listDistributors.mockResolvedValue({ items: [{ ...row, level: 1, child_count: 2 }], total: 1, page: 1, page_size: 20, pages: 1 })
+    setStatus.mockResolvedValue(row)
+    const w = mount(DistributorsView, { global: { stubs } })
+    await flushPromises()
+    expect(w.get('[data-testid="child-count"]').text()).toContain('"count":2')
+    await w.get('[data-testid="toggle-status"]').trigger('click')
+    expect(w.get('[data-testid="dialog"]').text()).toContain('disableWithChildren')
+    await w.findAll('[data-testid="dialog"] button')[0].trigger('click')
+    expect(setStatus).not.toHaveBeenCalled()
+    await w.get('[data-testid="toggle-status"]').trigger('click')
+    await w.findAll('[data-testid="dialog"] button')[1].trigger('click')
+    await flushPromises()
+    expect(setStatus).toHaveBeenCalledWith(7, 'suspended')
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('turns on directly and keeps the old state when it fails', async () => {
+    listDistributors.mockResolvedValue({ items: [{ ...row, status: 'suspended' }], total: 1, page: 1, page_size: 20, pages: 1 })
+    setStatus.mockRejectedValue({ status: 500, message: 'boom' })
     const w = mount(DistributorsView, { global: { stubs } })
     await flushPromises()
     await w.get('[data-testid="toggle-status"]').trigger('click')
     await flushPromises()
-    expect(update).toHaveBeenCalledWith(7, expect.objectContaining({ status: 'suspended', display_name: '小博', kind: 'blogger', low_amount_usd: null, high_amount_usd: 12 }))
+    expect(setStatus).toHaveBeenCalledWith(7, 'active')
+    expect(w.get('[data-testid="toggle-status"]').attributes('aria-checked')).toBe('false')
+    expect(showError).toHaveBeenCalledWith('boom')
+  })
+
+  it('level-2 edit requires amounts, never sends status and shows backend errors', async () => {
+    listDistributors.mockResolvedValue({
+      items: [{ ...row, level: 2, parent_email: 'p@x.com', parent_display_name: '老大', low_amount_usd: 4, high_amount_usd: 8 }],
+      total: 1, page: 1, page_size: 20, pages: 1,
+    })
+    update.mockRejectedValue({ status: 400, reason: 'DISTRIBUTOR_CHILD_AMOUNT_INVALID', message: 'raw' })
+    const w = mount(DistributorsView, { global: { stubs } })
+    await flushPromises()
+    expect(w.get('[data-testid="level-cell"]').text()).toContain('老大')
+    await w.get('[data-testid="edit-btn"]').trigger('click')
+    expect(w.find('[data-testid="level2-hint"]').exists()).toBe(true)
+    await w.get('[data-testid="form-low"]').setValue('')
+    await w.get('[data-testid="form-submit"]').trigger('click')
+    expect(update).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledWith('admin.distribution.distributors.level2AmountRequired')
+    await w.get('[data-testid="form-low"]').setValue('9')
+    await w.get('[data-testid="form-submit"]').trigger('click')
+    await flushPromises()
+    expect(update).toHaveBeenCalledWith(7, { kind: 'blogger', display_name: '小博', notes: '', low_amount_usd: 9, high_amount_usd: 8, renewal: null })
+    expect(showError).toHaveBeenCalledWith('admin.distribution.errors.DISTRIBUTOR_CHILD_AMOUNT_INVALID')
   })
 
   it('certifies a new distributor after searching the user', async () => {
@@ -112,6 +155,40 @@ describe('DistributorsView', () => {
     await w.get('[data-testid="form-submit"]').trigger('click')
     await flushPromises()
     expect(listUsers).toHaveBeenCalledWith(1, 10, { search: 'new' })
-    expect(certify).toHaveBeenCalledWith({ user_id: 5, kind: 'blogger', display_name: '阿新', notes: '', low_amount_usd: null, high_amount_usd: null })
+    expect(certify).toHaveBeenCalledWith({ user_id: 5, kind: 'blogger', display_name: '阿新', notes: '', low_amount_usd: null, high_amount_usd: null, renewal: null })
+  })
+
+  it('shows the renewal line and marks the default', async () => {
+    const effective_renewal = { mode: 'percent', low_usd: null, high_usd: null, percent: 10 }
+    listDistributors.mockResolvedValue({ items: [{ ...row, renewal: null, effective_renewal }], total: 1, page: 1, page_size: 20, pages: 1 })
+    const w = mount(DistributorsView, { global: { stubs } })
+    await flushPromises()
+    expect(w.get('[data-testid="renewal-line"]').text()).toContain('distribution.renewal.summary.percent:{"percent":10}')
+    expect(w.find('[data-testid="renewal-default"]').exists()).toBe(true)
+  })
+
+  it('edit loads the own rule, validates it and submits it or null for follow-default', async () => {
+    const renewal = { mode: 'fixed', low_usd: 3, high_usd: 6, percent: null }
+    listDistributors.mockResolvedValue({
+      items: [{ ...row, renewal, effective_renewal: renewal }], total: 1, page: 1, page_size: 20, pages: 1,
+    })
+    update.mockResolvedValue(row)
+    const w = mount(DistributorsView, { global: { stubs } })
+    await flushPromises()
+    expect(w.find('[data-testid="renewal-default"]').exists()).toBe(false)
+    await w.get('[data-testid="edit-btn"]').trigger('click')
+    await w.get('[data-testid="renewal-low"]').setValue('1000.5')
+    await w.get('[data-testid="form-submit"]').trigger('click')
+    expect(update).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledWith('distribution.renewal.invalid')
+    await w.get('[data-testid="renewal-low"]').setValue('4')
+    await w.get('[data-testid="form-submit"]').trigger('click')
+    await flushPromises()
+    expect(update.mock.calls[0][1].renewal).toEqual({ ...renewal, low_usd: 4 })
+    await w.get('[data-testid="edit-btn"]').trigger('click')
+    await w.get('[data-testid="renewal-mode"]').setValue('default')
+    await w.get('[data-testid="form-submit"]').trigger('click')
+    await flushPromises()
+    expect(update.mock.calls[1][1].renewal).toBeNull()
   })
 })

@@ -121,7 +121,7 @@ describe('StatementsView', () => {
     api.getStatement.mockResolvedValue({
       ...mk(1, 'unpaid'),
       adjustments: [{ amount_usd: -1, reason: '手续费', by: 1, at: '2026-12-02T00:00:00Z' }],
-      items: [{ id: 11, invitee_email: 'i@x.com', plan_name: 'Pro', tier: 'low', amount_usd: 5, status: 'billed', order_completed_at: '2026-11-01T00:00:00Z', eligible_at: '2026-12-01T00:00:00Z' }],
+      items: [{ id: 11, invitee_email: 'i@x.com', plan_name: 'Pro', tier: 'low', amount_usd: 5, status: 'billed', kind: 'renewal', order_completed_at: '2026-11-01T00:00:00Z', eligible_at: '2026-12-01T00:00:00Z' }],
     })
     const w = mount(StatementsView, { global: { stubs } })
     await flushPromises()
@@ -131,6 +131,7 @@ describe('StatementsView', () => {
     const detail = w.get('[data-testid="statement-detail"]')
     expect(detail.text()).toContain('i@x.com')
     expect(detail.text()).toContain('手续费')
+    expect(w.get('[data-testid="commission-kind"]').text()).toBe('distribution.kind.renewal')
   })
 
   it('F2: manual settlement date is empty by default (today Beijing) and asks for confirmation', async () => {

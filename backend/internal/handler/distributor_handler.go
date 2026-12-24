@@ -11,7 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// DistributorHandler 分销商端只读接口：概览、本人佣金与账单。被邀请人邮箱一律脱敏。
+// DistributorHandler 分销商端接口：概览、本人佣金与账单（被邀请人邮箱脱敏），以及一级管理自己的二级。
 type DistributorHandler struct {
 	svc *service.DistributorService
 }
@@ -106,6 +106,64 @@ func (h *DistributorHandler) GetStatement(c *gin.Context) {
 		return
 	}
 	v, err := h.svc.GetStatement(c.Request.Context(), id, &uid)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, v)
+}
+
+// ListChildren GET /api/v1/distributor/children?page=&page_size=（仅一级分销商）
+func (h *DistributorHandler) ListChildren(c *gin.Context) {
+	uid, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	page, pageSize := response.ParsePagination(c)
+	items, total, err := h.svc.ListChildren(c.Request.Context(), uid, page, pageSize)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Paginated(c, items, int64(total), page, pageSize)
+}
+
+// CreateChild POST /api/v1/distributor/children
+func (h *DistributorHandler) CreateChild(c *gin.Context) {
+	uid, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	var req service.DistributorChildCreate
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	v, err := h.svc.CreateChild(c.Request.Context(), uid, req)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, v)
+}
+
+// UpdateChild PUT /api/v1/distributor/children/:id（缺省字段不变；他人的二级返回 404）
+func (h *DistributorHandler) UpdateChild(c *gin.Context) {
+	uid, ok := currentUserID(c)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		response.BadRequest(c, "Invalid id")
+		return
+	}
+	var req service.DistributorChildPatch
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid request: "+err.Error())
+		return
+	}
+	v, err := h.svc.UpdateChild(c.Request.Context(), uid, id, req)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return

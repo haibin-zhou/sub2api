@@ -199,6 +199,168 @@ func (_u *DistributorUpdate) SetNillableActiveSince(v *time.Time) *DistributorUp
 	return _u
 }
 
+// SetParentID sets the "parent_id" field.
+func (_u *DistributorUpdate) SetParentID(v int64) *DistributorUpdate {
+	_u.mutation.ResetParentID()
+	_u.mutation.SetParentID(v)
+	return _u
+}
+
+// SetNillableParentID sets the "parent_id" field if the given value is not nil.
+func (_u *DistributorUpdate) SetNillableParentID(v *int64) *DistributorUpdate {
+	if v != nil {
+		_u.SetParentID(*v)
+	}
+	return _u
+}
+
+// AddParentID adds value to the "parent_id" field.
+func (_u *DistributorUpdate) AddParentID(v int64) *DistributorUpdate {
+	_u.mutation.AddParentID(v)
+	return _u
+}
+
+// ClearParentID clears the value of the "parent_id" field.
+func (_u *DistributorUpdate) ClearParentID() *DistributorUpdate {
+	_u.mutation.ClearParentID()
+	return _u
+}
+
+// SetSuspendedByAdmin sets the "suspended_by_admin" field.
+func (_u *DistributorUpdate) SetSuspendedByAdmin(v bool) *DistributorUpdate {
+	_u.mutation.SetSuspendedByAdmin(v)
+	return _u
+}
+
+// SetNillableSuspendedByAdmin sets the "suspended_by_admin" field if the given value is not nil.
+func (_u *DistributorUpdate) SetNillableSuspendedByAdmin(v *bool) *DistributorUpdate {
+	if v != nil {
+		_u.SetSuspendedByAdmin(*v)
+	}
+	return _u
+}
+
+// SetRenewalMode sets the "renewal_mode" field.
+func (_u *DistributorUpdate) SetRenewalMode(v string) *DistributorUpdate {
+	_u.mutation.SetRenewalMode(v)
+	return _u
+}
+
+// SetNillableRenewalMode sets the "renewal_mode" field if the given value is not nil.
+func (_u *DistributorUpdate) SetNillableRenewalMode(v *string) *DistributorUpdate {
+	if v != nil {
+		_u.SetRenewalMode(*v)
+	}
+	return _u
+}
+
+// ClearRenewalMode clears the value of the "renewal_mode" field.
+func (_u *DistributorUpdate) ClearRenewalMode() *DistributorUpdate {
+	_u.mutation.ClearRenewalMode()
+	return _u
+}
+
+// SetRenewalLowUsd sets the "renewal_low_usd" field.
+func (_u *DistributorUpdate) SetRenewalLowUsd(v float64) *DistributorUpdate {
+	_u.mutation.ResetRenewalLowUsd()
+	_u.mutation.SetRenewalLowUsd(v)
+	return _u
+}
+
+// SetNillableRenewalLowUsd sets the "renewal_low_usd" field if the given value is not nil.
+func (_u *DistributorUpdate) SetNillableRenewalLowUsd(v *float64) *DistributorUpdate {
+	if v != nil {
+		_u.SetRenewalLowUsd(*v)
+	}
+	return _u
+}
+
+// AddRenewalLowUsd adds value to the "renewal_low_usd" field.
+func (_u *DistributorUpdate) AddRenewalLowUsd(v float64) *DistributorUpdate {
+	_u.mutation.AddRenewalLowUsd(v)
+	return _u
+}
+
+// ClearRenewalLowUsd clears the value of the "renewal_low_usd" field.
+func (_u *DistributorUpdate) ClearRenewalLowUsd() *DistributorUpdate {
+	_u.mutation.ClearRenewalLowUsd()
+	return _u
+}
+
+// SetRenewalHighUsd sets the "renewal_high_usd" field.
+func (_u *DistributorUpdate) SetRenewalHighUsd(v float64) *DistributorUpdate {
+	_u.mutation.ResetRenewalHighUsd()
+	_u.mutation.SetRenewalHighUsd(v)
+	return _u
+}
+
+// SetNillableRenewalHighUsd sets the "renewal_high_usd" field if the given value is not nil.
+func (_u *DistributorUpdate) SetNillableRenewalHighUsd(v *float64) *DistributorUpdate {
+	if v != nil {
+		_u.SetRenewalHighUsd(*v)
+	}
+	return _u
+}
+
+// AddRenewalHighUsd adds value to the "renewal_high_usd" field.
+func (_u *DistributorUpdate) AddRenewalHighUsd(v float64) *DistributorUpdate {
+	_u.mutation.AddRenewalHighUsd(v)
+	return _u
+}
+
+// ClearRenewalHighUsd clears the value of the "renewal_high_usd" field.
+func (_u *DistributorUpdate) ClearRenewalHighUsd() *DistributorUpdate {
+	_u.mutation.ClearRenewalHighUsd()
+	return _u
+}
+
+// SetRenewalPercent sets the "renewal_percent" field.
+func (_u *DistributorUpdate) SetRenewalPercent(v float64) *DistributorUpdate {
+	_u.mutation.ResetRenewalPercent()
+	_u.mutation.SetRenewalPercent(v)
+	return _u
+}
+
+// SetNillableRenewalPercent sets the "renewal_percent" field if the given value is not nil.
+func (_u *DistributorUpdate) SetNillableRenewalPercent(v *float64) *DistributorUpdate {
+	if v != nil {
+		_u.SetRenewalPercent(*v)
+	}
+	return _u
+}
+
+// AddRenewalPercent adds value to the "renewal_percent" field.
+func (_u *DistributorUpdate) AddRenewalPercent(v float64) *DistributorUpdate {
+	_u.mutation.AddRenewalPercent(v)
+	return _u
+}
+
+// ClearRenewalPercent clears the value of the "renewal_percent" field.
+func (_u *DistributorUpdate) ClearRenewalPercent() *DistributorUpdate {
+	_u.mutation.ClearRenewalPercent()
+	return _u
+}
+
+// SetRenewalSince sets the "renewal_since" field.
+func (_u *DistributorUpdate) SetRenewalSince(v time.Time) *DistributorUpdate {
+	_u.mutation.SetRenewalSince(v)
+	return _u
+}
+
+// SetNillableRenewalSince sets the "renewal_since" field if the given value is not nil.
+func (_u *DistributorUpdate) SetNillableRenewalSince(v *time.Time) *DistributorUpdate {
+	if v != nil {
+		_u.SetRenewalSince(*v)
+	}
+	return _u
+}
+
+// ClearRenewalSince clears the value of the "renewal_since" field.
+func (_u *DistributorUpdate) ClearRenewalSince() *DistributorUpdate {
+	_u.mutation.ClearRenewalSince()
+	return _u
+}
+
 // Mutation returns the DistributorMutation object of the builder.
 func (_u *DistributorUpdate) Mutation() *DistributorMutation {
 	return _u.mutation
@@ -255,6 +417,11 @@ func (_u *DistributorUpdate) check() error {
 	if v, ok := _u.mutation.DisplayName(); ok {
 		if err := distributor.DisplayNameValidator(v); err != nil {
 			return &ValidationError{Name: "display_name", err: fmt.Errorf(`ent: validator failed for field "Distributor.display_name": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.RenewalMode(); ok {
+		if err := distributor.RenewalModeValidator(v); err != nil {
+			return &ValidationError{Name: "renewal_mode", err: fmt.Errorf(`ent: validator failed for field "Distributor.renewal_mode": %w`, err)}
 		}
 	}
 	return nil
@@ -319,6 +486,57 @@ func (_u *DistributorUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	}
 	if value, ok := _u.mutation.ActiveSince(); ok {
 		_spec.SetField(distributor.FieldActiveSince, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.ParentID(); ok {
+		_spec.SetField(distributor.FieldParentID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedParentID(); ok {
+		_spec.AddField(distributor.FieldParentID, field.TypeInt64, value)
+	}
+	if _u.mutation.ParentIDCleared() {
+		_spec.ClearField(distributor.FieldParentID, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.SuspendedByAdmin(); ok {
+		_spec.SetField(distributor.FieldSuspendedByAdmin, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.RenewalMode(); ok {
+		_spec.SetField(distributor.FieldRenewalMode, field.TypeString, value)
+	}
+	if _u.mutation.RenewalModeCleared() {
+		_spec.ClearField(distributor.FieldRenewalMode, field.TypeString)
+	}
+	if value, ok := _u.mutation.RenewalLowUsd(); ok {
+		_spec.SetField(distributor.FieldRenewalLowUsd, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedRenewalLowUsd(); ok {
+		_spec.AddField(distributor.FieldRenewalLowUsd, field.TypeFloat64, value)
+	}
+	if _u.mutation.RenewalLowUsdCleared() {
+		_spec.ClearField(distributor.FieldRenewalLowUsd, field.TypeFloat64)
+	}
+	if value, ok := _u.mutation.RenewalHighUsd(); ok {
+		_spec.SetField(distributor.FieldRenewalHighUsd, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedRenewalHighUsd(); ok {
+		_spec.AddField(distributor.FieldRenewalHighUsd, field.TypeFloat64, value)
+	}
+	if _u.mutation.RenewalHighUsdCleared() {
+		_spec.ClearField(distributor.FieldRenewalHighUsd, field.TypeFloat64)
+	}
+	if value, ok := _u.mutation.RenewalPercent(); ok {
+		_spec.SetField(distributor.FieldRenewalPercent, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedRenewalPercent(); ok {
+		_spec.AddField(distributor.FieldRenewalPercent, field.TypeFloat64, value)
+	}
+	if _u.mutation.RenewalPercentCleared() {
+		_spec.ClearField(distributor.FieldRenewalPercent, field.TypeFloat64)
+	}
+	if value, ok := _u.mutation.RenewalSince(); ok {
+		_spec.SetField(distributor.FieldRenewalSince, field.TypeTime, value)
+	}
+	if _u.mutation.RenewalSinceCleared() {
+		_spec.ClearField(distributor.FieldRenewalSince, field.TypeTime)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -511,6 +729,168 @@ func (_u *DistributorUpdateOne) SetNillableActiveSince(v *time.Time) *Distributo
 	return _u
 }
 
+// SetParentID sets the "parent_id" field.
+func (_u *DistributorUpdateOne) SetParentID(v int64) *DistributorUpdateOne {
+	_u.mutation.ResetParentID()
+	_u.mutation.SetParentID(v)
+	return _u
+}
+
+// SetNillableParentID sets the "parent_id" field if the given value is not nil.
+func (_u *DistributorUpdateOne) SetNillableParentID(v *int64) *DistributorUpdateOne {
+	if v != nil {
+		_u.SetParentID(*v)
+	}
+	return _u
+}
+
+// AddParentID adds value to the "parent_id" field.
+func (_u *DistributorUpdateOne) AddParentID(v int64) *DistributorUpdateOne {
+	_u.mutation.AddParentID(v)
+	return _u
+}
+
+// ClearParentID clears the value of the "parent_id" field.
+func (_u *DistributorUpdateOne) ClearParentID() *DistributorUpdateOne {
+	_u.mutation.ClearParentID()
+	return _u
+}
+
+// SetSuspendedByAdmin sets the "suspended_by_admin" field.
+func (_u *DistributorUpdateOne) SetSuspendedByAdmin(v bool) *DistributorUpdateOne {
+	_u.mutation.SetSuspendedByAdmin(v)
+	return _u
+}
+
+// SetNillableSuspendedByAdmin sets the "suspended_by_admin" field if the given value is not nil.
+func (_u *DistributorUpdateOne) SetNillableSuspendedByAdmin(v *bool) *DistributorUpdateOne {
+	if v != nil {
+		_u.SetSuspendedByAdmin(*v)
+	}
+	return _u
+}
+
+// SetRenewalMode sets the "renewal_mode" field.
+func (_u *DistributorUpdateOne) SetRenewalMode(v string) *DistributorUpdateOne {
+	_u.mutation.SetRenewalMode(v)
+	return _u
+}
+
+// SetNillableRenewalMode sets the "renewal_mode" field if the given value is not nil.
+func (_u *DistributorUpdateOne) SetNillableRenewalMode(v *string) *DistributorUpdateOne {
+	if v != nil {
+		_u.SetRenewalMode(*v)
+	}
+	return _u
+}
+
+// ClearRenewalMode clears the value of the "renewal_mode" field.
+func (_u *DistributorUpdateOne) ClearRenewalMode() *DistributorUpdateOne {
+	_u.mutation.ClearRenewalMode()
+	return _u
+}
+
+// SetRenewalLowUsd sets the "renewal_low_usd" field.
+func (_u *DistributorUpdateOne) SetRenewalLowUsd(v float64) *DistributorUpdateOne {
+	_u.mutation.ResetRenewalLowUsd()
+	_u.mutation.SetRenewalLowUsd(v)
+	return _u
+}
+
+// SetNillableRenewalLowUsd sets the "renewal_low_usd" field if the given value is not nil.
+func (_u *DistributorUpdateOne) SetNillableRenewalLowUsd(v *float64) *DistributorUpdateOne {
+	if v != nil {
+		_u.SetRenewalLowUsd(*v)
+	}
+	return _u
+}
+
+// AddRenewalLowUsd adds value to the "renewal_low_usd" field.
+func (_u *DistributorUpdateOne) AddRenewalLowUsd(v float64) *DistributorUpdateOne {
+	_u.mutation.AddRenewalLowUsd(v)
+	return _u
+}
+
+// ClearRenewalLowUsd clears the value of the "renewal_low_usd" field.
+func (_u *DistributorUpdateOne) ClearRenewalLowUsd() *DistributorUpdateOne {
+	_u.mutation.ClearRenewalLowUsd()
+	return _u
+}
+
+// SetRenewalHighUsd sets the "renewal_high_usd" field.
+func (_u *DistributorUpdateOne) SetRenewalHighUsd(v float64) *DistributorUpdateOne {
+	_u.mutation.ResetRenewalHighUsd()
+	_u.mutation.SetRenewalHighUsd(v)
+	return _u
+}
+
+// SetNillableRenewalHighUsd sets the "renewal_high_usd" field if the given value is not nil.
+func (_u *DistributorUpdateOne) SetNillableRenewalHighUsd(v *float64) *DistributorUpdateOne {
+	if v != nil {
+		_u.SetRenewalHighUsd(*v)
+	}
+	return _u
+}
+
+// AddRenewalHighUsd adds value to the "renewal_high_usd" field.
+func (_u *DistributorUpdateOne) AddRenewalHighUsd(v float64) *DistributorUpdateOne {
+	_u.mutation.AddRenewalHighUsd(v)
+	return _u
+}
+
+// ClearRenewalHighUsd clears the value of the "renewal_high_usd" field.
+func (_u *DistributorUpdateOne) ClearRenewalHighUsd() *DistributorUpdateOne {
+	_u.mutation.ClearRenewalHighUsd()
+	return _u
+}
+
+// SetRenewalPercent sets the "renewal_percent" field.
+func (_u *DistributorUpdateOne) SetRenewalPercent(v float64) *DistributorUpdateOne {
+	_u.mutation.ResetRenewalPercent()
+	_u.mutation.SetRenewalPercent(v)
+	return _u
+}
+
+// SetNillableRenewalPercent sets the "renewal_percent" field if the given value is not nil.
+func (_u *DistributorUpdateOne) SetNillableRenewalPercent(v *float64) *DistributorUpdateOne {
+	if v != nil {
+		_u.SetRenewalPercent(*v)
+	}
+	return _u
+}
+
+// AddRenewalPercent adds value to the "renewal_percent" field.
+func (_u *DistributorUpdateOne) AddRenewalPercent(v float64) *DistributorUpdateOne {
+	_u.mutation.AddRenewalPercent(v)
+	return _u
+}
+
+// ClearRenewalPercent clears the value of the "renewal_percent" field.
+func (_u *DistributorUpdateOne) ClearRenewalPercent() *DistributorUpdateOne {
+	_u.mutation.ClearRenewalPercent()
+	return _u
+}
+
+// SetRenewalSince sets the "renewal_since" field.
+func (_u *DistributorUpdateOne) SetRenewalSince(v time.Time) *DistributorUpdateOne {
+	_u.mutation.SetRenewalSince(v)
+	return _u
+}
+
+// SetNillableRenewalSince sets the "renewal_since" field if the given value is not nil.
+func (_u *DistributorUpdateOne) SetNillableRenewalSince(v *time.Time) *DistributorUpdateOne {
+	if v != nil {
+		_u.SetRenewalSince(*v)
+	}
+	return _u
+}
+
+// ClearRenewalSince clears the value of the "renewal_since" field.
+func (_u *DistributorUpdateOne) ClearRenewalSince() *DistributorUpdateOne {
+	_u.mutation.ClearRenewalSince()
+	return _u
+}
+
 // Mutation returns the DistributorMutation object of the builder.
 func (_u *DistributorUpdateOne) Mutation() *DistributorMutation {
 	return _u.mutation
@@ -580,6 +960,11 @@ func (_u *DistributorUpdateOne) check() error {
 	if v, ok := _u.mutation.DisplayName(); ok {
 		if err := distributor.DisplayNameValidator(v); err != nil {
 			return &ValidationError{Name: "display_name", err: fmt.Errorf(`ent: validator failed for field "Distributor.display_name": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.RenewalMode(); ok {
+		if err := distributor.RenewalModeValidator(v); err != nil {
+			return &ValidationError{Name: "renewal_mode", err: fmt.Errorf(`ent: validator failed for field "Distributor.renewal_mode": %w`, err)}
 		}
 	}
 	return nil
@@ -661,6 +1046,57 @@ func (_u *DistributorUpdateOne) sqlSave(ctx context.Context) (_node *Distributor
 	}
 	if value, ok := _u.mutation.ActiveSince(); ok {
 		_spec.SetField(distributor.FieldActiveSince, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.ParentID(); ok {
+		_spec.SetField(distributor.FieldParentID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedParentID(); ok {
+		_spec.AddField(distributor.FieldParentID, field.TypeInt64, value)
+	}
+	if _u.mutation.ParentIDCleared() {
+		_spec.ClearField(distributor.FieldParentID, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.SuspendedByAdmin(); ok {
+		_spec.SetField(distributor.FieldSuspendedByAdmin, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.RenewalMode(); ok {
+		_spec.SetField(distributor.FieldRenewalMode, field.TypeString, value)
+	}
+	if _u.mutation.RenewalModeCleared() {
+		_spec.ClearField(distributor.FieldRenewalMode, field.TypeString)
+	}
+	if value, ok := _u.mutation.RenewalLowUsd(); ok {
+		_spec.SetField(distributor.FieldRenewalLowUsd, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedRenewalLowUsd(); ok {
+		_spec.AddField(distributor.FieldRenewalLowUsd, field.TypeFloat64, value)
+	}
+	if _u.mutation.RenewalLowUsdCleared() {
+		_spec.ClearField(distributor.FieldRenewalLowUsd, field.TypeFloat64)
+	}
+	if value, ok := _u.mutation.RenewalHighUsd(); ok {
+		_spec.SetField(distributor.FieldRenewalHighUsd, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedRenewalHighUsd(); ok {
+		_spec.AddField(distributor.FieldRenewalHighUsd, field.TypeFloat64, value)
+	}
+	if _u.mutation.RenewalHighUsdCleared() {
+		_spec.ClearField(distributor.FieldRenewalHighUsd, field.TypeFloat64)
+	}
+	if value, ok := _u.mutation.RenewalPercent(); ok {
+		_spec.SetField(distributor.FieldRenewalPercent, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedRenewalPercent(); ok {
+		_spec.AddField(distributor.FieldRenewalPercent, field.TypeFloat64, value)
+	}
+	if _u.mutation.RenewalPercentCleared() {
+		_spec.ClearField(distributor.FieldRenewalPercent, field.TypeFloat64)
+	}
+	if value, ok := _u.mutation.RenewalSince(); ok {
+		_spec.SetField(distributor.FieldRenewalSince, field.TypeTime, value)
+	}
+	if _u.mutation.RenewalSinceCleared() {
+		_spec.ClearField(distributor.FieldRenewalSince, field.TypeTime)
 	}
 	_node = &Distributor{config: _u.config}
 	_spec.Assign = _node.assignValues

@@ -868,6 +868,7 @@ func registerDistributorRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		dist.GET("/distributors", h.Admin.Distributor.ListDistributors)
 		dist.POST("/distributors", h.Admin.Distributor.CertifyDistributor)
 		dist.PUT("/distributors/:id", h.Admin.Distributor.UpdateDistributor)
+		dist.PUT("/distributors/:id/status", h.Admin.Distributor.SetDistributorStatus)
 		dist.POST("/distributors/:id/bind-invitee", h.Admin.Distributor.BindInvitee)
 
 		dist.GET("/commissions", h.Admin.Distributor.ListCommissions)

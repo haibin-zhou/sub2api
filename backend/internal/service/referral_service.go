@@ -96,8 +96,9 @@ func sanitizeReferralSettings(st ReferralSettings) (ReferralSettings, []string) 
 	return st, invalid
 }
 
-func (s *ReferralService) isActiveDistributor(ctx context.Context, userID int64) (bool, error) {
-	return s.entClient.Distributor.Query().Where(distributor.IDEQ(userID), distributor.StatusEQ(DistributorStatusActive)).Exist(ctx)
+// isDistributor 是否为分销商（含停用）。停用只停分销资格，不能转为普通邀请人继续用链接拉新、领券。
+func (s *ReferralService) isDistributor(ctx context.Context, userID int64) (bool, error) {
+	return s.entClient.Distributor.Query().Where(distributor.IDEQ(userID)).Exist(ctx)
 }
 
 // paidSubscriptionQuery 用户已付款（paid_at 非空）的订阅订单。
@@ -111,7 +112,7 @@ func (s *ReferralService) qualifyingSubscriptionQuery(userID int64) *dbent.Payme
 	return s.paidSubscriptionQuery(userID).Where(paymentorder.StatusNEQ(OrderStatusRefunded))
 }
 
-// IsEligibleInviter 裂变开启、非生效分销商、有过已付款且未全额退款的订阅订单。只读，不写任何数据。
+// IsEligibleInviter 裂变开启、非分销商、有过已付款且未全额退款的订阅订单。只读，不写任何数据。
 func (s *ReferralService) IsEligibleInviter(ctx context.Context, userID int64) (bool, error) {
 	if s == nil || userID <= 0 {
 		return false, nil
@@ -123,7 +124,7 @@ func (s *ReferralService) IsEligibleInviter(ctx context.Context, userID int64) (
 	if !st.Enabled {
 		return false, nil
 	}
-	if dist, err := s.isActiveDistributor(ctx, userID); err != nil || dist {
+	if dist, err := s.isDistributor(ctx, userID); err != nil || dist {
 		return false, err
 	}
 	return s.qualifyingSubscriptionQuery(userID).Exist(ctx)
@@ -168,7 +169,7 @@ func (s *ReferralService) RecordRewardForOrder(ctx context.Context, orderID int6
 		return nil, nil
 	}
 	inviterID := *summary.InviterID
-	if dist, err := s.isActiveDistributor(ctx, inviterID); err != nil || dist { // 分销商优先，走佣金
+	if dist, err := s.isDistributor(ctx, inviterID); err != nil || dist { // 分销商优先，走佣金
 		return nil, err
 	}
 	if ok, err := s.entClient.User.Query().Where(user.IDEQ(inviterID)).Exist(ctx); err != nil || !ok { // 邀请人已删除

@@ -991,6 +991,14 @@ func init() {
 	distributorDescActiveSince := distributorFields[9].Descriptor()
 	// distributor.DefaultActiveSince holds the default value on creation for the active_since field.
 	distributor.DefaultActiveSince = distributorDescActiveSince.Default.(func() time.Time)
+	// distributorDescSuspendedByAdmin is the schema descriptor for suspended_by_admin field.
+	distributorDescSuspendedByAdmin := distributorFields[11].Descriptor()
+	// distributor.DefaultSuspendedByAdmin holds the default value on creation for the suspended_by_admin field.
+	distributor.DefaultSuspendedByAdmin = distributorDescSuspendedByAdmin.Default.(bool)
+	// distributorDescRenewalMode is the schema descriptor for renewal_mode field.
+	distributorDescRenewalMode := distributorFields[12].Descriptor()
+	// distributor.RenewalModeValidator is a validator for the "renewal_mode" field. It is called by the builders before save.
+	distributor.RenewalModeValidator = distributorDescRenewalMode.Validators[0].(func(string) error)
 	distributorcommissionMixin := schema.DistributorCommission{}.Mixin()
 	distributorcommissionMixinFields0 := distributorcommissionMixin[0].Fields()
 	_ = distributorcommissionMixinFields0
@@ -1020,6 +1028,18 @@ func init() {
 	distributorcommissionDescVoidReason := distributorcommissionFields[9].Descriptor()
 	// distributorcommission.DefaultVoidReason holds the default value on creation for the void_reason field.
 	distributorcommission.DefaultVoidReason = distributorcommissionDescVoidReason.Default.(string)
+	// distributorcommissionDescRole is the schema descriptor for role field.
+	distributorcommissionDescRole := distributorcommissionFields[11].Descriptor()
+	// distributorcommission.DefaultRole holds the default value on creation for the role field.
+	distributorcommission.DefaultRole = distributorcommissionDescRole.Default.(string)
+	// distributorcommission.RoleValidator is a validator for the "role" field. It is called by the builders before save.
+	distributorcommission.RoleValidator = distributorcommissionDescRole.Validators[0].(func(string) error)
+	// distributorcommissionDescKind is the schema descriptor for kind field.
+	distributorcommissionDescKind := distributorcommissionFields[12].Descriptor()
+	// distributorcommission.DefaultKind holds the default value on creation for the kind field.
+	distributorcommission.DefaultKind = distributorcommissionDescKind.Default.(string)
+	// distributorcommission.KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	distributorcommission.KindValidator = distributorcommissionDescKind.Validators[0].(func(string) error)
 	distributorstatementMixin := schema.DistributorStatement{}.Mixin()
 	distributorstatementMixinFields0 := distributorstatementMixin[0].Fields()
 	_ = distributorstatementMixinFields0

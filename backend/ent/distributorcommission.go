@@ -42,8 +42,14 @@ type DistributorCommission struct {
 	// VoidReason holds the value of the "void_reason" field.
 	VoidReason string `json:"void_reason,omitempty"`
 	// StatementID holds the value of the "statement_id" field.
-	StatementID  *int64 `json:"statement_id,omitempty"`
-	selectValues sql.SelectValues
+	StatementID *int64 `json:"statement_id,omitempty"`
+	// Role holds the value of the "role" field.
+	Role string `json:"role,omitempty"`
+	// Kind holds the value of the "kind" field.
+	Kind string `json:"kind,omitempty"`
+	// SourceDistributorID holds the value of the "source_distributor_id" field.
+	SourceDistributorID *int64 `json:"source_distributor_id,omitempty"`
+	selectValues        sql.SelectValues
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -53,9 +59,9 @@ func (*DistributorCommission) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case distributorcommission.FieldAmountUsd:
 			values[i] = new(sql.NullFloat64)
-		case distributorcommission.FieldID, distributorcommission.FieldDistributorID, distributorcommission.FieldInviteeUserID, distributorcommission.FieldOrderID, distributorcommission.FieldPlanID, distributorcommission.FieldStatementID:
+		case distributorcommission.FieldID, distributorcommission.FieldDistributorID, distributorcommission.FieldInviteeUserID, distributorcommission.FieldOrderID, distributorcommission.FieldPlanID, distributorcommission.FieldStatementID, distributorcommission.FieldSourceDistributorID:
 			values[i] = new(sql.NullInt64)
-		case distributorcommission.FieldTier, distributorcommission.FieldStatus, distributorcommission.FieldVoidReason:
+		case distributorcommission.FieldTier, distributorcommission.FieldStatus, distributorcommission.FieldVoidReason, distributorcommission.FieldRole, distributorcommission.FieldKind:
 			values[i] = new(sql.NullString)
 		case distributorcommission.FieldCreatedAt, distributorcommission.FieldUpdatedAt, distributorcommission.FieldOrderCompletedAt, distributorcommission.FieldEligibleAt:
 			values[i] = new(sql.NullTime)
@@ -160,6 +166,25 @@ func (_m *DistributorCommission) assignValues(columns []string, values []any) er
 				_m.StatementID = new(int64)
 				*_m.StatementID = value.Int64
 			}
+		case distributorcommission.FieldRole:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field role", values[i])
+			} else if value.Valid {
+				_m.Role = value.String
+			}
+		case distributorcommission.FieldKind:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field kind", values[i])
+			} else if value.Valid {
+				_m.Kind = value.String
+			}
+		case distributorcommission.FieldSourceDistributorID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field source_distributor_id", values[i])
+			} else if value.Valid {
+				_m.SourceDistributorID = new(int64)
+				*_m.SourceDistributorID = value.Int64
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -236,6 +261,17 @@ func (_m *DistributorCommission) String() string {
 	builder.WriteString(", ")
 	if v := _m.StatementID; v != nil {
 		builder.WriteString("statement_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("role=")
+	builder.WriteString(_m.Role)
+	builder.WriteString(", ")
+	builder.WriteString("kind=")
+	builder.WriteString(_m.Kind)
+	builder.WriteString(", ")
+	if v := _m.SourceDistributorID; v != nil {
+		builder.WriteString("source_distributor_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteByte(')')

@@ -39,6 +39,12 @@ const (
 	FieldVoidReason = "void_reason"
 	// FieldStatementID holds the string denoting the statement_id field in the database.
 	FieldStatementID = "statement_id"
+	// FieldRole holds the string denoting the role field in the database.
+	FieldRole = "role"
+	// FieldKind holds the string denoting the kind field in the database.
+	FieldKind = "kind"
+	// FieldSourceDistributorID holds the string denoting the source_distributor_id field in the database.
+	FieldSourceDistributorID = "source_distributor_id"
 	// Table holds the table name of the distributorcommission in the database.
 	Table = "distributor_commissions"
 )
@@ -59,6 +65,9 @@ var Columns = []string{
 	FieldStatus,
 	FieldVoidReason,
 	FieldStatementID,
+	FieldRole,
+	FieldKind,
+	FieldSourceDistributorID,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -86,6 +95,14 @@ var (
 	StatusValidator func(string) error
 	// DefaultVoidReason holds the default value on creation for the "void_reason" field.
 	DefaultVoidReason string
+	// DefaultRole holds the default value on creation for the "role" field.
+	DefaultRole string
+	// RoleValidator is a validator for the "role" field. It is called by the builders before save.
+	RoleValidator func(string) error
+	// DefaultKind holds the default value on creation for the "kind" field.
+	DefaultKind string
+	// KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	KindValidator func(string) error
 )
 
 // OrderOption defines the ordering options for the DistributorCommission queries.
@@ -159,4 +176,19 @@ func ByVoidReason(opts ...sql.OrderTermOption) OrderOption {
 // ByStatementID orders the results by the statement_id field.
 func ByStatementID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStatementID, opts...).ToFunc()
+}
+
+// ByRole orders the results by the role field.
+func ByRole(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRole, opts...).ToFunc()
+}
+
+// ByKind orders the results by the kind field.
+func ByKind(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldKind, opts...).ToFunc()
+}
+
+// BySourceDistributorID orders the results by the source_distributor_id field.
+func BySourceDistributorID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSourceDistributorID, opts...).ToFunc()
 }

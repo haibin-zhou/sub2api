@@ -3,7 +3,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 import DistributorCenterView from '../DistributorCenterView.vue'
 
-const { getOverview, listCommissions, listStatements, getStatement, showSuccess, showError } = vi.hoisted(() => ({
+const { getOverview, listCommissions, listStatements, getStatement, listChildren, createChild, updateChild, showSuccess, showError } = vi.hoisted(() => ({
+  listChildren: vi.fn(),
+  createChild: vi.fn(),
+  updateChild: vi.fn(),
   getOverview: vi.fn(),
   listCommissions: vi.fn(),
   listStatements: vi.fn(),
@@ -13,8 +16,8 @@ const { getOverview, listCommissions, listStatements, getStatement, showSuccess,
 }))
 
 vi.mock('@/api/distributor', () => ({
-  distributorAPI: { getOverview, listCommissions, listStatements, getStatement },
-  default: { getOverview, listCommissions, listStatements, getStatement },
+  distributorAPI: { getOverview, listCommissions, listStatements, getStatement, listChildren, createChild, updateChild },
+  default: { getOverview, listCommissions, listStatements, getStatement, listChildren, createChild, updateChild },
 }))
 
 vi.mock('@/stores/app', () => ({
@@ -41,6 +44,12 @@ const stubs = {
   Pagination: true,
   LoadingSpinner: true,
   Icon: true,
+  BaseDialog: { props: ['show', 'title'], template: '<div v-if="show" data-testid="dialog"><slot /><slot name="footer" /></div>' },
+  ConfirmDialog: {
+    props: ['show', 'title', 'message'],
+    emits: ['confirm', 'cancel'],
+    template: '<div v-if="show" data-testid="confirm-dialog">{{ message }}<button data-testid="confirm-ok" @click="$emit(\'confirm\')" /><button data-testid="confirm-cancel" @click="$emit(\'cancel\')" /></div>',
+  },
 }
 
 const overview = {
@@ -120,5 +129,230 @@ describe('DistributorCenterView', () => {
     const w = mount(DistributorCenterView, { global: { stubs } })
     await flushPromises()
     expect(w.text()).toContain('订单退款')
+  })
+})
+
+const child = {
+  user_id: 21, email: 'kid@x.com', display_name: '小二', status: 'active', suspended_by_admin: false,
+  low_amount_usd: 4, high_amount_usd: 12, effective_low_usd: 4, effective_high_usd: 10, aff_code: 'KID',
+  invitee_count: 2, converted_count: 1, parent_income_usd: 6, created_at: '2026-12-01T00:00:00Z',
+}
+const parent = { ...overview, level: 1, can_manage_children: true }
+
+describe('DistributorCenterView sub-distributors', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    getOverview.mockResolvedValue(parent)
+    listCommissions.mockResolvedValue(page([]))
+    listStatements.mockResolvedValue(page([]))
+    listChildren.mockResolvedValue(page([child]))
+  })
+
+  async function mountView() {
+    const w = mount(DistributorCenterView, { global: { stubs } })
+    await flushPromises()
+    return w
+  }
+  const toggle = (w: Awaited<ReturnType<typeof mountView>>) => w.get('[data-testid="child-toggle"]')
+
+  it('shows the section and effective amounts for an active level-1', async () => {
+    const w = await mountView()
+    expect(w.find('[data-testid="children-section"]').exists()).toBe(true)
+    expect(w.get('[data-testid="child-amounts"]').text()).toBe('$4.00 / $10.00')
+    expect(w.text()).toContain('$6.00')
+  })
+
+  it('hides the section for level 2', async () => {
+    getOverview.mockResolvedValue({ ...overview, level: 2, can_manage_children: false, status: 'suspended' })
+    const w = await mountView()
+    expect(w.find('[data-testid="children-section"]').exists()).toBe(false)
+    expect(listChildren).not.toHaveBeenCalled()
+  })
+
+  it('is read-only for a suspended level-1', async () => {
+    getOverview.mockResolvedValue({ ...overview, level: 1, can_manage_children: false, status: 'suspended' })
+    const w = await mountView()
+    expect(w.find('[data-testid="children-readonly"]').exists()).toBe(true)
+    for (const id of ['child-add', 'child-edit', 'child-toggle']) {
+      expect(w.get(`[data-testid="${id}"]`).attributes('disabled')).toBeDefined()
+    }
+  })
+
+  it('locks the toggle when an administrator turned it off', async () => {
+    listChildren.mockResolvedValue(page([{ ...child, status: 'suspended', suspended_by_admin: true }]))
+    const w = await mountView()
+    expect(toggle(w).attributes('disabled')).toBeDefined()
+    expect(w.find('[data-testid="child-admin-locked"]').exists()).toBe(true)
+    await toggle(w).trigger('click')
+    expect(updateChild).not.toHaveBeenCalled()
+  })
+
+  it('confirms before turning off; cancel sends nothing', async () => {
+    updateChild.mockResolvedValue({ ...child, status: 'suspended' })
+    const w = await mountView()
+    await toggle(w).trigger('click')
+    await w.get('[data-testid="confirm-cancel"]').trigger('click')
+    expect(updateChild).not.toHaveBeenCalled()
+    expect(toggle(w).attributes('aria-checked')).toBe('true')
+    await toggle(w).trigger('click')
+    await w.get('[data-testid="confirm-ok"]').trigger('click')
+    await flushPromises()
+    expect(updateChild).toHaveBeenCalledWith(21, { status: 'suspended' })
+    expect(toggle(w).attributes('aria-checked')).toBe('false')
+  })
+
+  it('turns on without confirmation and ignores a double click', async () => {
+    listChildren.mockResolvedValue(page([{ ...child, status: 'suspended' }]))
+    let resolve: (v: unknown) => void = () => {}
+    updateChild.mockReturnValue(new Promise((r) => { resolve = r }))
+    const w = await mountView()
+    await toggle(w).trigger('click')
+    await toggle(w).trigger('click')
+    expect(w.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(updateChild).toHaveBeenCalledTimes(1)
+    expect(toggle(w).attributes('aria-checked')).toBe('false')
+    resolve(child)
+    await flushPromises()
+    expect(toggle(w).attributes('aria-checked')).toBe('true')
+  })
+
+  it('keeps the old state and reports the mapped error when toggling fails', async () => {
+    listChildren.mockResolvedValue(page([{ ...child, status: 'suspended' }]))
+    updateChild.mockRejectedValue({ status: 409, reason: 'DISTRIBUTOR_LOCKED_BY_ADMIN', message: 'raw' })
+    const w = await mountView()
+    await toggle(w).trigger('click')
+    await flushPromises()
+    expect(toggle(w).attributes('aria-checked')).toBe('false')
+    expect(showError).toHaveBeenCalledWith(expect.stringContaining('distribution.errors.DISTRIBUTOR_LOCKED_BY_ADMIN'))
+    expect(listChildren).toHaveBeenCalledTimes(2)
+  })
+
+  it('validates, previews the split and creates', async () => {
+    createChild.mockResolvedValue(child)
+    const w = await mountView()
+    await w.get('[data-testid="child-add"]').trigger('click')
+    const form = w.get('#child-distributor-form')
+    await form.trigger('submit')
+    expect(w.find('[data-testid="child-email-error"]').exists()).toBe(true)
+    expect(w.get('[data-testid="child-low-error"]').text()).toContain('amountRequired')
+    await w.get('[data-testid="child-email"]').setValue(' kid@x.com ')
+    for (const bad of ['5.5', '-1', '1.234']) {
+      await w.get('[data-testid="child-low"]').setValue(bad)
+      await form.trigger('submit')
+      expect(w.get('[data-testid="child-low-error"]').text()).toContain('amountInvalid')
+    }
+    expect(createChild).not.toHaveBeenCalled()
+    await w.get('[data-testid="child-low"]').setValue('1.1')
+    await w.get('[data-testid="child-high"]').setValue('10')
+    expect(w.get('[data-testid="split-low"]').text()).toContain('{"mine":"$3.90","theirs":"$1.10"}')
+    expect(w.get('[data-testid="split-high"]').text()).toContain('{"mine":"$0.00","theirs":"$10.00"}')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(createChild).toHaveBeenCalledWith({ email: 'kid@x.com', display_name: '', low_amount_usd: 1.1, high_amount_usd: 10 })
+    expect(w.find('[data-testid="dialog"]').exists()).toBe(false)
+  })
+
+  it('edit sends only changed amounts', async () => {
+    updateChild.mockResolvedValue(child)
+    const w = await mountView()
+    await w.get('[data-testid="child-edit"]').trigger('click')
+    await w.get('[data-testid="child-low"]').setValue('3')
+    await w.get('#child-distributor-form').trigger('submit')
+    await flushPromises()
+    expect(updateChild).toHaveBeenCalledWith(21, { display_name: '小二', low_amount_usd: 3 })
+  })
+
+  it('labels parent-share commissions', async () => {
+    listCommissions.mockResolvedValue(page([
+      { id: 1, invitee_email: 'a@x.com', plan_name: 'Pro', tier: 'low', amount_usd: 1, status: 'pending',
+        order_completed_at: '2026-11-01T00:00:00Z', eligible_at: '2026-12-01T00:00:00Z', role: 'parent', source_distributor_name: '小二' },
+      { id: 2, invitee_email: 'b@x.com', plan_name: 'Pro', tier: 'low', amount_usd: 5, status: 'pending',
+        order_completed_at: '2026-11-01T00:00:00Z', eligible_at: '2026-12-01T00:00:00Z', role: 'direct', source_distributor_name: '' },
+    ]))
+    const w = await mountView()
+    const tags = w.findAll('[data-testid="role-parent"]')
+    expect(tags).toHaveLength(1)
+    expect(tags[0].text()).toContain('distribution.parentShare:{"name":"小二"}')
+  })
+})
+
+describe('DistributorCenterView renewal commission', () => {
+  const rule = (mode: 'none' | 'fixed' | 'percent', low: number | null = null, high: number | null = null, percent: number | null = null) =>
+    ({ mode, low_usd: low, high_usd: high, percent })
+  const tenPercent = rule('percent', null, null, 10)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    getOverview.mockResolvedValue({ ...parent, renewal: tenPercent, renewal_count: 4 })
+    listCommissions.mockResolvedValue(page([]))
+    listStatements.mockResolvedValue(page([]))
+    listChildren.mockResolvedValue(page([child]))
+    createChild.mockResolvedValue(child)
+    updateChild.mockResolvedValue(child)
+  })
+
+  async function openForm(testid: 'child-add' | 'child-edit') {
+    const w = mount(DistributorCenterView, { global: { stubs } })
+    await flushPromises()
+    await w.get(`[data-testid="${testid}"]`).trigger('click')
+    return w
+  }
+  async function submit(w: Awaited<ReturnType<typeof openForm>>) {
+    await w.get('#child-distributor-form').trigger('submit')
+    await flushPromises()
+  }
+
+  it('shows own rule, renewal count, child rule and kind tags', async () => {
+    listCommissions.mockResolvedValue(page([
+      { id: 1, invitee_email: 'a@x.com', plan_name: 'Pro', tier: 'low', amount_usd: 1, status: 'pending', kind: 'renewal',
+        order_completed_at: '2026-11-01T00:00:00Z', eligible_at: '2026-12-01T00:00:00Z' },
+    ]))
+    const w = mount(DistributorCenterView, { global: { stubs } })
+    await flushPromises()
+    expect(w.get('[data-testid="banner-renewal"]').text()).toContain('distribution.center.renewalPercent')
+    expect(w.get('[data-testid="renewal-count"]').text()).toContain('4')
+    expect(w.get('[data-testid="child-renewal"]').text()).toBe('distribution.renewal.summary.none')
+    expect(w.get('[data-testid="commission-kind"]').text()).toBe('distribution.kind.renewal')
+  })
+
+  it('creates with a renewal rule and enforces the parent cap', async () => {
+    const w = await openForm('child-add')
+    await w.get('[data-testid="child-email"]').setValue('kid@x.com')
+    await w.get('[data-testid="child-low"]').setValue('1')
+    await w.get('[data-testid="child-high"]').setValue('2')
+    await w.get('[data-testid="renewal-mode"]').setValue('percent')
+    await w.get('[data-testid="renewal-percent"]').setValue('10.01')
+    await submit(w)
+    expect(w.get('[data-testid="renewal-error"]').text()).toContain('distribution.renewal.exceeded')
+    expect(createChild).not.toHaveBeenCalled()
+    await w.get('[data-testid="renewal-percent"]').setValue('6')
+    await submit(w)
+    expect(createChild).toHaveBeenCalledWith({
+      email: 'kid@x.com', display_name: '', low_amount_usd: 1, high_amount_usd: 2, renewal: rule('percent', null, null, 6),
+    })
+  })
+
+  it('edit omits an untouched rule even when it now exceeds the parent', async () => {
+    listChildren.mockResolvedValue(page([{ ...child, renewal: rule('percent', null, null, 20) }]))
+    const w = await openForm('child-edit')
+    await submit(w)
+    expect(updateChild).toHaveBeenCalledWith(21, { display_name: '小二' })
+  })
+
+  it('edit submits a changed rule, including switching it off', async () => {
+    listChildren.mockResolvedValue(page([{ ...child, renewal: rule('percent', null, null, 6) }]))
+    const w = await openForm('child-edit')
+    await w.get('[data-testid="renewal-mode"]').setValue('none')
+    await submit(w)
+    expect(updateChild).toHaveBeenCalledWith(21, { display_name: '小二', renewal: rule('none') })
+  })
+
+  it('disables the rule when level 1 has no renewal commission', async () => {
+    getOverview.mockResolvedValue({ ...parent, renewal: rule('none') })
+    const w = await openForm('child-edit')
+    expect(w.get('[data-testid="renewal-mode"]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-testid="renewal-disabled"]').text()).toBe('distribution.renewal.notGranted')
+    await submit(w)
+    expect(updateChild).toHaveBeenCalledWith(21, { display_name: '小二' })
   })
 })

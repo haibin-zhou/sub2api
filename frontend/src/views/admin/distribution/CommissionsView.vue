@@ -47,7 +47,11 @@
             <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
               <tr v-for="c in items" :key="c.id" class="text-gray-700 dark:text-gray-300" data-testid="commission-row">
                 <td class="px-4 py-3">{{ c.distributor_email }}</td>
-                <td class="px-4 py-3">{{ c.invitee_email }}</td>
+                <td class="px-4 py-3">
+                  {{ c.invitee_email }}
+                  <CommissionKindTag :kind="c.kind" />
+                  <CommissionRoleTag :role="c.role" :source-name="c.source_distributor_name" />
+                </td>
                 <td class="px-4 py-3">{{ c.plan_name }}</td>
                 <td class="px-4 py-3">{{ t(`admin.distribution.tier.${c.tier}`) }}</td>
                 <td class="px-4 py-3 text-right">{{ usd(c.amount_usd) }}</td>
@@ -112,6 +116,8 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import Icon from '@/components/icons/Icon.vue'
+import CommissionRoleTag from '@/components/distribution/CommissionRoleTag.vue'
+import CommissionKindTag from '@/components/distribution/CommissionKindTag.vue'
 import { distributorErrorText, formatDate, formatDateTime, usd } from './utils'
 
 const { t } = useI18n()

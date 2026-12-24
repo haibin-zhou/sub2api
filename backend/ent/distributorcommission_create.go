@@ -148,6 +148,48 @@ func (_c *DistributorCommissionCreate) SetNillableStatementID(v *int64) *Distrib
 	return _c
 }
 
+// SetRole sets the "role" field.
+func (_c *DistributorCommissionCreate) SetRole(v string) *DistributorCommissionCreate {
+	_c.mutation.SetRole(v)
+	return _c
+}
+
+// SetNillableRole sets the "role" field if the given value is not nil.
+func (_c *DistributorCommissionCreate) SetNillableRole(v *string) *DistributorCommissionCreate {
+	if v != nil {
+		_c.SetRole(*v)
+	}
+	return _c
+}
+
+// SetKind sets the "kind" field.
+func (_c *DistributorCommissionCreate) SetKind(v string) *DistributorCommissionCreate {
+	_c.mutation.SetKind(v)
+	return _c
+}
+
+// SetNillableKind sets the "kind" field if the given value is not nil.
+func (_c *DistributorCommissionCreate) SetNillableKind(v *string) *DistributorCommissionCreate {
+	if v != nil {
+		_c.SetKind(*v)
+	}
+	return _c
+}
+
+// SetSourceDistributorID sets the "source_distributor_id" field.
+func (_c *DistributorCommissionCreate) SetSourceDistributorID(v int64) *DistributorCommissionCreate {
+	_c.mutation.SetSourceDistributorID(v)
+	return _c
+}
+
+// SetNillableSourceDistributorID sets the "source_distributor_id" field if the given value is not nil.
+func (_c *DistributorCommissionCreate) SetNillableSourceDistributorID(v *int64) *DistributorCommissionCreate {
+	if v != nil {
+		_c.SetSourceDistributorID(*v)
+	}
+	return _c
+}
+
 // Mutation returns the DistributorCommissionMutation object of the builder.
 func (_c *DistributorCommissionCreate) Mutation() *DistributorCommissionMutation {
 	return _c.mutation
@@ -199,6 +241,14 @@ func (_c *DistributorCommissionCreate) defaults() {
 		v := distributorcommission.DefaultVoidReason
 		_c.mutation.SetVoidReason(v)
 	}
+	if _, ok := _c.mutation.Role(); !ok {
+		v := distributorcommission.DefaultRole
+		_c.mutation.SetRole(v)
+	}
+	if _, ok := _c.mutation.Kind(); !ok {
+		v := distributorcommission.DefaultKind
+		_c.mutation.SetKind(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -245,6 +295,22 @@ func (_c *DistributorCommissionCreate) check() error {
 	}
 	if _, ok := _c.mutation.VoidReason(); !ok {
 		return &ValidationError{Name: "void_reason", err: errors.New(`ent: missing required field "DistributorCommission.void_reason"`)}
+	}
+	if _, ok := _c.mutation.Role(); !ok {
+		return &ValidationError{Name: "role", err: errors.New(`ent: missing required field "DistributorCommission.role"`)}
+	}
+	if v, ok := _c.mutation.Role(); ok {
+		if err := distributorcommission.RoleValidator(v); err != nil {
+			return &ValidationError{Name: "role", err: fmt.Errorf(`ent: validator failed for field "DistributorCommission.role": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.Kind(); !ok {
+		return &ValidationError{Name: "kind", err: errors.New(`ent: missing required field "DistributorCommission.kind"`)}
+	}
+	if v, ok := _c.mutation.Kind(); ok {
+		if err := distributorcommission.KindValidator(v); err != nil {
+			return &ValidationError{Name: "kind", err: fmt.Errorf(`ent: validator failed for field "DistributorCommission.kind": %w`, err)}
+		}
 	}
 	return nil
 }
@@ -324,6 +390,18 @@ func (_c *DistributorCommissionCreate) createSpec() (*DistributorCommission, *sq
 	if value, ok := _c.mutation.StatementID(); ok {
 		_spec.SetField(distributorcommission.FieldStatementID, field.TypeInt64, value)
 		_node.StatementID = &value
+	}
+	if value, ok := _c.mutation.Role(); ok {
+		_spec.SetField(distributorcommission.FieldRole, field.TypeString, value)
+		_node.Role = value
+	}
+	if value, ok := _c.mutation.Kind(); ok {
+		_spec.SetField(distributorcommission.FieldKind, field.TypeString, value)
+		_node.Kind = value
+	}
+	if value, ok := _c.mutation.SourceDistributorID(); ok {
+		_spec.SetField(distributorcommission.FieldSourceDistributorID, field.TypeInt64, value)
+		_node.SourceDistributorID = &value
 	}
 	return _node, _spec
 }
@@ -566,6 +644,54 @@ func (u *DistributorCommissionUpsert) AddStatementID(v int64) *DistributorCommis
 // ClearStatementID clears the value of the "statement_id" field.
 func (u *DistributorCommissionUpsert) ClearStatementID() *DistributorCommissionUpsert {
 	u.SetNull(distributorcommission.FieldStatementID)
+	return u
+}
+
+// SetRole sets the "role" field.
+func (u *DistributorCommissionUpsert) SetRole(v string) *DistributorCommissionUpsert {
+	u.Set(distributorcommission.FieldRole, v)
+	return u
+}
+
+// UpdateRole sets the "role" field to the value that was provided on create.
+func (u *DistributorCommissionUpsert) UpdateRole() *DistributorCommissionUpsert {
+	u.SetExcluded(distributorcommission.FieldRole)
+	return u
+}
+
+// SetKind sets the "kind" field.
+func (u *DistributorCommissionUpsert) SetKind(v string) *DistributorCommissionUpsert {
+	u.Set(distributorcommission.FieldKind, v)
+	return u
+}
+
+// UpdateKind sets the "kind" field to the value that was provided on create.
+func (u *DistributorCommissionUpsert) UpdateKind() *DistributorCommissionUpsert {
+	u.SetExcluded(distributorcommission.FieldKind)
+	return u
+}
+
+// SetSourceDistributorID sets the "source_distributor_id" field.
+func (u *DistributorCommissionUpsert) SetSourceDistributorID(v int64) *DistributorCommissionUpsert {
+	u.Set(distributorcommission.FieldSourceDistributorID, v)
+	return u
+}
+
+// UpdateSourceDistributorID sets the "source_distributor_id" field to the value that was provided on create.
+func (u *DistributorCommissionUpsert) UpdateSourceDistributorID() *DistributorCommissionUpsert {
+	u.SetExcluded(distributorcommission.FieldSourceDistributorID)
+	return u
+}
+
+// AddSourceDistributorID adds v to the "source_distributor_id" field.
+func (u *DistributorCommissionUpsert) AddSourceDistributorID(v int64) *DistributorCommissionUpsert {
+	u.Add(distributorcommission.FieldSourceDistributorID, v)
+	return u
+}
+
+// ClearSourceDistributorID clears the value of the "source_distributor_id" field.
+func (u *DistributorCommissionUpsert) ClearSourceDistributorID() *DistributorCommissionUpsert {
+	u.SetNull(distributorcommission.FieldSourceDistributorID)
 	return u
 }
 
@@ -835,6 +961,62 @@ func (u *DistributorCommissionUpsertOne) UpdateStatementID() *DistributorCommiss
 func (u *DistributorCommissionUpsertOne) ClearStatementID() *DistributorCommissionUpsertOne {
 	return u.Update(func(s *DistributorCommissionUpsert) {
 		s.ClearStatementID()
+	})
+}
+
+// SetRole sets the "role" field.
+func (u *DistributorCommissionUpsertOne) SetRole(v string) *DistributorCommissionUpsertOne {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.SetRole(v)
+	})
+}
+
+// UpdateRole sets the "role" field to the value that was provided on create.
+func (u *DistributorCommissionUpsertOne) UpdateRole() *DistributorCommissionUpsertOne {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.UpdateRole()
+	})
+}
+
+// SetKind sets the "kind" field.
+func (u *DistributorCommissionUpsertOne) SetKind(v string) *DistributorCommissionUpsertOne {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.SetKind(v)
+	})
+}
+
+// UpdateKind sets the "kind" field to the value that was provided on create.
+func (u *DistributorCommissionUpsertOne) UpdateKind() *DistributorCommissionUpsertOne {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.UpdateKind()
+	})
+}
+
+// SetSourceDistributorID sets the "source_distributor_id" field.
+func (u *DistributorCommissionUpsertOne) SetSourceDistributorID(v int64) *DistributorCommissionUpsertOne {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.SetSourceDistributorID(v)
+	})
+}
+
+// AddSourceDistributorID adds v to the "source_distributor_id" field.
+func (u *DistributorCommissionUpsertOne) AddSourceDistributorID(v int64) *DistributorCommissionUpsertOne {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.AddSourceDistributorID(v)
+	})
+}
+
+// UpdateSourceDistributorID sets the "source_distributor_id" field to the value that was provided on create.
+func (u *DistributorCommissionUpsertOne) UpdateSourceDistributorID() *DistributorCommissionUpsertOne {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.UpdateSourceDistributorID()
+	})
+}
+
+// ClearSourceDistributorID clears the value of the "source_distributor_id" field.
+func (u *DistributorCommissionUpsertOne) ClearSourceDistributorID() *DistributorCommissionUpsertOne {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.ClearSourceDistributorID()
 	})
 }
 
@@ -1270,6 +1452,62 @@ func (u *DistributorCommissionUpsertBulk) UpdateStatementID() *DistributorCommis
 func (u *DistributorCommissionUpsertBulk) ClearStatementID() *DistributorCommissionUpsertBulk {
 	return u.Update(func(s *DistributorCommissionUpsert) {
 		s.ClearStatementID()
+	})
+}
+
+// SetRole sets the "role" field.
+func (u *DistributorCommissionUpsertBulk) SetRole(v string) *DistributorCommissionUpsertBulk {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.SetRole(v)
+	})
+}
+
+// UpdateRole sets the "role" field to the value that was provided on create.
+func (u *DistributorCommissionUpsertBulk) UpdateRole() *DistributorCommissionUpsertBulk {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.UpdateRole()
+	})
+}
+
+// SetKind sets the "kind" field.
+func (u *DistributorCommissionUpsertBulk) SetKind(v string) *DistributorCommissionUpsertBulk {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.SetKind(v)
+	})
+}
+
+// UpdateKind sets the "kind" field to the value that was provided on create.
+func (u *DistributorCommissionUpsertBulk) UpdateKind() *DistributorCommissionUpsertBulk {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.UpdateKind()
+	})
+}
+
+// SetSourceDistributorID sets the "source_distributor_id" field.
+func (u *DistributorCommissionUpsertBulk) SetSourceDistributorID(v int64) *DistributorCommissionUpsertBulk {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.SetSourceDistributorID(v)
+	})
+}
+
+// AddSourceDistributorID adds v to the "source_distributor_id" field.
+func (u *DistributorCommissionUpsertBulk) AddSourceDistributorID(v int64) *DistributorCommissionUpsertBulk {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.AddSourceDistributorID(v)
+	})
+}
+
+// UpdateSourceDistributorID sets the "source_distributor_id" field to the value that was provided on create.
+func (u *DistributorCommissionUpsertBulk) UpdateSourceDistributorID() *DistributorCommissionUpsertBulk {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.UpdateSourceDistributorID()
+	})
+}
+
+// ClearSourceDistributorID clears the value of the "source_distributor_id" field.
+func (u *DistributorCommissionUpsertBulk) ClearSourceDistributorID() *DistributorCommissionUpsertBulk {
+	return u.Update(func(s *DistributorCommissionUpsert) {
+		s.ClearSourceDistributorID()
 	})
 }
 

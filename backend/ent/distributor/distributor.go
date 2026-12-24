@@ -35,6 +35,20 @@ const (
 	FieldCertifiedAt = "certified_at"
 	// FieldActiveSince holds the string denoting the active_since field in the database.
 	FieldActiveSince = "active_since"
+	// FieldParentID holds the string denoting the parent_id field in the database.
+	FieldParentID = "parent_id"
+	// FieldSuspendedByAdmin holds the string denoting the suspended_by_admin field in the database.
+	FieldSuspendedByAdmin = "suspended_by_admin"
+	// FieldRenewalMode holds the string denoting the renewal_mode field in the database.
+	FieldRenewalMode = "renewal_mode"
+	// FieldRenewalLowUsd holds the string denoting the renewal_low_usd field in the database.
+	FieldRenewalLowUsd = "renewal_low_usd"
+	// FieldRenewalHighUsd holds the string denoting the renewal_high_usd field in the database.
+	FieldRenewalHighUsd = "renewal_high_usd"
+	// FieldRenewalPercent holds the string denoting the renewal_percent field in the database.
+	FieldRenewalPercent = "renewal_percent"
+	// FieldRenewalSince holds the string denoting the renewal_since field in the database.
+	FieldRenewalSince = "renewal_since"
 	// Table holds the table name of the distributor in the database.
 	Table = "distributors"
 )
@@ -53,6 +67,13 @@ var Columns = []string{
 	FieldCertifiedBy,
 	FieldCertifiedAt,
 	FieldActiveSince,
+	FieldParentID,
+	FieldSuspendedByAdmin,
+	FieldRenewalMode,
+	FieldRenewalLowUsd,
+	FieldRenewalHighUsd,
+	FieldRenewalPercent,
+	FieldRenewalSince,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -90,6 +111,10 @@ var (
 	DefaultCertifiedAt func() time.Time
 	// DefaultActiveSince holds the default value on creation for the "active_since" field.
 	DefaultActiveSince func() time.Time
+	// DefaultSuspendedByAdmin holds the default value on creation for the "suspended_by_admin" field.
+	DefaultSuspendedByAdmin bool
+	// RenewalModeValidator is a validator for the "renewal_mode" field. It is called by the builders before save.
+	RenewalModeValidator func(string) error
 )
 
 // OrderOption defines the ordering options for the Distributor queries.
@@ -153,4 +178,39 @@ func ByCertifiedAt(opts ...sql.OrderTermOption) OrderOption {
 // ByActiveSince orders the results by the active_since field.
 func ByActiveSince(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldActiveSince, opts...).ToFunc()
+}
+
+// ByParentID orders the results by the parent_id field.
+func ByParentID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldParentID, opts...).ToFunc()
+}
+
+// BySuspendedByAdmin orders the results by the suspended_by_admin field.
+func BySuspendedByAdmin(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSuspendedByAdmin, opts...).ToFunc()
+}
+
+// ByRenewalMode orders the results by the renewal_mode field.
+func ByRenewalMode(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRenewalMode, opts...).ToFunc()
+}
+
+// ByRenewalLowUsd orders the results by the renewal_low_usd field.
+func ByRenewalLowUsd(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRenewalLowUsd, opts...).ToFunc()
+}
+
+// ByRenewalHighUsd orders the results by the renewal_high_usd field.
+func ByRenewalHighUsd(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRenewalHighUsd, opts...).ToFunc()
+}
+
+// ByRenewalPercent orders the results by the renewal_percent field.
+func ByRenewalPercent(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRenewalPercent, opts...).ToFunc()
+}
+
+// ByRenewalSince orders the results by the renewal_since field.
+func ByRenewalSince(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRenewalSince, opts...).ToFunc()
 }

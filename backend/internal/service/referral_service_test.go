@@ -78,7 +78,7 @@ func TestReferralIsEligibleInviter(t *testing.T) {
 	require.False(t, check(noOrder), "没有订阅过")
 	require.False(t, check(unpaid), "只有未付款订阅单")
 	require.False(t, check(dist), "生效分销商走分销")
-	require.True(t, check(suspended), "暂停的分销商按普通老用户")
+	require.False(t, check(suspended), "停用的分销商也不能转为普通邀请人")
 
 	refunded := f.newUser()
 	f.order(refunded, 1, OrderStatusRefunded, f.now.Add(-time.Hour))

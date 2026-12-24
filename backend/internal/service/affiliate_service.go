@@ -248,7 +248,7 @@ func (s *AffiliateService) SetDistributorChecker(c DistributorChecker) {
 	s.distributorChecker = c
 }
 
-// ReferralInviterChecker 判断用户能否作为裂变邀请人（裂变开启、非生效分销商、有过已付款订阅单）。
+// ReferralInviterChecker 判断用户能否作为裂变邀请人（裂变开启、非分销商、有过已付款订阅单）。
 type ReferralInviterChecker interface {
 	IsEligibleInviter(ctx context.Context, userID int64) (bool, error)
 }

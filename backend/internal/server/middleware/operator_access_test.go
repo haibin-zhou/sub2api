@@ -107,6 +107,7 @@ func TestOperatorRouteAllowed(t *testing.T) {
 		"GET /api/v1/admin/redeem-codes",
 		// 渠道分销：仅超级管理员
 		"GET /api/v1/admin/distribution/distributors",
+		"PUT /api/v1/admin/distribution/distributors/:id/status",
 		"POST /api/v1/admin/distribution/statements/:id/confirm",
 		"POST /api/v1/admin/distribution/statements/confirm-batch",
 		"GET /api/v1/admin/distribution/statements/export",
