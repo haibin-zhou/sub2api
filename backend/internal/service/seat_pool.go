@@ -1,0 +1,371 @@
+package service
+
+import (
+	"context"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// 闲置账号池（Goreach 专属席位）：订阅到期后把专属分组里的上游账号收回同档位空闲池分组，
+// 续费后再从池中补回。本文件放类型与纯规则，事务在 repository/seat_pool_repo.go。
+
+const (
+	// SettingKeySeatReclaimMode 三档开关。
+	SettingKeySeatReclaimMode = "seat_reclaim_mode"
+
+	SeatPoolModeOff    = "off"
+	SeatPoolModeDryRun = "dry_run"
+	SeatPoolModeOn     = "on"
+
+	// SettingKeySeatProvisionEnabled 新客户付款后自动开通开关，默认关。
+	SettingKeySeatProvisionEnabled = "seat_provision_enabled"
+
+	SeatKindReclaim   = "reclaim"
+	SeatKindProvision = "provision"
+
+	SeatTierStandard = "standard"
+	SeatTierPremium  = "premium"
+
+	SeatStatusDryRun    = "dry_run"
+	SeatStatusOpen      = "open"
+	SeatStatusAllocated = "allocated"
+	SeatStatusManual    = "manual"
+
+	SeatIdleProblemMissing   = "missing"
+	SeatIdleProblemDuplicate = "duplicate"
+	SeatIdleProblemInvalid   = "invalid"
+
+	SeatReasonAuthError       = "auth_error"
+	SeatReasonDisabled        = "disabled"
+	SeatReasonNoProxy         = "no_proxy"
+	SeatReasonUnschedulable   = "unschedulable"
+	SeatReasonRateLimited     = "rate_limited"
+	SeatReasonTempUnavailable = "temp_unavailable"
+	SeatReasonMultiGroup      = "multi_group"
+)
+
+// SeatTiers 页面与回收按此顺序处理。
+var SeatTiers = []string{SeatTierStandard, SeatTierPremium}
+
+var standardPlanGroupPattern = regexp.MustCompile(`^Standard( x [1-9][0-9]*)?$`)
+
+// IdleGroupName 档位对应的空闲池分组名（精确匹配）。
+func IdleGroupName(tier string) string {
+	if tier == SeatTierPremium {
+		return "Idle:Premium"
+	}
+	return "Idle:Standard"
+}
+
+// SeatTierLabel 账号备注中的档位写法。
+func SeatTierLabel(tier string) string {
+	if tier == SeatTierPremium {
+		return "Premium"
+	}
+	return "Standard"
+}
+
+// SeatTierOfGroupName 返回专属席位分组的档位。名称须为「占位分组名:<后缀>」，
+// 占位分组名为 Standard、Standard x N 或 Premium（与 isSeatGroupOfPlanGroup 同样的比较方式）。
+// 占位分组本身与 Idle:* 一律不识别。
+func SeatTierOfGroupName(name string) (string, bool) {
+	trimmed := strings.TrimSpace(name)
+	idx := strings.Index(trimmed, ":")
+	if idx <= 0 {
+		return "", false
+	}
+	plan := trimmed[:idx]
+	if !isSeatGroupOfPlanGroup(trimmed, plan) {
+		return "", false
+	}
+	switch {
+	case standardPlanGroupPattern.MatchString(plan):
+		return SeatTierStandard, true
+	case plan == "Premium":
+		return SeatTierPremium, true
+	}
+	return "", false
+}
+
+var seatPlaceholderPattern = regexp.MustCompile(`^(?:Standard(?: x ([1-9][0-9]?))?|Premium)$`)
+
+// SeatPlanOfPlaceholder 识别套餐占位分组名，返回档位与席位数。
+func SeatPlanOfPlaceholder(name string) (tier string, seats int, ok bool) {
+	m := seatPlaceholderPattern.FindStringSubmatch(strings.TrimSpace(name))
+	if m == nil {
+		return "", 0, false
+	}
+	if m[0] == "Premium" {
+		return SeatTierPremium, 1, true
+	}
+	seats = 1
+	if m[1] != "" {
+		seats, _ = strconv.Atoi(m[1])
+	}
+	return SeatTierStandard, seats, true
+}
+
+// newSeatGroup 专属席位分组。除名称与倍率外，各字段与后台「新建分组」（anthropic、独占、订阅，
+// 表单默认值）落库结果一致，由集成测试逐列比对。
+func newSeatGroup(rateMultiplier float64) Group {
+	return Group{
+		Platform:                     PlatformAnthropic,
+		RateMultiplier:               rateMultiplier,
+		IsExclusive:                  true,
+		Status:                       StatusActive,
+		SubscriptionType:             SubscriptionTypeSubscription,
+		LongContextPricingEnabled:    true,
+		ModelPricing:                 []ChannelModelPricing{},
+		ImageRateMultiplier:          1,
+		BatchImageDiscountMultiplier: defaultBatchImageDiscountMultiplier,
+		BatchImageHoldMultiplier:     defaultBatchImageHoldMultiplier,
+		VideoRateMultiplier:          1,
+		PeakRateMultiplier:           1,
+		MCPXMLInject:                 true,
+		SupportedModelScopes:         []string{"claude", "gemini_text", "gemini_image"},
+		MaxReasoningEffortOverLimit:  "downgrade",
+		ReasoningEffortMappings:      []ReasoningEffortMapping{},
+	}
+}
+
+// SeatProvisionInput 一次自动开通。
+type SeatProvisionInput struct {
+	OrderID            int64
+	UserID             int64
+	PlaceholderGroupID int64
+	// LeaseVersion 履约租约（订单 updated_at），改订单分组时复核。
+	LeaseVersion time.Time
+	PaidAt       time.Time
+	Now          time.Time
+	Seats        int
+	Tier         string
+	// Group 新分组的模板（名称由仓储在锁内确定，倍率取自占位分组）。
+	Group Group
+}
+
+// SeatProvisionResult 开通结果；GroupID 为 0 表示本订单无需处理。
+type SeatProvisionResult struct {
+	GroupID   int64
+	Created   bool
+	MovedKeys []string
+}
+
+// SeatAllocateResult 单个分组一次补号处理的结果。
+type SeatAllocateResult struct {
+	Allocated int
+	// ShiftedUserID 非 0 表示该用户在本分组的订阅起算时间已平移，需失效订阅缓存。
+	ShiftedUserID int64
+}
+
+// SeatAccountUnavailableReason 池中账号不可分配的原因，空串表示可分配。
+// groupCount 为账号绑定的分组数（未分组账号传 0）。
+func SeatAccountUnavailableReason(a *Account, hasProxy bool, groupCount int, now time.Time) string {
+	switch {
+	case a.Status == StatusError:
+		return SeatReasonAuthError
+	case a.Status != StatusActive:
+		return SeatReasonDisabled
+	case !hasProxy:
+		return SeatReasonNoProxy
+	case groupCount > 1:
+		return SeatReasonMultiGroup
+	case (a.RateLimitResetAt != nil && now.Before(*a.RateLimitResetAt)) || (a.OverloadUntil != nil && now.Before(*a.OverloadUntil)):
+		return SeatReasonRateLimited
+	case a.TempUnschedulableUntil != nil && now.Before(*a.TempUnschedulableUntil):
+		return SeatReasonTempUnavailable
+	case !a.IsSchedulable():
+		return SeatReasonUnschedulable
+	}
+	return ""
+}
+
+// SeatUsage7dPercent 账号 7 天额度使用率（百分比）；未知返回 nil，窗口已重置记 0。
+func SeatUsage7dPercent(extra map[string]any, now time.Time) *float64 {
+	if _, ok := extra["passive_usage_7d_utilization"]; !ok || extra["passive_usage_7d_utilization"] == nil {
+		return nil
+	}
+	v := parseExtraFloat64(extra["passive_usage_7d_utilization"]) * 100
+	if reset := parseExtraFloat64(extra["passive_usage_7d_reset"]); reset > 0 && !time.Unix(int64(reset), 0).After(now) {
+		v = 0
+	}
+	return &v
+}
+
+// SeatPoolCandidate 可分配的池内账号。
+type SeatPoolCandidate struct {
+	AccountID int64
+	Usage7d   *float64
+}
+
+// RankSeatCandidates 先选原账号，其余按 7 天使用率从低到高（未知排最后），最后按 ID。
+func RankSeatCandidates(c []SeatPoolCandidate, originals map[int64]bool) {
+	sort.SliceStable(c, func(i, j int) bool {
+		a, b := c[i], c[j]
+		if originals[a.AccountID] != originals[b.AccountID] {
+			return originals[a.AccountID]
+		}
+		if (a.Usage7d == nil) != (b.Usage7d == nil) {
+			return a.Usage7d != nil
+		}
+		if a.Usage7d != nil && *a.Usage7d != *b.Usage7d {
+			return *a.Usage7d < *b.Usage7d
+		}
+		return a.AccountID < b.AccountID
+	})
+}
+
+// SeatOpenRow 一条待补席位。
+type SeatOpenRow struct {
+	ID        int64
+	AccountID int64
+}
+
+// SeatSettlement 由某账号结清某条待补记录。
+type SeatSettlement struct {
+	RowID     int64
+	AccountID int64
+}
+
+// PlanManualSettlements 识别管理员手动绑回的账号（当前在分组内、且不在本周期记账中的账号），
+// 每个结清一条待补记录（优先原账号对应的那条，否则最早的）。返回结清计划与剩余待补行。
+func PlanManualSettlements(open []SeatOpenRow, bound []int64, known map[int64]bool) ([]SeatSettlement, []SeatOpenRow) {
+	remaining := append([]SeatOpenRow(nil), open...)
+	var manual []int64
+	for _, id := range bound {
+		if !known[id] {
+			manual = append(manual, id)
+		}
+	}
+	var out []SeatSettlement
+	take := func(i int, account int64) {
+		out = append(out, SeatSettlement{RowID: remaining[i].ID, AccountID: account})
+		remaining = append(remaining[:i], remaining[i+1:]...)
+	}
+	var rest []int64
+	for _, account := range manual {
+		matched := false
+		for i := range remaining {
+			if remaining[i].AccountID == account {
+				take(i, account)
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			rest = append(rest, account)
+		}
+	}
+	for _, account := range rest {
+		if len(remaining) == 0 {
+			break
+		}
+		take(0, account)
+	}
+	return out, remaining
+}
+
+// SeatGroupRef 回收/分配的候选分组。
+type SeatGroupRef struct {
+	ID   int64
+	Name string
+}
+
+// SeatReclaimResult 单个分组的回收结果。
+type SeatReclaimResult struct {
+	Reclaimed int // 解绑账号数（演练时为拟回收数）
+	Pooled    int // 移入空闲池的账号数
+}
+
+// SeatPoolTier 档位空闲池概况。
+type SeatPoolTier struct {
+	Tier      string `json:"tier"`
+	GroupID   *int64 `json:"group_id"`
+	GroupName string `json:"group_name"`
+	Problem   string `json:"problem"`
+	Total     int    `json:"total"`
+	Available int    `json:"available"`
+}
+
+// SeatPoolAccount 池内账号（不含任何凭证）。
+type SeatPoolAccount struct {
+	ID             int64      `json:"id"`
+	Name           string     `json:"name"`
+	Tier           string     `json:"tier"`
+	Notes          string     `json:"notes"`
+	Available      bool       `json:"available"`
+	Reason         string     `json:"reason"`
+	Usage7dPercent *float64   `json:"usage_7d_percent"`
+	EnteredAt      *time.Time `json:"entered_at"`
+}
+
+// SeatUngroupedAccount 未绑定任何分组的 Anthropic 账号。
+type SeatUngroupedAccount struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Notes     string `json:"notes"`
+	Available bool   `json:"available"`
+	Reason    string `json:"reason"`
+}
+
+// SeatPending 待补席位（分组仍有有效订阅）。
+type SeatPending struct {
+	GroupID      int64     `json:"group_id"`
+	GroupName    string    `json:"group_name"`
+	UserID       int64     `json:"user_id"`
+	UserEmail    string    `json:"user_email"`
+	Tier         string    `json:"tier"`
+	Missing      int       `json:"missing"`
+	WaitingSince time.Time `json:"waiting_since"`
+	Kind         string    `json:"kind"`
+}
+
+// SeatRecord 回收/分配记录。
+type SeatRecord struct {
+	ID                    int64      `json:"id"`
+	GroupID               int64      `json:"group_id"`
+	GroupName             string     `json:"group_name"`
+	Tier                  string     `json:"tier"`
+	Status                string     `json:"status"`
+	Kind                  string     `json:"kind"`
+	AccountID             *int64     `json:"account_id"`
+	AccountName           string     `json:"account_name"`
+	AllocatedAccountID    *int64     `json:"allocated_account_id"`
+	AllocatedAccountName  string     `json:"allocated_account_name"`
+	SubscriptionExpiresAt *time.Time `json:"subscription_expires_at"`
+	SettledAt             *time.Time `json:"settled_at"`
+	CreatedAt             time.Time  `json:"created_at"`
+}
+
+// SeatPoolOverview 席位池页面数据。数组字段永不为 null。
+type SeatPoolOverview struct {
+	Mode             string                 `json:"mode"`
+	CanChangeMode    bool                   `json:"can_change_mode"`
+	ProvisionEnabled bool                   `json:"provision_enabled"`
+	Tiers            []SeatPoolTier         `json:"tiers"`
+	Accounts         []SeatPoolAccount      `json:"accounts"`
+	Ungrouped        []SeatUngroupedAccount `json:"ungrouped"`
+	Pending          []SeatPending          `json:"pending"`
+	Records          []SeatRecord           `json:"records"`
+}
+
+// SeatPoolRepository 每个写方法是单个数据库事务（锁顺序：分组 → 订阅 → 记录 → 账号/绑定），
+// 事务内不做任何外部调用。
+type SeatPoolRepository interface {
+	ListReclaimCandidates(ctx context.Context, now time.Time) ([]SeatGroupRef, error)
+	ReclaimGroup(ctx context.Context, groupID int64, now time.Time, dryRun bool) (SeatReclaimResult, error)
+	// ListPendingGroups 有待补记录且有有效订阅的分组，先付款/续费的在前。
+	ListPendingGroups(ctx context.Context, now time.Time) ([]SeatPending, error)
+	HasOpenSeats(ctx context.Context, groupID int64) (bool, error)
+	// AllocateGroup 处理一个分组的待补席位：开通待补时平移订阅起算时间，结清手动绑定，再从空闲池补号。
+	AllocateGroup(ctx context.Context, groupID int64, now time.Time) (SeatAllocateResult, error)
+	// ProvisionSeat 单事务完成专属分组、订单指向、待补记录与 Key 迁移。
+	ProvisionSeat(ctx context.Context, in SeatProvisionInput) (SeatProvisionResult, error)
+	// ProvisioningGroups 返回其中仍有开通待补席位的分组。
+	ProvisioningGroups(ctx context.Context, groupIDs []int64) (map[int64]bool, error)
+	// MoveToPool 把无任何分组的 Anthropic 账号绑到档位空闲池，返回空闲池分组 ID。
+	MoveToPool(ctx context.Context, accountID int64, tier string) (int64, error)
+	Overview(ctx context.Context, now time.Time) (*SeatPoolOverview, error)
+}

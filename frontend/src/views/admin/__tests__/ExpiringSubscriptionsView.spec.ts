@@ -34,6 +34,8 @@ const stubs = {
   Pagination: { props: ['page', 'total', 'pageSize'], template: '<div data-testid="pagination" />' },
   LoadingSpinner: true,
   Icon: true,
+  // 席位池区块有自己的 spec（components/admin/subscription/__tests__/SeatPoolPanel.spec.ts）
+  SeatPoolPanel: true,
 }
 
 const baseOverview = {

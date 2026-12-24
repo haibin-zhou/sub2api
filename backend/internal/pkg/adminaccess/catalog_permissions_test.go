@@ -62,3 +62,22 @@ func TestReferralRoutesDeniedForScopedKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestSeatPoolRoutesDeniedForScopedKeys(t *testing.T) {
+	ids := []string{}
+	for _, definition := range definitions {
+		if definition.Scope == "global" {
+			ids = append(ids, definition.ID)
+		}
+	}
+	for _, route := range [][2]string{
+		{"GET", "/api/v1/admin/subscriptions/ops/seat-pool"},
+		{"PUT", "/api/v1/admin/subscriptions/ops/seat-pool/mode"},
+		{"PUT", "/api/v1/admin/subscriptions/ops/seat-pool/provision"},
+		{"POST", "/api/v1/admin/subscriptions/ops/seat-pool/accounts/:id"},
+	} {
+		if RouteAllowed(Policy{GlobalPermissions: ids}, route[0], route[1]) {
+			t.Fatalf("scoped key must not reach %s %s", route[0], route[1])
+		}
+	}
+}

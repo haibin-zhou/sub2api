@@ -279,6 +279,113 @@ export async function listExpiring(page: number = 1, pageSize: number = 20): Pro
   return data
 }
 
+// ---- 席位池（到期提醒页）----
+
+export type SeatPoolMode = 'off' | 'dry_run' | 'on'
+export type SeatTier = 'standard' | 'premium'
+export type SeatUnavailableReason =
+  | ''
+  | 'auth_error'
+  | 'disabled'
+  | 'no_proxy'
+  | 'unschedulable'
+  | 'rate_limited'
+  | 'temp_unavailable'
+  | 'multi_group'
+export type SeatRecordStatus = 'dry_run' | 'open' | 'allocated' | 'manual'
+/** reclaim = 到期回收 / 续费补回；provision = 新客户开通 */
+export type SeatRecordKind = 'reclaim' | 'provision'
+
+export interface SeatPoolTier {
+  tier: SeatTier
+  group_id: number | null
+  group_name: string
+  problem: '' | 'missing' | 'duplicate' | 'invalid'
+  total: number
+  available: number
+}
+
+export interface SeatPoolUngroupedAccount {
+  id: number
+  name: string
+  notes: string
+  available: boolean
+  reason: SeatUnavailableReason
+}
+
+export interface SeatPoolAccount extends SeatPoolUngroupedAccount {
+  tier: SeatTier
+  usage_7d_percent: number | null
+  entered_at: string | null
+}
+
+export interface SeatPoolPending {
+  group_id: number
+  group_name: string
+  user_id: number
+  user_email: string
+  tier: SeatTier
+  kind: SeatRecordKind
+  missing: number
+  waiting_since: string
+}
+
+export interface SeatPoolRecord {
+  id: number
+  group_id: number
+  group_name: string
+  tier: SeatTier
+  status: SeatRecordStatus
+  kind: SeatRecordKind
+  /** 新开通记录没有原账号和到期时间 */
+  account_id: number | null
+  account_name: string
+  allocated_account_id: number | null
+  allocated_account_name: string
+  subscription_expires_at: string | null
+  settled_at: string | null
+  created_at: string
+}
+
+export interface SeatPoolOverview {
+  mode: SeatPoolMode
+  /** 新客户自动开通开关 */
+  provision_enabled: boolean
+  /** 同时控制两个开关的修改权限 */
+  can_change_mode: boolean
+  tiers: SeatPoolTier[]
+  accounts: SeatPoolAccount[]
+  ungrouped: SeatPoolUngroupedAccount[]
+  pending: SeatPoolPending[]
+  records: SeatPoolRecord[]
+}
+
+export async function getSeatPool(): Promise<SeatPoolOverview> {
+  const { data } = await apiClient.get<SeatPoolOverview>('/admin/subscriptions/ops/seat-pool')
+  return data
+}
+
+/** 仅超级管理员 */
+export async function setSeatPoolMode(mode: SeatPoolMode): Promise<{ mode: SeatPoolMode }> {
+  const { data } = await apiClient.put<{ mode: SeatPoolMode }>('/admin/subscriptions/ops/seat-pool/mode', { mode })
+  return data
+}
+
+/** 仅超级管理员 */
+export async function setSeatPoolProvision(enabled: boolean): Promise<{ enabled: boolean }> {
+  const { data } = await apiClient.put<{ enabled: boolean }>('/admin/subscriptions/ops/seat-pool/provision', { enabled })
+  return data
+}
+
+/** 把未分组账号移入对应档位的空闲池 */
+export async function moveToSeatPool(accountId: number, tier: SeatTier): Promise<{ account_id: number; group_id: number }> {
+  const { data } = await apiClient.post<{ account_id: number; group_id: number }>(
+    `/admin/subscriptions/ops/seat-pool/accounts/${accountId}`,
+    { tier }
+  )
+  return data
+}
+
 export const subscriptionsAPI = {
   list,
   getById,
@@ -293,7 +400,11 @@ export const subscriptionsAPI = {
   listByGroup,
   listByUser,
   getOpsOverview,
-  listExpiring
+  listExpiring,
+  getSeatPool,
+  setSeatPoolMode,
+  setSeatPoolProvision,
+  moveToSeatPool
 }
 
 export default subscriptionsAPI

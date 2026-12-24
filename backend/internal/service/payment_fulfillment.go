@@ -588,7 +588,15 @@ func (s *PaymentService) doSub(ctx context.Context, o *dbent.PaymentOrder, lease
 	if err != nil || g.Status != payment.EntityStatusActive {
 		return fmt.Errorf("group %d no longer exists or inactive", gid)
 	}
-	if err := s.ensurePaymentSubscriptionAssigned(ctx, o, gid, days); err != nil {
+	// 新客户购买占位套餐时先开通专属分组；开关关闭时不做任何事，失败则沿用占位分组。
+	placeholderID := gid
+	gid = s.provisionSeat(ctx, o, lease, g)
+	err = s.ensurePaymentSubscriptionAssigned(ctx, o, gid, days)
+	// 同一客户两单同时首开同一专属分组时，后写入的一单撞唯一约束；重试即走续期。
+	if err != nil && gid != placeholderID && errors.Is(err, ErrSubscriptionAlreadyExists) {
+		err = s.ensurePaymentSubscriptionAssigned(ctx, o, gid, days)
+	}
+	if err != nil {
 		return err
 	}
 	if err := s.applyAffiliateRebateForOrder(ctx, o); err != nil {
@@ -600,7 +608,30 @@ func (s *PaymentService) doSub(ctx context.Context, o *dbent.PaymentOrder, lease
 	s.consumeOrderCoupons(ctx, o)
 	s.accrueDistributorCommission(ctx, o.ID)
 	s.recordReferralReward(ctx, o.ID)
+	// 专属席位账号已被回收时立即补回；失败只记日志，定时任务兜底。
+	s.seatPoolService.OnSubscriptionPaid(ctx, gid)
 	return nil
+}
+
+// provisionSeat 返回本订单应开订阅的分组 ID，并同步内存中的订单。任何错误都不影响履约。
+func (s *PaymentService) provisionSeat(ctx context.Context, o *dbent.PaymentOrder, lease *paymentFulfillmentLease, placeholder *Group) int64 {
+	current := *o.SubscriptionGroupID
+	if s.seatPoolService == nil || lease == nil {
+		return current
+	}
+	target, err := s.seatPoolService.ProvisionForOrder(ctx, o, lease.version, placeholder)
+	if err != nil {
+		slog.Error("seat provisioning failed, falling back to placeholder group", "order_id", o.ID, "group_id", current, "error", err)
+		// 提交结果不确定时以数据库中的订单为准。
+		if fresh, getErr := s.entClient.PaymentOrder.Get(ctx, o.ID); getErr == nil && fresh.SubscriptionGroupID != nil {
+			target = *fresh.SubscriptionGroupID
+		}
+	}
+	if target <= 0 {
+		return current
+	}
+	o.SubscriptionGroupID = &target
+	return target
 }
 
 // recordReferralReward 订单完成后记裂变邀请奖励；失败只记日志，由每日补算兜底，不影响履约。

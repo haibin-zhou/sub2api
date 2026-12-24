@@ -1051,6 +1051,19 @@ describe('PaymentView Goreach seat renewal', () => {
     expect(cards.map((c) => c.props('renewalPlanIds'))).toEqual([[1], []])
   })
 
+  it('shows a preparing notice instead of an expiry countdown while the seat is being provisioned', async () => {
+    const wrapper = await mountSeatView({}, [{ ...seatSub, provisioning: true }])
+    const seats = wrapper.get('[data-testid="my-seats"]').text()
+    expect(seats).toContain('userSubscriptions.preparingNotice')
+    expect(seats).not.toContain('剩余')
+    expect(wrapper.text()).toContain('userSubscriptions.preparing')
+    expect(wrapper.text()).not.toContain('userSubscriptions.daysRemaining')
+
+    await wrapper.get('[data-testid="renew-seat-101"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="renew-target"]').text()).not.toContain('当前到期')
+  })
+
   it('renders tier cards from the plan matrix and keeps unmatched plans on the legacy card', async () => {
     const wrapper = await mountSeatView({}, [seatSub], [
       { id: 3, group_id: 5, name: 'Standard 质保', group_name: 'Standard', price: 499 },

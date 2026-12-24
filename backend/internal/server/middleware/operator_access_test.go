@@ -30,6 +30,8 @@ func TestOperatorRouteAllowed(t *testing.T) {
 		"DELETE /api/v1/admin/groups/:id",
 		"GET /api/v1/admin/groups/:id/subscriptions",
 		"GET /api/v1/admin/subscriptions",
+		"GET /api/v1/admin/subscriptions/ops/seat-pool",
+		"POST /api/v1/admin/subscriptions/ops/seat-pool/accounts/:id",
 		"POST /api/v1/admin/subscriptions/assign",
 		"POST /api/v1/admin/subscriptions/:id/revoke",
 		"DELETE /api/v1/admin/subscriptions/:id",
@@ -59,6 +61,9 @@ func TestOperatorRouteAllowed(t *testing.T) {
 	}
 
 	denied := []string{
+		// 席位池开关仅完整管理员可改
+		"PUT /api/v1/admin/subscriptions/ops/seat-pool/mode",
+		"PUT /api/v1/admin/subscriptions/ops/seat-pool/provision",
 		// 系统设置及其子接口
 		"GET /api/v1/admin/settings",
 		"PUT /api/v1/admin/settings",

@@ -20,4 +20,12 @@ describe('subscription expiry calendar labels', () => {
     await w.get('button').trigger('click')
     expect(w.text()).toContain('subscriptionProgress.' + label)
   })
+
+  it('shows preparing instead of a countdown while the seat is being provisioned', async () => {
+    store.activeSubscriptions = [{ id: 1, group_id: 1, provisioning: true, expires_at: new Date(2026, 8, 25, 12).toISOString(), group: { name: 'Plan' } }]
+    const w = mount(SubscriptionProgressMini, { global: { stubs: { Icon: true, RouterLink: true } } })
+    await w.get('button').trigger('click')
+    expect(w.text()).toContain('userSubscriptions.preparing')
+    expect(w.text()).not.toContain('subscriptionProgress.daysRemaining')
+  })
 })

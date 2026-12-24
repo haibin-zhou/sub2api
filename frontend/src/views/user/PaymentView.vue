@@ -181,7 +181,10 @@
               </div>
               <div v-if="renewTarget" class="card border-primary-200 bg-primary-50/60 p-4 dark:border-primary-500/30 dark:bg-primary-500/10" data-testid="renew-target">
                 <p class="text-sm font-semibold text-gray-900 dark:text-white">续费到：{{ renewTarget.plan.name }} 席位</p>
-                <p class="mt-1 text-xs text-gray-600 dark:text-gray-300">
+                <p v-if="renewTarget.subscription.provisioning" class="mt-1 text-xs text-gray-600 dark:text-gray-300">
+                  {{ t('userSubscriptions.preparingNotice') }}，续费天数会一并累加
+                </p>
+                <p v-else class="mt-1 text-xs text-gray-600 dark:text-gray-300">
                   当前到期 {{ formatSeatDate(renewTarget.subscription.expires_at) }} → 续费后到期 <b class="text-primary-700 dark:text-primary-300">{{ renewedExpiryText }}</b>
                 </p>
               </div>
@@ -296,8 +299,11 @@
                       class="flex flex-wrap items-center gap-3 rounded-xl border border-gray-100 px-3 py-2.5 dark:border-dark-700">
                       <span class="rounded-md bg-primary-50 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:bg-primary-500/10 dark:text-primary-300">{{ seat.plan.name }}</span>
                       <span class="min-w-0 flex-1 text-xs text-gray-600 dark:text-gray-300">
-                        到期 {{ formatSeatDate(seat.subscription.expires_at) }}
-                        <template v-if="seat.subscription.expires_at">（剩余 {{ getDaysRemaining(seat.subscription.expires_at) }} 天）</template>
+                        <template v-if="seat.subscription.provisioning">{{ t('userSubscriptions.preparingNotice') }}</template>
+                        <template v-else>
+                          到期 {{ formatSeatDate(seat.subscription.expires_at) }}
+                          <template v-if="seat.subscription.expires_at">（剩余 {{ getDaysRemaining(seat.subscription.expires_at) }} 天）</template>
+                        </template>
                       </span>
                       <button class="btn btn-primary px-4 py-1.5 text-xs" :data-testid="`renew-seat-${seat.subscription.id}`" @click="renewSeat(seat)">续费</button>
                     </li>
@@ -327,11 +333,12 @@
                         <span>{{ t('payment.planCard.rate') }}: ×{{ sub.group?.rate_multiplier ?? 1 }}</span>
                         <span v-if="subscriptionHasPeakRate(sub)">{{ t('payment.planCard.peakRate') }}: {{ subscriptionPeakRateLabel(sub) }}</span>
                         <span v-if="sub.group?.daily_limit_usd == null && sub.group?.weekly_limit_usd == null && sub.group?.monthly_limit_usd == null">{{ t('payment.planCard.quota') }}: {{ t('payment.planCard.unlimited') }}</span>
-                        <span v-if="sub.expires_at">{{ t('userSubscriptions.daysRemaining', { days: getDaysRemaining(sub.expires_at) }) }}</span>
+                        <span v-if="sub.provisioning">{{ t('userSubscriptions.preparingNotice') }}</span>
+                        <span v-else-if="sub.expires_at">{{ t('userSubscriptions.daysRemaining', { days: getDaysRemaining(sub.expires_at) }) }}</span>
                         <span v-else>{{ t('userSubscriptions.noExpiration') }}</span>
                       </div>
                     </div>
-                    <span class="badge badge-success shrink-0 text-[10px]">{{ t('userSubscriptions.status.active') }}</span>
+                    <span :class="['badge shrink-0 text-[10px]', sub.provisioning ? 'badge-warning' : 'badge-success']">{{ sub.provisioning ? t('userSubscriptions.preparing') : t('userSubscriptions.status.active') }}</span>
                   </div>
                 </div>
               </div>

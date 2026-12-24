@@ -2224,6 +2224,8 @@ export interface UserSubscription {
   updated_at: string
   revoked_at?: string | null
   expires_at: string | null
+  /** 专属席位账号还在准备中，订阅尚未开始计时 */
+  provisioning?: boolean
   user?: User
   group?: Group
 }

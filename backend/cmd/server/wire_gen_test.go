@@ -74,6 +74,7 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		subscriptionExpirySvc,
 		nil, // distributorScheduler (Stop is nil-safe)
 		nil, // referralScheduler (Stop is nil-safe)
+		nil, // seatPoolScheduler (Stop is nil-safe)
 		&service.UsageCleanupService{},
 		idempotencyCleanupSvc,
 		service.NewGeminiCachedContentService(nil, nil, cfg),

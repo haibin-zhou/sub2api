@@ -45,6 +45,7 @@ type AdminHandlers struct {
 	AuditLog               *admin.AuditLogHandler
 	Distributor            *admin.DistributorHandler
 	Referral               *admin.ReferralHandler
+	SeatPool               *admin.SeatPoolHandler
 }
 
 // Handlers contains all HTTP handlers

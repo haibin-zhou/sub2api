@@ -121,6 +121,7 @@ func provideCleanup(
 	subscriptionExpiry *service.SubscriptionExpiryService,
 	distributorScheduler *service.DistributorScheduler,
 	referralScheduler *service.ReferralScheduler,
+	seatPoolScheduler *service.SeatPoolScheduler,
 	usageCleanup *service.UsageCleanupService,
 	idempotencyCleanup *service.IdempotencyCleanupService,
 	geminiCachedContent *service.GeminiCachedContentService,
@@ -177,6 +178,7 @@ func provideCleanup(
 		subscriptionExpiry,
 		distributorScheduler,
 		referralScheduler,
+		seatPoolScheduler,
 		usageCleanup,
 		idempotencyCleanup,
 		geminiCachedContent,
@@ -235,6 +237,7 @@ func provideAppLifecycle(
 	subscriptionExpiry *service.SubscriptionExpiryService,
 	distributorScheduler *service.DistributorScheduler,
 	referralScheduler *service.ReferralScheduler,
+	seatPoolScheduler *service.SeatPoolScheduler,
 	usageCleanup *service.UsageCleanupService,
 	idempotencyCleanup *service.IdempotencyCleanupService,
 	geminiCachedContent *service.GeminiCachedContentService,
@@ -385,6 +388,10 @@ func provideAppLifecycle(
 		}},
 		{"DistributorScheduler", func() error {
 			distributorScheduler.Stop()
+			return nil
+		}},
+		{"SeatPoolScheduler", func() error {
+			seatPoolScheduler.Stop()
 			return nil
 		}},
 		{"ReferralScheduler", func() error {

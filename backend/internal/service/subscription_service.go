@@ -44,6 +44,8 @@ var (
 
 // SubscriptionService 订阅服务
 type SubscriptionService struct {
+	// seatPool 仅用于客户订阅列表的「账号准备中」标记。
+	seatPool            *SeatPoolService
 	groupRepo           GroupRepository
 	userSubRepo         UserSubscriptionRepository
 	billingCacheService *BillingCacheService
@@ -777,6 +779,16 @@ func (s *SubscriptionService) GetActiveSubscription(ctx context.Context, userID,
 	}
 	cp := *sub
 	return &cp, nil
+}
+
+// SetSeatPoolService 注入闲置账号池服务。
+func (s *SubscriptionService) SetSeatPoolService(p *SeatPoolService) {
+	s.seatPool = p
+}
+
+// ProvisioningGroups 返回其中席位账号仍在准备中的分组（批量查询，失败按无）。
+func (s *SubscriptionService) ProvisioningGroups(ctx context.Context, groupIDs []int64) map[int64]bool {
+	return s.seatPool.ProvisioningGroups(ctx, groupIDs)
 }
 
 // ListUserSubscriptions 获取用户的所有订阅

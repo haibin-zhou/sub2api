@@ -210,6 +210,7 @@ type PaymentService struct {
 	notificationEmailService *NotificationEmailService
 	distributorService       *DistributorService
 	referralService          *ReferralService
+	seatPoolService          *SeatPoolService
 }
 
 func NewPaymentService(entClient *dbent.Client, registry *payment.Registry, loadBalancer payment.LoadBalancer, redeemService *RedeemService, subscriptionSvc *SubscriptionService, configService *PaymentConfigService, userRepo UserRepository, groupRepo GroupRepository, affiliateService *AffiliateService) *PaymentService {
@@ -230,6 +231,11 @@ func (s *PaymentService) SetDistributorService(d *DistributorService) {
 // SetReferralService 注入裂变服务，订阅履约完成后用于记邀请奖励。
 func (s *PaymentService) SetReferralService(r *ReferralService) {
 	s.referralService = r
+}
+
+// SetSeatPoolService 注入闲置账号池，订阅履约完成后立即补号。
+func (s *PaymentService) SetSeatPoolService(p *SeatPoolService) {
+	s.seatPoolService = p
 }
 
 // --- Provider Registry ---

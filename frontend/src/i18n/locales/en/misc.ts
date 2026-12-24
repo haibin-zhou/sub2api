@@ -119,6 +119,8 @@ export default {
     noActiveSubscriptionsDesc:
       "You don't have any active subscriptions. Contact administrator to get one.",
     failedToLoad: 'Failed to load subscriptions',
+    preparing: 'Preparing',
+    preparingNotice: 'Your account is being prepared. The subscription period starts once it is ready.',
     status: {
       active: 'Active',
       expired: 'Expired',

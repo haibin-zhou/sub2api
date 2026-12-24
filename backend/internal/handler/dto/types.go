@@ -787,6 +787,9 @@ type UserSubscription struct {
 	UpdatedAt time.Time  `json:"updated_at"`
 	RevokedAt *time.Time `json:"revoked_at,omitempty"`
 
+	// Provisioning 席位账号准备中（就绪后开始计时）；仅客户订阅列表返回。
+	Provisioning *bool `json:"provisioning,omitempty"`
+
 	User  *User  `json:"user,omitempty"`
 	Group *Group `json:"group,omitempty"`
 }

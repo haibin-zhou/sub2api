@@ -49,6 +49,7 @@ func ProvideAdminHandlers(
 	auditLogHandler *admin.AuditLogHandler,
 	distributorHandler *admin.DistributorHandler,
 	referralHandler *admin.ReferralHandler,
+	seatPoolHandler *admin.SeatPoolHandler,
 	upstreamBillingProbe *service.UpstreamBillingProbeService,
 	ollamaCloudUsage *service.OllamaCloudUsageService,
 	opencodeGoUsage *service.OpenCodeGoUsageService,
@@ -97,6 +98,7 @@ func ProvideAdminHandlers(
 		AuditLog:               auditLogHandler,
 		Distributor:            distributorHandler,
 		Referral:               referralHandler,
+		SeatPool:               seatPoolHandler,
 	}
 }
 
@@ -309,6 +311,7 @@ var ProviderSet = wire.NewSet(
 	admin.NewAffiliateHandler,
 	admin.NewDistributorHandler,
 	admin.NewReferralHandler,
+	admin.NewSeatPoolHandler,
 	admin.NewComplianceHandler,
 	admin.NewAuditLogHandler,
 

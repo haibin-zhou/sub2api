@@ -57,11 +57,24 @@ func (h *SubscriptionHandler) List(c *gin.Context) {
 		return
 	}
 
+	response.Success(c, h.userSubscriptionList(c, subscriptions))
+}
+
+// userSubscriptionList 客户订阅列表 DTO，附带「账号准备中」标记。
+func (h *SubscriptionHandler) userSubscriptionList(c *gin.Context, subscriptions []service.UserSubscription) []dto.UserSubscription {
+	groupIDs := make([]int64, 0, len(subscriptions))
+	for i := range subscriptions {
+		groupIDs = append(groupIDs, subscriptions[i].GroupID)
+	}
+	pending := h.subscriptionService.ProvisioningGroups(c.Request.Context(), groupIDs)
 	out := make([]dto.UserSubscription, 0, len(subscriptions))
 	for i := range subscriptions {
-		out = append(out, *dto.UserSubscriptionFromService(&subscriptions[i]).Localized(c.GetHeader("Accept-Language")))
+		item := dto.UserSubscriptionFromService(&subscriptions[i]).Localized(c.GetHeader("Accept-Language"))
+		provisioning := subscriptions[i].DeletedAt == nil && pending[subscriptions[i].GroupID]
+		item.Provisioning = &provisioning
+		out = append(out, *item)
 	}
-	response.Success(c, out)
+	return out
 }
 
 // GetActive handles getting current user's active subscriptions
@@ -79,11 +92,7 @@ func (h *SubscriptionHandler) GetActive(c *gin.Context) {
 		return
 	}
 
-	out := make([]dto.UserSubscription, 0, len(subscriptions))
-	for i := range subscriptions {
-		out = append(out, *dto.UserSubscriptionFromService(&subscriptions[i]).Localized(c.GetHeader("Accept-Language")))
-	}
-	response.Success(c, out)
+	response.Success(c, h.userSubscriptionList(c, subscriptions))
 }
 
 // GetProgress handles getting subscription progress for current user

@@ -38,8 +38,8 @@
             <div class="flex items-center gap-3">
               <div :class="['h-1.5 w-1.5 shrink-0 rounded-full', platformAccentDotClass(subscription.group?.platform || '')]" />
               <div>
-                <div class="flex items-center gap-2">
-                  <h3 class="font-semibold text-gray-900 dark:text-white">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="break-all font-semibold text-gray-900 dark:text-white">
                     {{ subscription.group?.name || `Group #${subscription.group_id}` }}
                   </h3>
                   <span :class="['rounded-md border px-2 py-0.5 text-[11px] font-medium', platformBadgeClass(subscription.group?.platform || '')]">
@@ -57,21 +57,23 @@
                 </div>
               </div>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex shrink-0 items-center gap-2">
               <span
                 :class="[
-                  'rounded-full px-2 py-0.5 text-xs font-medium',
-                  subscription.status === 'active'
+                  'whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium',
+                  isPreparing(subscription)
+                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
+                    : subscription.status === 'active'
                     ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
                     : subscription.status === 'expired'
                       ? 'bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-400'
                       : 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
                 ]"
               >
-                {{ t(`userSubscriptions.status.${subscription.status}`) }}
+                {{ isPreparing(subscription) ? t('userSubscriptions.preparing') : t(`userSubscriptions.status.${subscription.status}`) }}
               </span>
               <button
-                v-if="subscription.status === 'active'"
+                v-if="subscription.status === 'active' && !isPreparing(subscription)"
                 :class="['rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition-colors', platformButtonClass(subscription.group?.platform || '')]"
                 @click="router.push({ path: '/purchase', query: { tab: 'subscription', group: String(subscription.group_id) } })"
               >
@@ -82,8 +84,18 @@
 
           <!-- Usage Progress -->
           <div class="space-y-4 p-4">
+            <!-- 账号还没就绪：订阅未开始计时，不显示到期倒计时 -->
+            <div
+              v-if="isPreparing(subscription)"
+              :data-testid="`preparing-notice-${subscription.id}`"
+              class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300"
+              role="status"
+            >
+              {{ t('userSubscriptions.preparingNotice') }}
+            </div>
+
             <!-- Expiration Info -->
-            <div v-if="subscription.expires_at" class="flex items-center justify-between text-sm">
+            <div v-else-if="subscription.expires_at" class="flex items-center justify-between text-sm">
               <span class="text-gray-500 dark:text-dark-400">{{
                 t('userSubscriptions.expires')
               }}</span>
@@ -130,7 +142,7 @@
                 ></div>
               </div>
               <p
-                v-if="subscription.daily_window_start"
+                v-if="subscription.daily_window_start && !(isPreparing(subscription) && isOneTimeDailyQuota(subscription))"
                 class="text-xs text-gray-500 dark:text-dark-400"
               >
                 {{ formatDailyUsageWindow(subscription) }}
@@ -344,7 +356,7 @@
               </p>
             </div>
             <div
-              v-else-if="isPeriodUsageEligible(subscription) && periodLoading"
+              v-else-if="isPeriodUsageEligible(subscription) && !isPreparing(subscription) && periodLoading"
               :data-testid="`period-usage-loading-${subscription.id}`"
               class="flex items-center gap-2 text-xs text-gray-500 dark:text-dark-400"
             >
@@ -437,6 +449,11 @@ function subscriptionPeakRateLabel(subscription: UserSubscription): string {
   return formatPeakRateWindow(subscription.group, serverTimezoneLabel(appStore.cachedPublicSettings?.server_utc_offset))
 }
 
+/** 专属席位账号还在准备中（等待过久时状态可能已是 expired，账号到位后会顺延） */
+function isPreparing(subscription: UserSubscription): boolean {
+  return !!subscription.provisioning && (subscription.status === 'active' || subscription.status === 'expired')
+}
+
 async function loadSubscriptions() {
   try {
     loading.value = true
@@ -482,6 +499,10 @@ function isOfficialUsageEligible(subscription: UserSubscription): boolean {
 
 function showOfficialUsageSection(subscription: UserSubscription): boolean {
   if (!isOfficialUsageEligible(subscription)) return false
+  // 准备中的订阅可能还没有账号，不显示"无可用账号"之类的提示；已到位的部分席位照常显示用量
+  if (isPreparing(subscription)) {
+    return !!officialUsageFor(subscription) || groupAccountsFor(subscription).length > 1
+  }
   if (usageByGroup.value.has(subscription.group_id)) return true
   return usageLoading.value && !usageFailed.value
 }
@@ -561,7 +582,7 @@ async function refreshUsage() {
 }
 
 function periodUsageFor(subscription: UserSubscription): SubscriptionPeriodUsageItem | null {
-  if (!isPeriodUsageEligible(subscription)) return null
+  if (!isPeriodUsageEligible(subscription) || isPreparing(subscription)) return null
   return periodBySubscription.value.get(subscription.id) ?? null
 }
 

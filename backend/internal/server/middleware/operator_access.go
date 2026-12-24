@@ -60,6 +60,8 @@ var operatorDeniedRoutes = map[string]struct{}{
 	"PUT /accounts/upstream-billing-probe/settings": {},
 	"PUT /accounts/ollama-cloud-usage/settings":     {},
 	"PUT /accounts/opencode-go-usage/settings":      {},
+	"PUT /subscriptions/ops/seat-pool/mode":         {},
+	"PUT /subscriptions/ops/seat-pool/provision":    {},
 }
 
 // OperatorRouteAllowed 判断运营管理员能否访问某个后台接口。fullPath 为 Gin 的 c.FullPath()。

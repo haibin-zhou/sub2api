@@ -33,6 +33,16 @@ func usableSeatGroup(g *Group, planGroupName string) bool {
 		isSeatGroupOfPlanGroup(g.Name, planGroupName)
 }
 
+// UsableSeatGroup 供账号池仓储复用同一套专属席位判定。
+func UsableSeatGroup(name, status, subscriptionType, planGroupName string) bool {
+	return usableSeatGroup(&Group{Name: name, Status: status, SubscriptionType: subscriptionType}, planGroupName)
+}
+
+// HasPaymentSubscriptionOrderNote 订阅备注中是否记有该订单。
+func HasPaymentSubscriptionOrderNote(notes string, orderID int64) bool {
+	return hasPaymentSubscriptionOrderNote(notes, paymentSubscriptionOrderNote(orderID))
+}
+
 // resolveSubscriptionTargetGroup 返回订阅订单应记录的分组：
 //   - 显式续费（RenewSubscriptionID>0）：校验归属、未撤销、档位一致、分组可用后返回专属分组；
 //   - 未指定：用户恰有 1 个该档位可用专属席位（含已过期、不含已撤销）时自动续到该席位，否则返回套餐分组。

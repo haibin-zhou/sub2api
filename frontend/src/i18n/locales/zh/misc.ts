@@ -116,6 +116,8 @@ export default {
     noActiveSubscriptions: '暂无有效订阅',
     noActiveSubscriptionsDesc: '您没有任何有效订阅。请联系管理员获取订阅。',
     failedToLoad: '加载订阅失败',
+    preparing: '准备中',
+    preparingNotice: '账号准备中，就绪后开始计时',
     status: {
       active: '有效',
       expired: '已过期',

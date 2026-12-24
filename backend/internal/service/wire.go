@@ -982,6 +982,8 @@ var ProviderSet = wire.NewSet(
 	ProvideDistributorScheduler,
 	ProvideReferralService,
 	ProvideReferralScheduler,
+	ProvideSeatPoolService,
+	ProvideSeatPoolScheduler,
 	ProvideTimingWheelService,
 	ProvideDashboardAggregationService,
 	ProvideUsageCleanupService,
@@ -1141,6 +1143,23 @@ func ProvideDistributorService(entClient *dbent.Client, settingRepo SettingRepos
 // ProvideDistributorScheduler 启动分销结算/补算定时任务（10 分钟一次，leader lock）。
 func ProvideDistributorScheduler(svc *DistributorService, lockCache LeaderLockCache, db *sql.DB) *DistributorScheduler {
 	s := NewDistributorScheduler(svc, lockCache, db, 10*time.Minute)
+	s.Start()
+	return s
+}
+
+// ProvideSeatPoolService 创建闲置账号池服务，并注入支付履约。
+func ProvideSeatPoolService(repo SeatPoolRepository, settingRepo SettingRepository, paymentService *PaymentService,
+	subscriptionService *SubscriptionService, authCacheInvalidator APIKeyAuthCacheInvalidator) *SeatPoolService {
+	svc := NewSeatPoolService(repo, settingRepo)
+	svc.SetCacheInvalidators(subscriptionService, authCacheInvalidator)
+	subscriptionService.SetSeatPoolService(svc)
+	paymentService.SetSeatPoolService(svc)
+	return svc
+}
+
+// ProvideSeatPoolScheduler 启动席位回收/补号定时任务（10 分钟一次，leader lock）。
+func ProvideSeatPoolScheduler(svc *SeatPoolService, lockCache LeaderLockCache, db *sql.DB) *SeatPoolScheduler {
+	s := NewSeatPoolScheduler(svc, lockCache, db, 10*time.Minute)
 	s.Start()
 	return s
 }

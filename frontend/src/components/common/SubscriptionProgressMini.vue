@@ -48,8 +48,12 @@
               <span class="text-sm font-medium text-gray-900 dark:text-white">
                 {{ subscription.group?.name || `Group #${subscription.group_id}` }}
               </span>
+              <!-- 账号准备中：订阅未开始计时，不显示剩余天数 -->
+              <span v-if="subscription.provisioning" class="text-xs text-amber-600 dark:text-amber-400">
+                {{ t('userSubscriptions.preparing') }}
+              </span>
               <span
-                v-if="subscription.expires_at"
+                v-else-if="subscription.expires_at"
                 class="text-xs"
                 :class="getDaysRemainingClass(subscription.expires_at)"
               >

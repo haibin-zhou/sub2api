@@ -1580,6 +1580,15 @@ const selectCreateProvider = (provider: KeyGroupProvider) => {
   if (createProvider.value === provider) return
   createProvider.value = provider
   formData.value.group_id = null
+  preselectOnlyGroup()
+}
+
+// 新建时只有一个可选分组就直接选中；已有选择时不覆盖
+const preselectOnlyGroup = () => {
+  if (!showCreateModal.value || formData.value.group_id !== null) return
+  if (formGroupOptions.value.length === 1) {
+    formData.value.group_id = formGroupOptions.value[0].value
+  }
 }
 
 // Also handles groups arriving after the create dialog has already opened.
@@ -1591,6 +1600,7 @@ watch([showCreateModal, createProviderOptions], ([isOpen, providers], [wasOpen])
   if (!formGroupOptions.value.some((group) => group.value === formData.value.group_id)) {
     formData.value.group_id = null
   }
+  preselectOnlyGroup()
 })
 
 // Group dropdown search

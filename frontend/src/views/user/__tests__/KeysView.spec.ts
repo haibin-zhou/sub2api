@@ -744,11 +744,31 @@ describe('user KeysView column settings', () => {
       await wrapper.get('[data-test="close-dialog"]').trigger('click')
       await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
       expect(optionIds(wrapper)).toEqual([1])
-      expect(groupSelect(wrapper).props('modelValue')).toBeNull()
+      expect(groupSelect(wrapper).props('modelValue')).toBe(1)
       await wrapper.get('[data-test="close-dialog"]').trigger('click')
       await getButtonByText(wrapper, 'common.edit').trigger('click')
       expect(wrapper.find('[data-tour="key-form-provider"]').exists()).toBe(false)
       expect(optionIds(wrapper)).toHaveLength(12)
+      expect(groupSelect(wrapper).props('modelValue')).toBeNull()
+    })
+
+    it('preselects the group only when exactly one is selectable', async () => {
+      const wrapper = await openCreate()
+      expect(groupSelect(wrapper).props('modelValue')).toBe(1)
+      await chooseProvider(wrapper, 'domestic')
+      expect(groupSelect(wrapper).props('modelValue')).toBeNull()
+      await chooseProvider(wrapper, 'openai')
+      expect(groupSelect(wrapper).props('modelValue')).toBe(2)
+    })
+
+    it('preselects nothing without groups and preselects one that arrives after opening', async () => {
+      let resolveGroups!: (value: typeof availableGroups) => void
+      getAvailableGroups.mockReturnValue(new Promise((resolve) => { resolveGroups = resolve }))
+      const wrapper = await openCreate()
+      expect(groupSelect(wrapper).props('modelValue')).toBeNull()
+      resolveGroups([availableGroups[1]])
+      await flushPromises()
+      expect(groupSelect(wrapper).props('modelValue')).toBe(2)
     })
   })
 
