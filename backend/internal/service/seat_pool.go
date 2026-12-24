@@ -359,11 +359,11 @@ type SeatPoolRepository interface {
 	// ListPendingGroups 有待补记录且有有效订阅的分组，先付款/续费的在前。
 	ListPendingGroups(ctx context.Context, now time.Time) ([]SeatPending, error)
 	HasOpenSeats(ctx context.Context, groupID int64) (bool, error)
-	// AllocateGroup 处理一个分组的待补席位：开通待补时平移订阅起算时间，结清手动绑定，再从空闲池补号。
+	// AllocateGroup 处理一个分组的待补席位：待补期间平移订阅起算时间，结清手动绑定，再从空闲池补号。
 	AllocateGroup(ctx context.Context, groupID int64, now time.Time) (SeatAllocateResult, error)
 	// ProvisionSeat 单事务完成专属分组、订单指向、待补记录与 Key 迁移。
 	ProvisionSeat(ctx context.Context, in SeatProvisionInput) (SeatProvisionResult, error)
-	// ProvisioningGroups 返回其中仍有开通待补席位的分组。
+	// ProvisioningGroups 返回其中仍在等待账号的分组（新开通，或已续费待补号）。
 	ProvisioningGroups(ctx context.Context, groupIDs []int64) (map[int64]bool, error)
 	// MoveToPool 把无任何分组的 Anthropic 账号绑到档位空闲池，返回空闲池分组 ID。
 	MoveToPool(ctx context.Context, accountID int64, tier string) (int64, error)

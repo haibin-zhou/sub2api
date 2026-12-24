@@ -275,6 +275,17 @@ func seatProvisionSince(rows []seatRow) time.Time {
 	return since
 }
 
+// seatReclaimSince 最近一条续费待补行的创建时间，即席位最近一次被收走的时刻；零值表示没有。
+func seatReclaimSince(rows []seatRow) time.Time {
+	var since time.Time
+	for _, r := range rows {
+		if r.status == service.SeatStatusOpen && r.kind == service.SeatKindReclaim && r.createdAt.After(since) {
+			since = r.createdAt
+		}
+	}
+	return since
+}
+
 // seatPendingSubscription 待补分组当前生效的订阅。开通待补时计时未开始：
 // 只要订阅未撤销、未暂停且覆盖开通之后的时间即有效（即使等待中已过期）；否则须为未到期的 active。
 func seatPendingSubscription(subs []seatSubscription, provisionSince, now time.Time) *seatSubscription {
@@ -674,14 +685,22 @@ func pickPoolAccount(ctx context.Context, tx *sql.Tx, idleID int64, originals ma
 	return 0, false, nil
 }
 
-// shiftSeatSubscription 开通待补期间计时不走：订阅整体平移到当前时间。
-func shiftSeatSubscription(ctx context.Context, tx *sql.Tx, id int64, now time.Time) (bool, error) {
-	result, err := tx.ExecContext(ctx, `UPDATE user_subscriptions SET
+// shiftSeatSubscription 待补期间计时不走：订阅整体平移到当前时间，周/月用量窗口同步平移。
+// 续费待补时传入席位被收走的时刻 since：续费会重置 starts_at，从续费时起算；管理员延期不改 starts_at，
+// 此时从最近一次修改订阅起算，不能把上个周期也补进去。开通待补传零值，始终从 starts_at 起算。
+func shiftSeatSubscription(ctx context.Context, tx *sql.Tx, id int64, since, now time.Time) (bool, error) {
+	result, err := tx.ExecContext(ctx, `WITH base AS (
+			SELECT id, CASE WHEN starts_at >= $4::timestamptz THEN starts_at ELSE GREATEST(updated_at, $4::timestamptz) END AS at
+			FROM user_subscriptions WHERE id = $1
+		)
+		UPDATE user_subscriptions s SET
 			starts_at = $2,
-			expires_at = LEAST($3::timestamptz, expires_at + ($2::timestamptz - starts_at)),
-			status = CASE WHEN status = 'expired' THEN 'active' ELSE status END,
+			expires_at = LEAST($3::timestamptz, s.expires_at + ($2::timestamptz - base.at)),
+			weekly_window_start = LEAST($2::timestamptz, s.weekly_window_start + ($2::timestamptz - base.at)),
+			monthly_window_start = LEAST($2::timestamptz, s.monthly_window_start + ($2::timestamptz - base.at)),
+			status = CASE WHEN s.status = 'expired' THEN 'active' ELSE s.status END,
 			updated_at = $2
-		WHERE id = $1 AND starts_at < $2`, id, now, service.MaxExpiresAt)
+		FROM base WHERE s.id = base.id AND base.at < $2`, id, now, service.MaxExpiresAt, since)
 	if err != nil {
 		return false, err
 	}
@@ -772,15 +791,17 @@ func (r *seatPoolRepository) AllocateGroup(ctx context.Context, groupID int64, n
 		if valid == nil {
 			return nil
 		}
-		// 有开通待补行的每次处理都平移，包括补齐席位的最后一次。
-		if !provisionSince.IsZero() {
-			shifted, err := shiftSeatSubscription(ctx, tx, valid.id, now)
-			if err != nil {
-				return err
-			}
-			if shifted {
-				res.ShiftedUserID = valid.userID
-			}
+		// 有待补行的每次处理都平移，包括补齐席位的最后一次。
+		var shiftSince time.Time
+		if provisionSince.IsZero() {
+			shiftSince = seatReclaimSince(rows)
+		}
+		shifted, err := shiftSeatSubscription(ctx, tx, valid.id, shiftSince, now)
+		if err != nil {
+			return err
+		}
+		if shifted {
+			res.ShiftedUserID = valid.userID
 		}
 		bound, err := seatScanIDs(ctx, tx, seatBoundAccountsSQL+` FOR SHARE OF ag`, groupID, service.PlatformAnthropic)
 		if err != nil {
@@ -1102,8 +1123,11 @@ func insertProvisionRows(ctx context.Context, c *dbent.Client, in service.SeatPr
 }
 
 func (r *seatPoolRepository) ProvisioningGroups(ctx context.Context, groupIDs []int64) (map[int64]bool, error) {
-	ids, err := seatScanIDs(ctx, r.db, `SELECT DISTINCT group_id FROM seat_reclaims
-		WHERE status = 'open' AND kind = 'provision' AND group_id = ANY($1)`, pq.Array(groupIDs))
+	// 续费待补须已有生效订阅；仅到期被回收、尚未续费的不算准备中。
+	ids, err := seatScanIDs(ctx, r.db, `SELECT DISTINCT r.group_id FROM seat_reclaims r
+		WHERE r.status = 'open' AND r.group_id = ANY($1) AND (r.kind = 'provision' OR EXISTS (
+			SELECT 1 FROM user_subscriptions s WHERE s.group_id = r.group_id AND s.deleted_at IS NULL
+			  AND s.status = 'active' AND s.expires_at > NOW()))`, pq.Array(groupIDs))
 	if err != nil {
 		return nil, err
 	}
