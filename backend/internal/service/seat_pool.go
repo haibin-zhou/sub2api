@@ -50,7 +50,8 @@ const (
 // SeatTiers 页面与回收按此顺序处理。
 var SeatTiers = []string{SeatTierStandard, SeatTierPremium}
 
-var standardPlanGroupPattern = regexp.MustCompile(`^Standard( x [1-9][0-9]*)?$`)
+// seatPlanPattern 套餐占位分组名：档位，可带席位数，如 Standard、Premium x 2。
+var seatPlanPattern = regexp.MustCompile(`^(Standard|Premium)(?: x ([1-9][0-9]?))?$`)
 
 // IdleGroupName 档位对应的空闲池分组名（精确匹配）。
 func IdleGroupName(tier string) string {
@@ -69,7 +70,7 @@ func SeatTierLabel(tier string) string {
 }
 
 // SeatTierOfGroupName 返回专属席位分组的档位。名称须为「占位分组名:<后缀>」，
-// 占位分组名为 Standard、Standard x N 或 Premium（与 isSeatGroupOfPlanGroup 同样的比较方式）。
+// 占位分组名为 Standard / Premium，可带「 x N」（与 isSeatGroupOfPlanGroup 同样的比较方式）。
 // 占位分组本身与 Idle:* 一律不识别。
 func SeatTierOfGroupName(name string) (string, bool) {
 	trimmed := strings.TrimSpace(name)
@@ -81,31 +82,31 @@ func SeatTierOfGroupName(name string) (string, bool) {
 	if !isSeatGroupOfPlanGroup(trimmed, plan) {
 		return "", false
 	}
-	switch {
-	case standardPlanGroupPattern.MatchString(plan):
-		return SeatTierStandard, true
-	case plan == "Premium":
-		return SeatTierPremium, true
+	m := seatPlanPattern.FindStringSubmatch(plan)
+	if m == nil {
+		return "", false
 	}
-	return "", false
+	return seatTierOfPlanName(m[1]), true
 }
 
-var seatPlaceholderPattern = regexp.MustCompile(`^(?:Standard(?: x ([1-9][0-9]?))?|Premium)$`)
+func seatTierOfPlanName(name string) string {
+	if name == "Premium" {
+		return SeatTierPremium
+	}
+	return SeatTierStandard
+}
 
 // SeatPlanOfPlaceholder 识别套餐占位分组名，返回档位与席位数。
 func SeatPlanOfPlaceholder(name string) (tier string, seats int, ok bool) {
-	m := seatPlaceholderPattern.FindStringSubmatch(strings.TrimSpace(name))
+	m := seatPlanPattern.FindStringSubmatch(strings.TrimSpace(name))
 	if m == nil {
 		return "", 0, false
 	}
-	if m[0] == "Premium" {
-		return SeatTierPremium, 1, true
-	}
 	seats = 1
-	if m[1] != "" {
-		seats, _ = strconv.Atoi(m[1])
+	if m[2] != "" {
+		seats, _ = strconv.Atoi(m[2])
 	}
-	return SeatTierStandard, seats, true
+	return seatTierOfPlanName(m[1]), seats, true
 }
 
 // newSeatGroup 专属席位分组。除名称与倍率外，各字段与后台「新建分组」（anthropic、独占、订阅，

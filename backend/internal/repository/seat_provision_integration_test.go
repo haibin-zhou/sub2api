@@ -52,7 +52,7 @@ func newProvEnv(t *testing.T) *provEnv {
 	p.svc.SetCacheInvalidators(p.subSvc, p.authCache)
 	p.paySvc.SetSeatPoolService(p.svc)
 	p.subSvc.SetSeatPoolService(p.svc)
-	for _, name := range []string{"Standard", "Standard x 2", "Premium"} {
+	for _, name := range []string{"Standard", "Standard x 2", "Premium", "Premium x 2"} {
 		p.placeholders[name] = p.group(name, func(g *service.Group) { g.RateMultiplier = 1.5 })
 	}
 	p.mode("off")
@@ -414,6 +414,45 @@ func TestSeatPoolProvisionPremiumWarrantyAndCycle(t *testing.T) {
 	require.Empty(t, p.accountsOf(g))
 	require.Equal(t, g, p.buy(u, "Premium", 30))
 	require.Equal(t, []int64{acc}, p.accountsOf(g))
+}
+
+func TestSeatPoolProvisionPremiumMultiSeat(t *testing.T) {
+	p := newProvEnv(t)
+	u := p.customer()
+	std := p.pooled("standard")
+	a := p.pooled("premium")
+	g := p.buy(u, "Premium x 2", 30)
+	require.Equal(t, "Premium x 2:"+u.Email, p.groupName(g))
+	require.Equal(t, []int64{a}, p.accountsOf(g), "only premium accounts are used")
+	require.Equal(t, "Premium / "+u.Email, p.notes(a))
+	pending := p.pendingOf(g)
+	require.NotNil(t, pending)
+	require.Equal(t, service.SeatTierPremium, pending.Tier)
+	require.Equal(t, 1, pending.Missing)
+
+	b := p.pooled("premium")
+	p.age(g, 24*time.Hour)
+	p.pass()
+	require.ElementsMatch(t, []int64{a, b}, p.accountsOf(g))
+	require.Nil(t, p.pendingOf(g))
+	p.requireFreshClock(u.ID, g, 30)
+	require.Contains(t, p.accountsOf(p.idle["standard"].ID), std)
+
+	// 单席位与多席位是两份独立订阅
+	c := p.pooled("premium")
+	single := p.buy(u, "Premium", 30)
+	require.Equal(t, "Premium:"+u.Email, p.groupName(single))
+	require.Equal(t, []int64{c}, p.accountsOf(single))
+
+	// 到期回收全部账号，续费补回同样数量
+	p.mode("on")
+	p.expire(p.sub(u.ID, g).id)
+	p.reclaim()
+	require.Empty(t, p.accountsOf(g))
+	require.ElementsMatch(t, []int64{a, b}, p.accountsOf(p.idle["premium"].ID))
+	require.Equal(t, g, p.buy(u, "Premium x 2", 30))
+	require.ElementsMatch(t, []int64{a, b}, p.accountsOf(g))
+	p.requireFreshClock(u.ID, g, 30)
 }
 
 func TestSeatPoolProvisionOnlyAllocatesRenewalRows(t *testing.T) {

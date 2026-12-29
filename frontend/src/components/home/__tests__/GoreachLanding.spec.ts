@@ -27,7 +27,7 @@ const plan = (id: number, name: string, price: number, sort_order = 0) => ({
 const CONVENTION_PLANS = [
   plan(1, 'Standard', 350), plan(2, 'Standard x 2', 700), plan(3, 'Standard x 3', 1050), plan(4, 'Premium', 1400),
   plan(5, 'Standard 质保', 499), plan(6, 'Standard x 2 质保', 998), plan(7, 'Standard x 3 质保', 1497),
-  plan(8, 'Premium 质保', 1799),
+  plan(8, 'Premium 质保', 1799), plan(9, 'Premium x 2', 2800), plan(10, 'Premium x 2 质保', 3598),
 ]
 
 function mountLanding(props: { isAuthenticated: boolean; dashboardPath: string; siteLogo?: string }) {
@@ -177,7 +177,13 @@ describe('GoreachLanding', () => {
       expect(cards[0].get('[data-testid="ver-normal"] .num').text()).toBe('350')
       expect(cards[1].get('[data-testid="ver-warranty"] .num').text()).toBe('1799')
       expect(cards[1].get('[data-testid="ver-normal"] .num').text()).toBe('1400')
-      expect(cards[0].findAll('.seat-pill').map((p) => p.text())).toEqual(['1 席位', '2 席位', '3 席位'])
+      for (const card of cards)
+        expect(card.findAll('.seat-pill').map((p) => p.text())).toEqual(['1 席位', '2 席位', '3 席位'])
+      for (const [seats, warranty, normal] of [[2, '3598', '2800'], [3, '5397', '4200']]) {
+        await cards[1].get(`[data-testid="seat-pill-${seats}"]`).trigger('click')
+        expect(cards[1].get('[data-testid="ver-warranty"] .num').text()).toBe(warranty)
+        expect(cards[1].get('[data-testid="ver-normal"] .num').text()).toBe(normal)
+      }
     })
 
     it('sends guests to register, then the subscription tab (no plan id for built-in plans)', async () => {
@@ -223,6 +229,9 @@ describe('GoreachLanding', () => {
       expect(push).toHaveBeenLastCalledWith('/purchase?tab=subscription&plan=2')
       await premium.get('[data-testid="plan-cta"]').trigger('click')
       expect(push).toHaveBeenLastCalledWith('/purchase?tab=subscription&plan=8')
+      await premium.get('[data-testid="seat-pill-2"]').trigger('click')
+      await premium.get('[data-testid="plan-cta"]').trigger('click')
+      expect(push).toHaveBeenLastCalledWith('/purchase?tab=subscription&plan=10')
     })
 
     it('sends guests to register, then back to the chosen plan', async () => {
@@ -234,7 +243,7 @@ describe('GoreachLanding', () => {
 
     it('shows plans outside the naming convention as simple cards', async () => {
       getPublicPlans.mockReset().mockResolvedValue({
-        data: [...CONVENTION_PLANS, { ...plan(9, 'Enterprise Custom', 99.5), currency: 'USD', features: '- 专属对接\n• 定制额度' }],
+        data: [...CONVENTION_PLANS, { ...plan(20, 'Enterprise Custom', 99.5), currency: 'USD', features: '- 专属对接\n• 定制额度' }],
       })
       const wrapper = mountLanding({ isAuthenticated: false, dashboardPath: '/dashboard' })
       await flushPromises()
@@ -244,7 +253,7 @@ describe('GoreachLanding', () => {
       expect(extra.get('.num').text()).toBe('99.50')
       expect(extra.findAll('li').map((li) => li.text())).toEqual(['专属对接', '定制额度'])
       expect(extra.findComponent(RouterLinkStub).props('to')).toBe(
-        `/register?redirect=${encodeURIComponent('/purchase?tab=subscription&plan=9')}`,
+        `/register?redirect=${encodeURIComponent('/purchase?tab=subscription&plan=20')}`,
       )
     })
   })

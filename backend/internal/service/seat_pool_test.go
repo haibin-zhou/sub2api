@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,15 +16,15 @@ import (
 func TestSeatTierOfGroupName(t *testing.T) {
 	for name, want := range map[string]string{
 		"Standard:a@b.com": "standard", "Standard x 2:a@b.com": "standard", "Standard x 3:a@b.com": "standard",
-		" Standard:a ": "standard", "Premium:a@b.com": "premium",
+		" Standard:a ": "standard", "Premium:a@b.com": "premium", "Premium x 2:a@b.com": "premium", "Premium x 3:a@b.com": "premium",
 	} {
 		tier, ok := SeatTierOfGroupName(name)
 		require.Truef(t, ok, "%q", name)
 		require.Equalf(t, want, tier, "%q", name)
 	}
 	for _, name := range []string{
-		"Standard", "Premium", "Standard x 2", "Standard x 3", "Standard:", "Premium:", "Idle:Standard", "Idle:Premium",
-		"Standardx2:a@b.com", "standard:a", "Premium x 2:a", "Standard x 0:a", "Standard Plus:a", "Standard :a", "other:a", ":a", "",
+		"Standard", "Premium", "Standard x 2", "Standard x 3", "Premium x 2", "Standard:", "Premium:", "Idle:Standard", "Idle:Premium",
+		"Standardx2:a@b.com", "standard:a", "Premium x 2:", "Premium x 0:a", "Premiumx2:a", "Standard x 0:a", "Standard Plus:a", "Standard :a", "other:a", ":a", "",
 	} {
 		_, ok := SeatTierOfGroupName(name)
 		require.Falsef(t, ok, "%q must not be a seat group", name)
@@ -235,13 +236,13 @@ func TestSeatPoolPaymentHook(t *testing.T) {
 }
 
 func TestSeatPlanOfPlaceholder(t *testing.T) {
-	for name, want := range map[string]int{"Standard": 1, "Standard x 2": 2, "Standard x 3": 3, "Premium": 1} {
+	for name, want := range map[string]int{"Standard": 1, "Standard x 2": 2, "Standard x 3": 3, "Premium": 1, "Premium x 2": 2, "Premium x 3": 3} {
 		tier, seats, ok := SeatPlanOfPlaceholder(name)
 		require.True(t, ok, name)
 		require.Equal(t, want, seats, name)
-		require.Equal(t, name == "Premium", tier == SeatTierPremium, name)
+		require.Equal(t, strings.HasPrefix(name, "Premium"), tier == SeatTierPremium, name)
 	}
-	for _, name := range []string{"Standard:a", "Premium x 2", "Standard x 0", "Idle:Standard", "standard", "", "Gold"} {
+	for _, name := range []string{"Standard:a", "Premium x 0", "Premium x2", "Standard x 0", "Idle:Standard", "standard", "", "Gold"} {
 		_, _, ok := SeatPlanOfPlaceholder(name)
 		require.False(t, ok, name)
 	}

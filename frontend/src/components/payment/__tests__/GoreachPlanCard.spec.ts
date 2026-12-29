@@ -108,7 +108,23 @@ describe('GoreachPlanCard', () => {
     expect(w.get('[data-testid="ver-warranty"]').get('.num').text()).toBe('1799')
     expect(w.get('[data-testid="ver-warranty"]').get('.usd').text()).toBe('≈ US$230')
     expect(w.get('[data-testid="ver-warranty"]').get('.ver-seat').text()).toBe('1 席位 · 单账号独立官方席位')
-    expect(w.get('[data-testid="plan-note"]').text()).toBe('适合高频调用、多项目并行；优先开通，优先异常协助排查。')
+    expect(w.get('[data-testid="plan-note"]').text()).toContain('适合高频调用、多项目并行')
+  })
+
+  it('offers Premium in multiple seats priced as single seat × seats', async () => {
+    const w = mountCard({
+      card: cardOf([
+        ...ALL, plan(9, 'Premium x 2', 2800), plan(10, 'Premium x 3', 4200),
+        plan(11, 'Premium x 2 质保', 3598), plan(12, 'Premium x 3 质保', 5397),
+      ], 'Premium'),
+    })
+    expect(w.findAll('button.seat-pill').map((p) => p.text())).toEqual(['1 席位', '2 席位', '3 席位'])
+    expect(w.get('[data-testid="ver-warranty"]').get('.ver-seat').text()).toBe('1 席位 HK$1799 · 2 席位 HK$3598 · 3 席位 HK$5397')
+    expect(w.get('[data-testid="plan-note"]').text()).toContain('多席位价格为单席位 × 席位数')
+    await w.get('[data-testid="seat-pill-3"]').trigger('click')
+    expect(w.get('[data-testid="ver-normal"]').get('.num').text()).toBe('4200')
+    await w.get('[data-testid="plan-cta"]').trigger('click')
+    expect((w.emitted('select')![0][0] as PlanLike).id).toBe(12)
   })
 
   it('supports ctaText, renewal hint and disabled state', async () => {

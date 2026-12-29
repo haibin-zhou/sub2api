@@ -14,6 +14,8 @@ describe('parsePlanName', () => {
     expect(parsePlanName('Standard 质保')).toEqual({ tier: 'Standard', seats: 1, warranty: true })
     expect(parsePlanName('Standard x 2 质保')).toEqual({ tier: 'Standard', seats: 2, warranty: true })
     expect(parsePlanName('Standard x 3 质保')).toEqual({ tier: 'Standard', seats: 3, warranty: true })
+    expect(parsePlanName('Premium x 2')).toEqual({ tier: 'Premium', seats: 2, warranty: false })
+    expect(parsePlanName('Premium x 3 质保')).toEqual({ tier: 'Premium', seats: 3, warranty: true })
     expect(parsePlanName('Premium 质保')).toEqual({ tier: 'Premium', seats: 1, warranty: true })
   })
 

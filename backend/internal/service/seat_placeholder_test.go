@@ -10,7 +10,7 @@ import (
 
 func TestPlaceholderNameOfSeatGroup(t *testing.T) {
 	for name, want := range map[string]string{
-		"Standard:a@x.com": "Standard", "Standard x 2:a@x.com": "Standard x 2", "Premium:a@x.com#2": "Premium",
+		"Standard:a@x.com": "Standard", "Standard x 2:a@x.com": "Standard x 2", "Premium:a@x.com#2": "Premium", "Premium x 3:a@x.com": "Premium x 3",
 		"Standard": "", "Idle:Standard": "", "Standard:": "", "Other:a@x.com": "",
 	} {
 		got, ok := PlaceholderNameOfSeatGroup(name)

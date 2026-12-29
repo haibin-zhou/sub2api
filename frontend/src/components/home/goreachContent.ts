@@ -175,7 +175,7 @@ export const GOREACH_TIER_USAGE: Record<'Standard' | 'Premium', string> = {
 /** 卡片底部的档位说明 */
 export const GOREACH_TIER_NOTES: Record<'Standard' | 'Premium', string> = {
   Standard: '适合日常单项目、常规调用频次。多席位价格为单席位 × 席位数，每席均为独立官方账号。',
-  Premium: '适合高频调用、多项目并行；优先开通，优先异常协助排查。',
+  Premium: '适合高频调用、多项目并行；优先开通，优先异常协助排查。多席位价格为单席位 × 席位数，每席均为独立官方账号。',
 }
 
 /** 普通版 / 质保版的版本块文案 */

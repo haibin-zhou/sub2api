@@ -13,10 +13,14 @@ export const FALLBACK_PLANS: PublicPlan[] = [
   fallbackPlan(-1, 'Standard x 2', 700, 2),
   fallbackPlan(-2, 'Standard x 3', 1050, 3),
   fallbackPlan(-3, 'Premium', 1400, 4),
+  fallbackPlan(-8, 'Premium x 2', 2800, 9),
+  fallbackPlan(-9, 'Premium x 3', 4200, 10),
   fallbackPlan(-4, 'Standard 质保', 499, 5),
   fallbackPlan(-5, 'Standard x 2 质保', 998, 6),
   fallbackPlan(-6, 'Standard x 3 质保', 1497, 7),
   fallbackPlan(-7, 'Premium 质保', 1799, 8),
+  fallbackPlan(-10, 'Premium x 2 质保', 3598, 11),
+  fallbackPlan(-11, 'Premium x 3 质保', 5397, 12),
 ]
 
 /** 不符合命名约定的在售套餐：在首页以简单卡片兜底显示 */
