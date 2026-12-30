@@ -11,10 +11,12 @@ import (
 const (
 	StatusActive   = domain.StatusActive
 	StatusDisabled = domain.StatusDisabled
-	StatusError    = domain.StatusError
-	StatusUnused   = domain.StatusUnused
-	StatusUsed     = domain.StatusUsed
-	StatusExpired  = domain.StatusExpired
+	// StatusPendingReview 注册待审核用户。
+	StatusPendingReview = domain.StatusPendingReview
+	StatusError         = domain.StatusError
+	StatusUnused        = domain.StatusUnused
+	StatusUsed          = domain.StatusUsed
+	StatusExpired       = domain.StatusExpired
 )
 
 // Role constants

@@ -14,6 +14,9 @@ const app = reactive({
 })
 
 vi.mock('@/stores/app', () => ({ useAppStore: () => app }))
+vi.mock('@/stores/salesBadge', () => ({
+  useSalesBadgeStore: () => ({ distributorPending: 0, adminPending: 0, loadDistributor: vi.fn(), loadAdmin: vi.fn() })
+}))
 vi.mock('@/stores', () => ({
   useAppStore: () => app,
   useAuthStore: () => auth,

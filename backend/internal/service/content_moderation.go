@@ -1620,6 +1620,9 @@ func (s *ContentModerationService) UnbanUser(ctx context.Context, userID int64) 
 		}
 		return nil, fmt.Errorf("get content moderation unban user: %w", err)
 	}
+	if user.Status == StatusPendingReview {
+		return nil, ErrUserStatusInReview
+	}
 	if user.Status != StatusActive {
 		user.Status = StatusActive
 		if err := s.userRepo.Update(ctx, user, UserUpdateFields{Status: true}); err != nil {

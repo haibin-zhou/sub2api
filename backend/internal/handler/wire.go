@@ -49,6 +49,7 @@ func ProvideAdminHandlers(
 	auditLogHandler *admin.AuditLogHandler,
 	distributorHandler *admin.DistributorHandler,
 	referralHandler *admin.ReferralHandler,
+	salesHandler *admin.SalesHandler,
 	seatPoolHandler *admin.SeatPoolHandler,
 	upstreamBillingProbe *service.UpstreamBillingProbeService,
 	ollamaCloudUsage *service.OllamaCloudUsageService,
@@ -98,6 +99,7 @@ func ProvideAdminHandlers(
 		AuditLog:               auditLogHandler,
 		Distributor:            distributorHandler,
 		Referral:               referralHandler,
+		Sales:                  salesHandler,
 		SeatPool:               seatPoolHandler,
 	}
 }
@@ -214,6 +216,7 @@ func ProvideHandlers(
 	subscriptionUsageHandler *SubscriptionUsageHandler,
 	distributorHandler *DistributorHandler,
 	referralHandler *ReferralHandler,
+	salesHandler *SalesHandler,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
 	_ *service.OpenAIQuotaAutoResetService,
@@ -244,6 +247,7 @@ func ProvideHandlers(
 		SubscriptionUsage: subscriptionUsageHandler,
 		Distributor:       distributorHandler,
 		Referral:          referralHandler,
+		Sales:             salesHandler,
 	}
 }
 
@@ -311,6 +315,7 @@ var ProviderSet = wire.NewSet(
 	admin.NewAffiliateHandler,
 	admin.NewDistributorHandler,
 	admin.NewReferralHandler,
+	admin.NewSalesHandler,
 	admin.NewSeatPoolHandler,
 	admin.NewComplianceHandler,
 	admin.NewAuditLogHandler,

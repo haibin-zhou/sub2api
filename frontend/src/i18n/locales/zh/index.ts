@@ -8,6 +8,7 @@ import batchImage from './batchImage'
 import admin from './admin'
 import misc from './misc'
 import distribution from './distribution'
+import sales from './sales'
 import referral from './referral'
 
 export default {
@@ -21,5 +22,6 @@ export default {
   admin,
   ...misc,
   ...distribution,
+  ...sales,
   ...referral,
 }

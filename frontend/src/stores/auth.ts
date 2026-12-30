@@ -8,6 +8,7 @@ import { ref, computed, readonly } from 'vue'
 import { authAPI, isTotp2FARequired, passkeyAPI, type LoginResponse } from '@/api'
 import { useDistributorStore } from './distributor'
 import { useReferralStore } from './referral'
+import { useSalesBadgeStore } from './salesBadge'
 import { getStoredUserID } from '@/api/tokenRefresh'
 import type {
   User,
@@ -506,6 +507,15 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
+   * 接口返回 USER_PENDING_REVIEW 时同步本地用户状态（不登出）。
+   */
+  function markPendingReview(): void {
+    if (!user.value || user.value.status === 'pending_review') return
+    user.value = { ...user.value, status: 'pending_review' }
+    localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user.value))
+  }
+
+  /**
    * Clear all authentication state
    * Internal helper function
    */
@@ -522,6 +532,7 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = null
     useDistributorStore().reset()
     useReferralStore().reset()
+    useSalesBadgeStore().reset()
     localStorage.removeItem(AUTH_TOKEN_KEY)
     localStorage.removeItem(AUTH_USER_KEY)
     localStorage.removeItem(REFRESH_TOKEN_KEY)
@@ -561,6 +572,7 @@ export const useAuthStore = defineStore('auth', () => {
     logout,
     checkAuth,
     refreshUser,
+    markPendingReview,
     setPendingAuthSession,
     clearPendingAuthSession
   }

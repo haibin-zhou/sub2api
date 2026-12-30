@@ -14,6 +14,7 @@ import {
 } from './adminUIRequest'
 import { refreshAuthTokens } from './tokenRefresh'
 import { getAPIBaseURL } from './url'
+import { PENDING_REVIEW_CODE, PENDING_REVIEW_EVENT } from '@/utils/pendingReview'
 export { buildApiUrl, buildGatewayUrl } from './url'
 
 // ==================== Axios Instance Configuration ====================
@@ -165,6 +166,16 @@ apiClient.interceptors.response.use(
           message: apiData.message || error.message,
           metadata: apiData.metadata,
         })
+      }
+
+      // 待审核账户访问受限接口：通知路由跳到待审核页，不登出。
+      // /admin/ 下的同名错误是管理员在改别人的状态，与当前登录人无关。
+      if (
+        status === 403 &&
+        (apiData.code === PENDING_REVIEW_CODE || apiData.reason === PENDING_REVIEW_CODE) &&
+        !url.startsWith('/admin/')
+      ) {
+        window.dispatchEvent(new CustomEvent(PENDING_REVIEW_EVENT))
       }
 
       // 401: Try to refresh the token if we have a refresh token

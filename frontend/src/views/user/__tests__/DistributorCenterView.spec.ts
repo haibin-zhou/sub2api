@@ -20,6 +20,19 @@ vi.mock('@/api/distributor', () => ({
   default: { getOverview, listCommissions, listStatements, getStatement, listChildren, createChild, updateChild },
 }))
 
+const sales = vi.hoisted(() => ({
+  listReviews: vi.fn(),
+  listCustomers: vi.fn(),
+  getOwnerOptions: vi.fn(),
+  getContact: vi.fn(),
+  getPendingCount: vi.fn(),
+}))
+vi.mock('@/api/sales', () => ({ salesAPI: sales }))
+
+vi.mock('@/stores/salesBadge', () => ({
+  useSalesBadgeStore: () => ({ loadDistributor: vi.fn() }),
+}))
+
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({ showSuccess, showError }),
 }))
@@ -61,6 +74,10 @@ const page = (items: unknown[]) => ({ items, total: items.length, page: 1, page_
 describe('DistributorCenterView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    sales.listReviews.mockResolvedValue(page([]))
+    sales.listCustomers.mockResolvedValue(page([]))
+    sales.getOwnerOptions.mockResolvedValue([])
+    sales.getContact.mockResolvedValue({ wechat: '', wechat_qr: '' })
     listCommissions.mockResolvedValue(page([
       { id: 1, invitee_email: 'a***@x***.com', plan_name: 'Pro', tier: 'low', amount_usd: 5,
         order_completed_at: '2026-11-01T00:00:00Z', eligible_at: '2026-12-01T00:00:00Z', status: 'pending' },
@@ -354,5 +371,54 @@ describe('DistributorCenterView renewal commission', () => {
     expect(w.get('[data-testid="renewal-disabled"]').text()).toBe('distribution.renewal.notGranted')
     await submit(w)
     expect(updateChild).toHaveBeenCalledWith(21, { display_name: '小二' })
+  })
+})
+
+describe('DistributorCenterView sales sections', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    listCommissions.mockResolvedValue(page([]))
+    listStatements.mockResolvedValue(page([]))
+    listChildren.mockResolvedValue(page([]))
+    sales.listReviews.mockResolvedValue(page([]))
+    sales.listCustomers.mockResolvedValue(page([]))
+    sales.getOwnerOptions.mockResolvedValue([])
+    sales.getContact.mockResolvedValue({ wechat: '', wechat_qr: '' })
+  })
+
+  async function render(extra: Record<string, unknown>) {
+    getOverview.mockResolvedValue({ ...overview, ...extra })
+    const w = mount(DistributorCenterView, { global: { stubs } })
+    await flushPromises()
+    return w
+  }
+
+  it('gives level 1 reviews, customers and contact', async () => {
+    const w = await render({ level: 1 })
+    expect(w.find('[data-testid="review-list"]').exists()).toBe(true)
+    expect(w.find('[data-testid="customer-list"]').exists()).toBe(true)
+    expect(w.find('[data-testid="my-contact"]').exists()).toBe(true)
+  })
+
+  it('gives level 2 a read-only customer list only', async () => {
+    sales.listCustomers.mockResolvedValue(page([{
+      user_id: 3, email: 'c@example.com', email_masked: false, wechat: '', status: 'active', registered_at: '2026-12-01T00:00:00Z',
+      owner_id: 9, owner_name: 'me', manager_id: 8, manager_name: 'boss', can_change_owner: true, paid_orders: 0,
+      paid_total_hkd: 0, last_paid_at: null, subscriptions: [],
+    }]))
+    const w = await render({ level: 2 })
+    expect(w.find('[data-testid="customer-row-3"]').exists()).toBe(true)
+    expect(w.find('[data-testid="change-owner"]').exists()).toBe(false)
+    expect(w.find('[data-testid="review-list"]').exists()).toBe(false)
+    expect(w.find('[data-testid="my-contact"]').exists()).toBe(false)
+    expect(sales.listReviews).not.toHaveBeenCalled()
+    expect(sales.getOwnerOptions).not.toHaveBeenCalled()
+    expect(sales.getContact).not.toHaveBeenCalled()
+  })
+
+  it('shows no sales sections to a suspended distributor', async () => {
+    const w = await render({ level: 1, status: 'suspended' })
+    expect(w.find('[data-testid="customer-list"]').exists()).toBe(false)
+    expect(sales.listCustomers).not.toHaveBeenCalled()
   })
 })

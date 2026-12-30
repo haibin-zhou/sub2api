@@ -87,6 +87,14 @@ type AuthService struct {
 	defaultSubAssigner    DefaultSubscriptionAssigner
 	userPlatformQuotaRepo UserPlatformQuotaRepository
 	mcpGrantRevoker       MCPGrantRevoker
+	sales                 SalesRegistrar
+}
+
+// SalesRegistrar 注册时的归属与审核（SalesService 实现）；nil 时注册行为不变。
+type SalesRegistrar interface {
+	Settings(ctx context.Context) (SalesSettings, error)
+	CheckRegistration(ctx context.Context, affCode, wechat string) (SalesSettings, error)
+	OnRegistered(ctx context.Context, user *User, wechat, affCode string, st SalesSettings)
 }
 
 type CaptchaProof struct {
@@ -164,6 +172,54 @@ func (s *AuthService) SetMCPGrantRevoker(revoker MCPGrantRevoker) {
 	s.mcpGrantRevoker = revoker
 }
 
+func (s *AuthService) SetSalesRegistrar(r SalesRegistrar) {
+	s.sales = r
+}
+
+// signupStatus 第三方建号的初始状态；设置读取失败不放行。
+func (s *AuthService) signupStatus(ctx context.Context) (string, error) {
+	if s.sales == nil {
+		return StatusActive, nil
+	}
+	st, err := s.sales.Settings(ctx)
+	if err != nil {
+		return "", err
+	}
+	if st.ReviewEnabled {
+		return StatusPendingReview, nil
+	}
+	return StatusActive, nil
+}
+
+// finishOAuthSignup 第三方建号收尾：绑定邀请人后记归属与审核单；处于外部事务时提交后再记。
+func (s *AuthService) finishOAuthSignup(ctx context.Context, user *User, affiliateCode string) {
+	s.bindOAuthAffiliate(ctx, user.ID, affiliateCode)
+	if s.sales == nil {
+		return
+	}
+	record := func(ctx context.Context) {
+		st, err := s.sales.Settings(ctx)
+		if err != nil {
+			st = SalesSettings{} // 归属照记；待审用户不会自动通过
+		}
+		s.sales.OnRegistered(ctx, user, "", affiliateCode, st)
+	}
+	tx := dbent.TxFromContext(ctx)
+	if tx == nil {
+		record(ctx)
+		return
+	}
+	tx.OnCommit(func(next dbent.Committer) dbent.Committer {
+		return dbent.CommitFunc(func(commitCtx context.Context, tx *dbent.Tx) error {
+			err := next.Commit(commitCtx, tx)
+			if err == nil {
+				record(context.Background())
+			}
+			return err
+		})
+	})
+}
+
 // Register 用户注册，返回token和用户
 func (s *AuthService) Register(ctx context.Context, email, password string) (string, *User, error) {
 	return s.RegisterWithVerification(ctx, email, password, "", "", "", "")
@@ -171,6 +227,11 @@ func (s *AuthService) Register(ctx context.Context, email, password string) (str
 
 // RegisterWithVerification 用户注册（支持邮件验证、优惠码、邀请码和邀请返利码），返回token和用户。
 func (s *AuthService) RegisterWithVerification(ctx context.Context, email, password, verifyCode, promoCode, invitationCode, affiliateCode string) (string, *User, error) {
+	return s.RegisterCustomer(ctx, email, password, verifyCode, promoCode, invitationCode, affiliateCode, "")
+}
+
+// RegisterCustomer 在 RegisterWithVerification 基础上带微信号（注册审核开启时必填）。
+func (s *AuthService) RegisterCustomer(ctx context.Context, email, password, verifyCode, promoCode, invitationCode, affiliateCode, wechat string) (string, *User, error) {
 	// 检查是否开放注册（默认关闭：settingService 未配置时不允许注册）
 	if s.settingService == nil || !s.settingService.IsRegistrationEnabled(ctx) {
 		return "", nil, ErrRegDisabled
@@ -179,6 +240,18 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 	// 防止用户注册 LinuxDo OAuth 合成邮箱，避免第三方登录与本地账号发生碰撞。
 	if isReservedEmail(email) {
 		return "", nil, ErrEmailReserved
+	}
+	// 邀请码必填与注册审核：在创建用户、消费验证码之前校验，读取失败不放行。
+	var salesPolicy SalesSettings
+	if s.sales != nil {
+		var err error
+		if salesPolicy, err = s.sales.CheckRegistration(ctx, affiliateCode, wechat); err != nil {
+			return "", nil, err
+		}
+	}
+	status := StatusActive
+	if salesPolicy.ReviewEnabled {
+		status = StatusPendingReview
 	}
 	// 检查是否需要邀请码
 	var invitationRedeemCode *RedeemCode
@@ -252,7 +325,7 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 		Balance:      grantPlan.Balance,
 		Concurrency:  grantPlan.Concurrency,
 		RPMLimit:     defaultRPMLimit,
-		Status:       StatusActive,
+		Status:       status,
 	}
 
 	if err := s.createUserAndClaimInvitation(ctx, user, invitationRedeemCode); err != nil {
@@ -283,6 +356,10 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 				logger.LegacyPrintf("service.auth", "[Auth] Failed to bind affiliate inviter for user %d: %v", user.ID, err)
 			}
 		}
+	}
+
+	if s.sales != nil {
+		s.sales.OnRegistered(ctx, user, wechat, affiliateCode, salesPolicy)
 	}
 
 	// 邀请码占用已由 createUserAndClaimInvitation 在“用户创建 + 邀请码占用”的
@@ -560,7 +637,7 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (string
 	}
 
 	// 检查用户状态
-	if !user.IsActive() {
+	if !user.CanSignIn() {
 		return "", nil, ErrUserNotActive
 	}
 
@@ -612,6 +689,10 @@ func (s *AuthService) LoginOrRegisterOAuth(ctx context.Context, email, username 
 			}
 
 			signupSource := inferLegacySignupSource(email)
+			status, err := s.signupStatus(ctx)
+			if err != nil {
+				return "", nil, err
+			}
 			grantPlan := s.resolveSignupGrantPlan(ctx, signupSource)
 			var defaultRPMLimit int
 			if s.settingService != nil {
@@ -626,7 +707,7 @@ func (s *AuthService) LoginOrRegisterOAuth(ctx context.Context, email, username 
 				Balance:      grantPlan.Balance,
 				Concurrency:  grantPlan.Concurrency,
 				RPMLimit:     defaultRPMLimit,
-				Status:       StatusActive,
+				Status:       status,
 				SignupSource: signupSource,
 			}
 
@@ -648,6 +729,7 @@ func (s *AuthService) LoginOrRegisterOAuth(ctx context.Context, email, username 
 				s.assignSubscriptions(ctx, user.ID, grantPlan.Subscriptions, "auto assigned by signup defaults")
 				// snapshot user × platform quota（fail-open）
 				_ = s.snapshotPlatformQuotaDefaults(ctx, user.ID, &grantPlan)
+				s.finishOAuthSignup(ctx, user, "")
 			}
 		} else {
 			logger.LegacyPrintf("service.auth", "[Auth] Database error during oauth login: %v", err)
@@ -655,7 +737,7 @@ func (s *AuthService) LoginOrRegisterOAuth(ctx context.Context, email, username 
 		}
 	}
 
-	if !user.IsActive() {
+	if !user.CanSignIn() {
 		return "", nil, ErrUserNotActive
 	}
 
@@ -761,6 +843,10 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 			if strings.TrimSpace(signupSource) == "" {
 				signupSource = inferLegacySignupSource(email)
 			}
+			status, err := s.signupStatus(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
 			grantPlan := s.resolveSignupGrantPlan(ctx, signupSource)
 			var defaultRPMLimit int
 			if s.settingService != nil {
@@ -775,7 +861,7 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 				Balance:      grantPlan.Balance,
 				Concurrency:  grantPlan.Concurrency,
 				RPMLimit:     defaultRPMLimit,
-				Status:       StatusActive,
+				Status:       status,
 				SignupSource: signupSource,
 			}
 
@@ -813,7 +899,7 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 					s.assignSubscriptions(ctx, user.ID, grantPlan.Subscriptions, "auto assigned by signup defaults")
 					// snapshot user × platform quota（fail-open）
 					_ = s.snapshotPlatformQuotaDefaults(ctx, user.ID, &grantPlan)
-					s.bindOAuthAffiliate(ctx, user.ID, affiliateCode)
+					s.finishOAuthSignup(ctx, user, affiliateCode)
 				}
 			} else {
 				if err := s.userRepo.Create(ctx, newUser); err != nil {
@@ -834,7 +920,7 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 					s.assignSubscriptions(ctx, user.ID, grantPlan.Subscriptions, "auto assigned by signup defaults")
 					// snapshot user × platform quota（fail-open）
 					_ = s.snapshotPlatformQuotaDefaults(ctx, user.ID, &grantPlan)
-					s.bindOAuthAffiliate(ctx, user.ID, affiliateCode)
+					s.finishOAuthSignup(ctx, user, affiliateCode)
 					if invitationRedeemCode != nil {
 						if err := s.redeemRepo.Use(ctx, invitationRedeemCode.ID, user.ID); err != nil {
 							return nil, nil, ErrInvitationCodeInvalid
@@ -848,7 +934,7 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 		}
 	}
 
-	if !user.IsActive() {
+	if !user.CanSignIn() {
 		return nil, nil, ErrUserNotActive
 	}
 
@@ -1521,7 +1607,7 @@ func (s *AuthService) RefreshToken(ctx context.Context, oldTokenString string) (
 	}
 
 	// 检查用户状态
-	if !user.IsActive() {
+	if !user.CanSignIn() {
 		return "", ErrUserNotActive
 	}
 
@@ -1573,7 +1659,7 @@ func (s *AuthService) preparePasswordReset(ctx context.Context, email, frontendB
 	}
 
 	// Check if user is active
-	if !user.IsActive() {
+	if !user.CanSignIn() {
 		logger.LegacyPrintf("service.auth", "[Auth] Password reset requested for inactive user: %s", email)
 		return "", "", false
 	}
@@ -1666,7 +1752,7 @@ func (s *AuthService) ResetPassword(ctx context.Context, email, token, newPasswo
 	}
 
 	// Check if user is active
-	if !user.IsActive() {
+	if !user.CanSignIn() {
 		return ErrUserNotActive
 	}
 
@@ -1849,7 +1935,7 @@ func (s *AuthService) RefreshTokenPair(ctx context.Context, refreshToken string)
 	}
 
 	// 检查用户状态
-	if !user.IsActive() {
+	if !user.CanSignIn() {
 		// 用户被禁用，撤销整个Token家族
 		_ = s.refreshTokenCache.DeleteTokenFamily(ctx, data.FamilyID)
 		return nil, ErrUserNotActive

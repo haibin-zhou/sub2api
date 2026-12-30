@@ -9,8 +9,10 @@ const {
   pushMock,
   verifyActionMock,
   validateInviteCodeMock,
+  getRegistrationOptionsMock,
   appStoreMock
 } = vi.hoisted(() => ({
+  getRegistrationOptionsMock: vi.fn(),
   getPublicSettingsMock: vi.fn(),
   registerMock: vi.fn(),
   showErrorMock: vi.fn(),
@@ -74,7 +76,8 @@ vi.mock('@/api/auth', async () => {
   return {
     ...actual,
     getPublicSettings: (...args: unknown[]) => getPublicSettingsMock(...args),
-    validateInviteCode: (...args: unknown[]) => validateInviteCodeMock(...args)
+    validateInviteCode: (...args: unknown[]) => validateInviteCodeMock(...args),
+    getRegistrationOptions: (...args: unknown[]) => getRegistrationOptionsMock(...args)
   }
 })
 
@@ -102,6 +105,8 @@ function mountRegister() {
 
 describe('RegisterView', () => {
   beforeEach(() => {
+    getRegistrationOptionsMock.mockReset()
+    getRegistrationOptionsMock.mockResolvedValue({ invite_required: false, review_enabled: false })
     getPublicSettingsMock.mockReset()
     registerMock.mockReset()
     showErrorMock.mockReset()
@@ -432,5 +437,128 @@ describe('RegisterView', () => {
       expect.objectContaining({ email: 'user@allowed.com' })
     )
     expect(showErrorMock).not.toHaveBeenCalled()
+  })
+
+  describe('sales ownership switches', () => {
+    const settings = { ...publicSettings, turnstile_enabled: false }
+
+    async function mountAndFill() {
+      getPublicSettingsMock.mockResolvedValue(settings)
+      const wrapper = mountRegister()
+      await flushPromises()
+      await wrapper.get('#email').setValue('user@example.com')
+      await wrapper.get('#password').setValue('secret-123')
+      await wrapper.get('#confirmPassword').setValue('secret-123')
+      return wrapper
+    }
+    const submit = async (wrapper: ReturnType<typeof mountRegister>) => {
+      await wrapper.get('form').trigger('submit.prevent')
+      await flushPromises()
+    }
+
+    beforeEach(() => {
+      delete routeQuery.redirect
+      delete routeQuery.aff
+      localStorage.clear()
+    })
+
+    it('keeps the form and payload unchanged when both switches are off', async () => {
+      const wrapper = await mountAndFill()
+      expect(wrapper.find('[data-testid="wechat-field"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="affiliate-invitation-field"]').text()).toContain('common.optional')
+      await submit(wrapper)
+      expect(registerMock).toHaveBeenCalledTimes(1)
+      expect(registerMock.mock.calls[0][0]).not.toHaveProperty('wechat')
+      expect(pushMock).toHaveBeenCalledWith('/dashboard')
+    })
+
+    it('requires a valid invitation code and keeps ?aff= prefill', async () => {
+      getRegistrationOptionsMock.mockResolvedValue({ invite_required: true, review_enabled: false })
+      const wrapper = await mountAndFill()
+      expect(wrapper.get('[data-testid="affiliate-invitation-field"]').text()).not.toContain('common.optional')
+      await submit(wrapper)
+      expect(registerMock).not.toHaveBeenCalled()
+      expect(showErrorMock).toHaveBeenCalledWith('sales.register.inviteRequired')
+
+      validateInviteCodeMock.mockResolvedValue({ valid: false })
+      await wrapper.get('#affiliate_code').setValue('BAD')
+      await submit(wrapper)
+      expect(registerMock).not.toHaveBeenCalled()
+      expect(showErrorMock).toHaveBeenCalledWith('sales.register.inviteInvalid')
+
+      validateInviteCodeMock.mockResolvedValue({ valid: true })
+      await wrapper.get('#affiliate_code').setValue('GOOD')
+      await submit(wrapper)
+      expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({ aff_code: 'GOOD' }))
+    })
+
+    it('prefills the invitation code from ?aff= when required', async () => {
+      routeQuery.aff = 'LINK01'
+      getRegistrationOptionsMock.mockResolvedValue({ invite_required: true, review_enabled: false })
+      const wrapper = await mountAndFill()
+      expect((wrapper.get('#affiliate_code').element as HTMLInputElement).value).toBe('LINK01')
+      await submit(wrapper)
+      expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({ aff_code: 'LINK01' }))
+    })
+
+    it('requires WeChat under review and carries the redirect to the pending page', async () => {
+      routeQuery.redirect = '/purchase?tab=subscription&plan=3'
+      getRegistrationOptionsMock.mockResolvedValue({ invite_required: false, review_enabled: true })
+      registerMock.mockResolvedValue({ status: 'pending_review' })
+      const wrapper = await mountAndFill()
+      await submit(wrapper)
+      expect(registerMock).not.toHaveBeenCalled()
+      expect(showErrorMock).toHaveBeenCalledWith('sales.register.wechatRequired')
+
+      await wrapper.get('#wechat').setValue('  fake_wx  ')
+      await submit(wrapper)
+      expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({ wechat: 'fake_wx' }))
+      expect(pushMock).toHaveBeenCalledWith({
+        path: '/pending-review',
+        query: { redirect: '/purchase?tab=subscription&plan=3' }
+      })
+    })
+
+    it('stores WeChat for the email verification step', async () => {
+      getRegistrationOptionsMock.mockResolvedValue({ invite_required: false, review_enabled: true })
+      getPublicSettingsMock.mockResolvedValue({ ...settings, email_verify_enabled: true })
+      const wrapper = mountRegister()
+      await flushPromises()
+      await wrapper.get('#email').setValue('user@example.com')
+      await wrapper.get('#password').setValue('secret-123')
+      await wrapper.get('#confirmPassword').setValue('secret-123')
+      await wrapper.get('#wechat').setValue('fake_wx')
+      await submit(wrapper)
+      expect(JSON.parse(sessionStorage.getItem('register_data') || '{}').wechat).toBe('fake_wx')
+      expect(pushMock).toHaveBeenCalledWith('/email-verify')
+    })
+
+    it('shows both fields when the options cannot be read but leaves the decision to the backend', async () => {
+      getRegistrationOptionsMock.mockRejectedValue(new Error('offline'))
+      const wrapper = await mountAndFill()
+      expect(wrapper.find('[data-testid="wechat-field"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="affiliate-invitation-field"]').text()).not.toContain('common.optional')
+      await submit(wrapper)
+      expect(getRegistrationOptionsMock).toHaveBeenCalledTimes(2)
+      expect(registerMock).toHaveBeenCalledTimes(1)
+    })
+
+    it('re-reads the options on submit after a failed first load', async () => {
+      getRegistrationOptionsMock.mockRejectedValueOnce(new Error('offline'))
+      getRegistrationOptionsMock.mockResolvedValue({ invite_required: true, review_enabled: false })
+      const wrapper = await mountAndFill()
+      await submit(wrapper)
+      expect(registerMock).not.toHaveBeenCalled()
+      expect(showErrorMock).toHaveBeenCalledWith('sales.register.inviteRequired')
+    })
+
+    it('shows the sales invitation field next to the redeem invitation code when required', async () => {
+      getRegistrationOptionsMock.mockResolvedValue({ invite_required: true, review_enabled: false })
+      getPublicSettingsMock.mockResolvedValue({ ...settings, invitation_code_enabled: true })
+      const wrapper = mountRegister()
+      await flushPromises()
+      expect(wrapper.find('#invitation_code').exists()).toBe(true)
+      expect(wrapper.find('#affiliate_code').exists()).toBe(true)
+    })
   })
 })

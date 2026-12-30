@@ -45,6 +45,9 @@ func RegisterUserRoutes(
 			user.DELETE("/account-bindings/:provider", h.User.UnbindIdentity)
 			user.POST("/auth-identities/bind/start", h.User.StartIdentityBinding)
 			user.GET("/api-keys/:id/usage/daily", panelRateLimiter.Heavy(), h.Usage.GetMyAPIKeyDailyUsage)
+			// 注册审核状态（待审核用户可访问）
+			user.GET("/registration-review", h.Sales.MyReview)
+			user.POST("/registration-review/resubmit", h.Sales.Resubmit)
 			user.GET("/platform-quotas", h.User.GetMyPlatformQuotas)
 
 			// 通知邮箱管理
@@ -154,6 +157,17 @@ func RegisterUserRoutes(
 			distributor.GET("/children", h.Distributor.ListChildren)
 			distributor.POST("/children", h.Distributor.CreateChild)
 			distributor.PUT("/children/:id", h.Distributor.UpdateChild)
+
+			// 客户归属与注册审核（权限在服务层按层级判定）
+			distributor.GET("/reviews", h.Sales.ListReviews)
+			distributor.GET("/reviews/pending-count", h.Sales.PendingCount)
+			distributor.POST("/reviews/:user_id/approve", h.Sales.Approve)
+			distributor.POST("/reviews/:user_id/reject", h.Sales.Reject)
+			distributor.GET("/customers", h.Sales.ListCustomers)
+			distributor.PUT("/customers/:user_id/owner", h.Sales.ChangeOwner)
+			distributor.GET("/owner-options", h.Sales.OwnerOptions)
+			distributor.GET("/contact", h.Sales.GetContact)
+			distributor.PUT("/contact", h.Sales.SaveContact)
 		}
 
 		// 邀请有礼（老用户裂变）：概览恒可用；被邀请人仅限有邀请资格的用户；券仅本人

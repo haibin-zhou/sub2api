@@ -151,6 +151,10 @@ func (s *AuthService) RegisterOAuthEmailAccount(
 	}
 
 	signupSource = normalizeOAuthSignupSource(signupSource)
+	status, err := s.signupStatus(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	grantPlan := s.resolveSignupGrantPlan(ctx, signupSource)
 
 	user := &User{
@@ -159,7 +163,7 @@ func (s *AuthService) RegisterOAuthEmailAccount(
 		Role:         RoleUser,
 		Balance:      grantPlan.Balance,
 		Concurrency:  grantPlan.Concurrency,
-		Status:       StatusActive,
+		Status:       status,
 		SignupSource: signupSource,
 	}
 
@@ -234,6 +238,10 @@ func (s *AuthService) RegisterVerifiedOAuthEmailAccount(
 	}
 
 	signupSource = normalizeOAuthSignupSource(signupSource)
+	status, err := s.signupStatus(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	grantPlan := s.resolveSignupGrantPlan(ctx, signupSource)
 	var defaultRPMLimit int
 	if s.settingService != nil {
@@ -246,7 +254,7 @@ func (s *AuthService) RegisterVerifiedOAuthEmailAccount(
 		Balance:      grantPlan.Balance,
 		Concurrency:  grantPlan.Concurrency,
 		RPMLimit:     defaultRPMLimit,
-		Status:       StatusActive,
+		Status:       status,
 		SignupSource: signupSource,
 	}
 
@@ -298,7 +306,7 @@ func (s *AuthService) FinalizeOAuthEmailAccount(
 	s.assignSubscriptions(ctx, user.ID, grantPlan.Subscriptions, "auto assigned by signup defaults")
 	// snapshot user × platform quota（fail-open）
 	_ = s.snapshotPlatformQuotaDefaults(ctx, user.ID, &grantPlan)
-	s.bindOAuthAffiliate(ctx, user.ID, affiliateCode)
+	s.finishOAuthSignup(ctx, user, affiliateCode)
 	return nil
 }
 
@@ -478,7 +486,7 @@ func (s *AuthService) ValidatePasswordCredentials(ctx context.Context, email, pa
 		}
 		return nil, ErrServiceUnavailable
 	}
-	if !user.IsActive() {
+	if !user.CanSignIn() {
 		return nil, ErrUserNotActive
 	}
 	if !s.CheckPassword(password, user.PasswordHash) {

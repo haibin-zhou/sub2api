@@ -133,6 +133,9 @@ func RegisterAdminRoutes(
 		// 渠道分销（分销商认证、佣金、月度账单、设置与手动结算）
 		registerDistributorRoutes(admin, h)
 
+		// 销售管理（注册审核、客户归属、注册设置）
+		registerSalesRoutes(admin, h)
+
 		// 邀请裂变（奖励明细、减免券、设置）
 		registerReferralRoutes(admin, h)
 
@@ -885,6 +888,24 @@ func registerDistributorRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		dist.GET("/settings", h.Admin.Distributor.GetSettings)
 		dist.PUT("/settings", h.Admin.Distributor.UpdateSettings)
 		dist.POST("/settlement/run", h.Admin.Distributor.RunSettlement)
+	}
+}
+
+// registerSalesRoutes 注册销售管理路由。仅超级管理员：运营角色与受限管理密钥默认拒绝（未登记）。
+func registerSalesRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	sales := admin.Group("/sales")
+	{
+		sales.GET("/reviews", h.Admin.Sales.ListReviews)
+		sales.GET("/reviews/pending-count", h.Admin.Sales.PendingCount)
+		sales.POST("/reviews/:user_id/approve", h.Admin.Sales.Approve)
+		sales.POST("/reviews/:user_id/reject", h.Admin.Sales.Reject)
+		sales.GET("/owners", h.Admin.Sales.Owners)
+		sales.GET("/customers", h.Admin.Sales.ListCustomers)
+		sales.POST("/customers/owner-map", h.Admin.Sales.OwnerMap)
+		sales.PUT("/customers/owner", h.Admin.Sales.ChangeOwners)
+		sales.GET("/customers/:user_id/changes", h.Admin.Sales.OwnerChanges)
+		sales.GET("/settings", h.Admin.Sales.GetSettings)
+		sales.PUT("/settings", h.Admin.Sales.UpdateSettings)
 	}
 }
 

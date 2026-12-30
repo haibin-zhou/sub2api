@@ -28,6 +28,15 @@ type userActivityToucher interface {
 	TouchLastActiveForUser(ctx context.Context, user *service.User)
 }
 
+// pendingReviewRoutes 待审核用户可访问的接口（Gin 完整路径精确匹配）。
+var pendingReviewRoutes = map[string]bool{
+	"/api/v1/auth/me":                           true,
+	"/api/v1/auth/logout":                       true,
+	"/api/v1/auth/revoke-all-sessions":          true,
+	"/api/v1/user/registration-review":          true,
+	"/api/v1/user/registration-review/resubmit": true,
+}
+
 // jwtAuth JWT认证中间件实现
 func jwtAuth(
 	authService *service.AuthService,
@@ -80,7 +89,7 @@ func jwtAuth(
 		}
 
 		// 检查用户状态
-		if !user.IsActive() {
+		if !user.CanSignIn() {
 			AbortWithError(c, 401, "USER_INACTIVE", "User account is not active")
 			return
 		}
@@ -94,6 +103,12 @@ func jwtAuth(
 
 		// 会话绑定校验：IP/UA 任一变化即撤销会话（功能可在系统设置中关闭）
 		if !enforceSessionBinding(c, authService, settingService, auditService, claims) {
+			return
+		}
+
+		// 注册待审核用户只放行少数接口
+		if user.Status == service.StatusPendingReview && !pendingReviewRoutes[c.FullPath()] {
+			AbortWithError(c, 403, "USER_PENDING_REVIEW", "Account is pending review")
 			return
 		}
 

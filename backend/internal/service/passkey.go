@@ -306,7 +306,7 @@ func (s *PasskeyService) FinishLogin(
 			return nil, ErrPasskeyVerify
 		}
 		account, lookupErr := s.userRepo.GetByID(ctx, record.UserID)
-		if lookupErr != nil || account == nil || !account.IsActive() {
+		if lookupErr != nil || account == nil || !account.CanSignIn() {
 			return nil, ErrPasskeyVerify
 		}
 		return s.loadWebAuthnUser(ctx, account, record.UserHandle)

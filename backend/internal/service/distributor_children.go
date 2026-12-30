@@ -113,7 +113,7 @@ func childDisplayName(raw string) (string, error) {
 	return name, nil
 }
 
-// findInvitee 按完整邮箱（忽略首尾空格与大小写）查找邀请人为 parentID 的用户。
+// findInvitee 按完整邮箱（忽略首尾空格与大小写）查找当前归属为 parentID 的用户。
 // 未注册、他人客户、本人、已删除一律返回同一错误，不泄露邮箱是否注册。
 func (s *DistributorService) findInvitee(ctx context.Context, parentID int64, email string) (int64, error) {
 	norm := strings.ToLower(strings.TrimSpace(email))
@@ -132,11 +132,11 @@ func (s *DistributorService) findInvitee(ctx context.Context, parentID int64, em
 	}
 	var matches []int64
 	for _, id := range ids {
-		summary, err := s.affiliateRepo.EnsureUserAffiliate(ctx, id)
+		owner, err := s.currentOwner(ctx, id)
 		if err != nil {
 			return 0, err
 		}
-		if summary.InviterID != nil && *summary.InviterID == parentID {
+		if owner != nil && *owner == parentID {
 			matches = append(matches, id)
 		}
 	}

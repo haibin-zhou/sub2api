@@ -55,6 +55,7 @@
                   :aria-hidden="sidebarCollapsed ? 'true' : 'false'"
                 >
                   <span class="min-w-0 truncate">{{ item.label }}</span>
+                  <span v-if="!isGroupExpanded(item) && groupBadge(item)" class="nav-badge">{{ formatBadge(groupBadge(item)) }}</span>
                   <ChevronDownIcon
                     class="h-4 w-4 flex-shrink-0 transition-transform duration-200"
                     :class="isGroupExpanded(item) ? 'rotate-180' : ''"
@@ -73,6 +74,7 @@
                 >
                   <component :is="child.icon" class="h-4 w-4 flex-shrink-0" />
                   <span>{{ child.label }}</span>
+                  <span v-if="child.badge" class="nav-badge ml-auto" data-testid="nav-badge">{{ formatBadge(child.badge) }}</span>
                 </router-link>
               </div>
             </template>
@@ -97,6 +99,7 @@
               <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
               <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
               <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ item.label }}</span>
+              <span v-if="item.badge && !sidebarCollapsed" class="nav-badge ml-auto" data-testid="nav-badge">{{ formatBadge(item.badge) }}</span>
             </router-link>
           </template>
         </div>
@@ -135,6 +138,7 @@
               <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
               <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
               <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ item.label }}</span>
+              <span v-if="item.badge && !sidebarCollapsed" class="nav-badge ml-auto" data-testid="nav-badge">{{ formatBadge(item.badge) }}</span>
             </router-link>
           </template>
         </div>
@@ -169,6 +173,7 @@
               <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
               <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
               <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ item.label }}</span>
+              <span v-if="item.badge && !sidebarCollapsed" class="nav-badge ml-auto" data-testid="nav-badge">{{ formatBadge(item.badge) }}</span>
             </router-link>
           </template>
         </div>
@@ -220,6 +225,7 @@ import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'v
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAdminSettingsStore, useAppStore, useAuthStore, useDistributorStore, useOnboardingStore, useReferralStore } from '@/stores'
+import { useSalesBadgeStore } from '@/stores/salesBadge'
 import VersionBadge from '@/components/common/VersionBadge.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { sanitizeSvg } from '@/utils/sanitize'
@@ -230,6 +236,8 @@ import { isOperatorAdminPath, OPERATOR_HOME_PATH } from '@/utils/operatorAccess'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
 
 interface NavItem {
+  /** 待处理数量角标；0 不显示 */
+  badge?: number
   path: string
   label: string
   icon: unknown
@@ -277,6 +285,7 @@ const router = useRouter()
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const distributorStore = useDistributorStore()
+const salesBadge = useSalesBadgeStore()
 const referralStore = useReferralStore()
 const onboardingStore = useOnboardingStore()
 const adminSettingsStore = useAdminSettingsStore()
@@ -803,7 +812,7 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     { path: '/orders', label: t('nav.myOrders'), icon: OrderListIcon, hideInSimpleMode: true, featureFlag: flagPayment },
     { path: '/redeem', label: t('nav.redeem'), icon: GiftIcon, hideInSimpleMode: true },
     { path: '/affiliate', label: t('nav.affiliate'), icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagAffiliate },
-    { path: '/distributor', label: t('nav.distributorCenter'), icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagDistributor },
+    { path: '/distributor', label: t('nav.distributorCenter'), icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagDistributor, badge: salesBadge.distributorPending },
     { path: '/referral', label: t('nav.referral'), icon: GiftIcon, hideInSimpleMode: true, featureFlag: flagReferral },
     { path: '/profile', label: t('nav.profile'), icon: UserIcon },
     { path: '/settings/mcp', label: t('mcp.title'), icon: MCPIcon, featureFlag: flagMCP },
@@ -916,6 +925,9 @@ const adminNavItems = computed((): NavItem[] => {
       hideInSimpleMode: true,
       expandOnly: true,
       children: [
+        { path: '/admin/distribution/reviews', label: t('nav.registrationReviews'), icon: UsersIcon, badge: salesBadge.adminPending },
+        { path: '/admin/distribution/customers', label: t('nav.customerOwners'), icon: UsersIcon },
+        { path: '/admin/distribution/registration', label: t('nav.registrationSettings'), icon: CogIcon },
         { path: '/admin/distribution/distributors', label: t('nav.distributors'), icon: UsersIcon },
         { path: '/admin/distribution/commissions', label: t('nav.distributionCommissions'), icon: OrderIcon },
         { path: '/admin/distribution/statements', label: t('nav.distributionStatements'), icon: CreditCardIcon },
@@ -1029,6 +1041,14 @@ function isGroupExpanded(item: NavItem): boolean {
   return isGroupActive(item)
 }
 
+function formatBadge(count: number): string {
+  return count > 99 ? '99+' : String(count)
+}
+
+function groupBadge(item: NavItem): number {
+  return (item.children || []).reduce((sum, child) => sum + (child.badge || 0), 0)
+}
+
 function toggleGroup(item: NavItem) {
   groupExpandOverrides.value.set(item.path, !isGroupExpanded(item))
 }
@@ -1078,6 +1098,15 @@ watch(
   },
   { immediate: true }
 )
+
+// 待审核数角标：管理员看全部，销售经理看自己团队；运营管理员不请求。
+function refreshSalesBadges() {
+  if (isAdmin.value && !authStore.isSimpleMode) void salesBadge.loadAdmin()
+  if (distributorStore.isSalesManager && !authStore.isSimpleMode) void salesBadge.loadDistributor()
+}
+watch([isAdmin, () => distributorStore.isSalesManager], refreshSalesBadges, { immediate: true })
+const salesBadgeTimer = setInterval(refreshSalesBadges, 60_000)
+onBeforeUnmount(() => clearInterval(salesBadgeTimer))
 
 // Fetch admin settings (for feature-gated nav items like Ops).
 watch(

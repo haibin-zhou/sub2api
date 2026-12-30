@@ -218,7 +218,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { paymentAPI, type PublicPlan } from '@/api/payment'
 import Icon from '@/components/icons/Icon.vue'
@@ -274,6 +274,11 @@ onMounted(async () => {
     remotePlans.value = Array.isArray(res.data) ? res.data : []
   } catch {
     remotePlans.value = []
+  }
+  // 带锚点直接打开（如待审核页的「查看套餐」→ /home#pricing）时，内容渲染后再滚过去
+  if (window.location.hash === '#pricing') {
+    await nextTick()
+    document.getElementById('pricing')?.scrollIntoView({ block: 'start' })
   }
 })
 

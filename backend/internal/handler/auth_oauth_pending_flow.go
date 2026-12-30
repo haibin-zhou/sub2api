@@ -1096,7 +1096,7 @@ func findActiveUserByID(ctx context.Context, client *dbent.Client, userID int64)
 		}
 		return nil, infraerrors.InternalServer("AUTH_IDENTITY_USER_LOOKUP_FAILED", "failed to load auth identity user").WithCause(err)
 	}
-	if !strings.EqualFold(strings.TrimSpace(userEntity.Status), service.StatusActive) {
+	if !(&service.User{Status: strings.ToLower(strings.TrimSpace(userEntity.Status))}).CanSignIn() {
 		return nil, service.ErrUserNotActive
 	}
 	return userEntity, nil

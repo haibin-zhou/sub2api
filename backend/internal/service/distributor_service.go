@@ -67,6 +67,42 @@ type DistributorService struct {
 	beforeSettle func(ctx context.Context, distID int64) error
 	// beforeChildWrite 仅测试使用：在一级写入二级之前调用，用于构造与管理员操作的并发交错。
 	beforeChildWrite func()
+	// ownership 客户归属；nil 时按邀请人。
+	ownership SalesOwnership
+}
+
+// SalesOwnership 客户归属解析（SalesService 实现）。
+type SalesOwnership interface {
+	OwnerAt(ctx context.Context, userID int64, t time.Time) (*int64, error)
+	CurrentOwner(ctx context.Context, userID int64) (*int64, error)
+	AssignIfUnowned(ctx context.Context, userID, ownerID int64) error
+}
+
+func (s *DistributorService) SetSalesOwnership(o SalesOwnership) {
+	s.ownership = o
+}
+
+// commissionOwner 订单佣金归属：付款时刻的归属销售。
+func (s *DistributorService) commissionOwner(ctx context.Context, o *dbent.PaymentOrder) (*int64, error) {
+	if s.ownership != nil {
+		at := o.PaidAt
+		if at == nil {
+			at = o.CompletedAt
+		}
+		return s.ownership.OwnerAt(ctx, o.UserID, *at)
+	}
+	return s.currentOwner(ctx, o.UserID)
+}
+
+func (s *DistributorService) currentOwner(ctx context.Context, userID int64) (*int64, error) {
+	if s.ownership != nil {
+		return s.ownership.CurrentOwner(ctx, userID)
+	}
+	summary, err := s.affiliateRepo.EnsureUserAffiliate(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return summary.InviterID, nil
 }
 
 func NewDistributorService(entClient *dbent.Client, settingRepo SettingRepository, affiliateRepo AffiliateRepository,
@@ -418,14 +454,11 @@ func (s *DistributorService) AccrueForOrder(ctx context.Context, orderID int64) 
 	if !st.EnabledSince.IsZero() && o.CompletedAt.Before(st.EnabledSince) { // 总开关关闭期间完成的订单不追溯
 		return nil, nil
 	}
-	summary, err := s.affiliateRepo.EnsureUserAffiliate(ctx, o.UserID)
-	if err != nil {
+	owner, err := s.commissionOwner(ctx, o)
+	if err != nil || owner == nil {
 		return nil, err
 	}
-	if summary.InviterID == nil {
-		return nil, nil
-	}
-	d, err := s.accruingDistributor(ctx, *summary.InviterID, *o.CompletedAt)
+	d, err := s.accruingDistributor(ctx, *owner, *o.CompletedAt)
 	if err != nil || d == nil {
 		return nil, err
 	}
@@ -679,6 +712,12 @@ func (s *DistributorService) BindInvitee(ctx context.Context, distributorID, inv
 	}
 	if !bound {
 		return ErrDistributorInviteeBound
+	}
+	if s.ownership != nil {
+		// 绑定已生效，归属写入失败只记日志。
+		if err := s.ownership.AssignIfUnowned(ctx, inviteeID, distributorID); err != nil {
+			slog.Warn("distributor: assign owner after bind failed", "invitee_id", inviteeID, "error", err)
+		}
 	}
 	return nil
 }

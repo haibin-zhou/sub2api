@@ -35,6 +35,7 @@ const {
   createTurnstileResetMock: vi.fn(),
   verifyActionMock: vi.fn(),
   authStoreState: {
+    user: null as null | { status: string },
     pendingAuthSession: null as null | {
       token: string
       token_field: 'pending_auth_token' | 'pending_oauth_token'
@@ -76,6 +77,9 @@ vi.mock('vue-i18n', () => ({
 vi.mock('@/stores', () => ({
   useAuthStore: () => ({
     pendingAuthSession: authStoreState.pendingAuthSession,
+    get user() {
+      return authStoreState.user
+    },
     register: (...args: any[]) => registerMock(...args),
     setToken: (...args: any[]) => setTokenMock(...args),
     setPendingAuthSession: (...args: any[]) => setPendingAuthSessionMock(...args),
@@ -121,6 +125,7 @@ describe('EmailVerifyView', () => {
     createTurnstileResetMock.mockReset()
     verifyActionMock.mockReset()
     authStoreState.pendingAuthSession = null
+    authStoreState.user = null
     sessionStorage.clear()
     localStorage.clear()
 
@@ -840,6 +845,63 @@ describe('EmailVerifyView', () => {
     })
     expect(apiClientPostMock).not.toHaveBeenCalled()
     expect(pushMock).toHaveBeenCalledWith('/dashboard')
+  })
+
+  describe('registration review', () => {
+    async function verifyWith(registerData: Record<string, unknown>) {
+      sessionStorage.setItem('register_data', JSON.stringify({ email: 'new@example.com', password: 'secret-456', ...registerData }))
+      const wrapper = mount(EmailVerifyView, {
+        global: {
+          stubs: {
+            AuthLayout: { template: '<div><slot /><slot name="footer" /></div>' },
+            Icon: true,
+            TurnstileWidget: true,
+            transition: false,
+          },
+        },
+      })
+      await flushPromises()
+      await wrapper.get('#code').setValue('654321')
+      await wrapper.get('form').trigger('submit.prevent')
+      await flushPromises()
+    }
+
+    it('submits the WeChat ID and invite code, then opens the pending page', async () => {
+      registerMock.mockImplementation(async () => {
+        authStoreState.user = { status: 'pending_review' }
+      })
+
+      await verifyWith({ wechat: 'fake_wx', aff_code: 'LINK01', pending_redirect: '/purchase?tab=subscription&plan=3' })
+
+      expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({ wechat: 'fake_wx', aff_code: 'LINK01', verify_code: '654321' }))
+      expect(pushMock).toHaveBeenCalledTimes(1)
+      expect(pushMock).toHaveBeenCalledWith({
+        path: '/pending-review',
+        query: { redirect: '/purchase?tab=subscription&plan=3' },
+      })
+      expect(showSuccessMock).toHaveBeenCalledWith('sales.register.submitted')
+      expect(sessionStorage.getItem('register_data')).toBeNull()
+    })
+
+    it('keeps the normal landing when the account is approved right away', async () => {
+      registerMock.mockImplementation(async () => {
+        authStoreState.user = { status: 'active' }
+      })
+
+      await verifyWith({ wechat: 'fake_wx' })
+
+      expect(pushMock).toHaveBeenCalledWith('/dashboard')
+    })
+
+    it('explains a rejected invite code instead of a generic failure', async () => {
+      registerMock.mockRejectedValue({ reason: 'INVITE_CODE_REQUIRED', message: 'invite code required' })
+
+      await verifyWith({})
+
+      expect(showErrorMock).toHaveBeenCalledWith('sales.errors.INVITE_CODE_REQUIRED')
+      expect(pushMock).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem('register_data')).not.toBeNull()
+    })
   })
 
   it('does not require another Tencent proof for final email registration', async () => {

@@ -982,6 +982,8 @@ var ProviderSet = wire.NewSet(
 	ProvideDistributorScheduler,
 	ProvideReferralService,
 	ProvideReferralScheduler,
+	ProvideSalesService,
+	ProvideSalesScheduler,
 	ProvideSeatPoolService,
 	ProvideSeatPoolScheduler,
 	ProvideTimingWheelService,
@@ -1143,6 +1145,23 @@ func ProvideDistributorService(entClient *dbent.Client, settingRepo SettingRepos
 // ProvideDistributorScheduler 启动分销结算/补算定时任务（10 分钟一次，leader lock）。
 func ProvideDistributorScheduler(svc *DistributorService, lockCache LeaderLockCache, db *sql.DB) *DistributorScheduler {
 	s := NewDistributorScheduler(svc, lockCache, db, 10*time.Minute)
+	s.Start()
+	return s
+}
+
+// ProvideSalesService 创建销售归属与注册审核服务，并注入到注册与分销记佣。
+func ProvideSalesService(repo SalesRepository, settingRepo SettingRepository, affiliateService *AffiliateService,
+	emailService *EmailService, settingService *SettingService, authCacheInvalidator APIKeyAuthCacheInvalidator,
+	authService *AuthService, distributorService *DistributorService) *SalesService {
+	svc := NewSalesService(repo, settingRepo, affiliateService, emailService, settingService, authCacheInvalidator)
+	authService.SetSalesRegistrar(svc)
+	distributorService.SetSalesOwnership(svc)
+	return svc
+}
+
+// ProvideSalesScheduler 启动注册审核通知定时任务（每分钟）。
+func ProvideSalesScheduler(svc *SalesService) *SalesScheduler {
+	s := NewSalesScheduler(svc, time.Minute)
 	s.Start()
 	return s
 }

@@ -260,27 +260,36 @@ func (s *AffiliateService) SetReferralInviterChecker(c ReferralInviterChecker) {
 
 // allowInviterWhileDisabled 返利开关关闭时判断邀请人能否绑定：生效分销商或有裂变资格。只读；检查失败只记日志并视为不允许。
 func (s *AffiliateService) allowInviterWhileDisabled(ctx context.Context, userID, inviterID int64) bool {
+	ok, _ := s.inviterAllowedWhileDisabled(ctx, userID, inviterID)
+	return ok
+}
+
+// inviterAllowedWhileDisabled 同上；不允许且检查出错时返回错误。
+func (s *AffiliateService) inviterAllowedWhileDisabled(ctx context.Context, userID, inviterID int64) (bool, error) {
+	var failed error
 	if s.distributorChecker != nil {
 		ok, err := s.distributorChecker.IsActiveDistributor(ctx, inviterID)
 		if err != nil {
+			failed = err
 			slog.Warn("affiliate: distributor check failed while affiliate disabled", "user_id", userID,
 				"inviter_id", inviterID, "error", err)
 		}
 		if err == nil && ok {
-			return true
+			return true, nil
 		}
 	}
 	if s.referralChecker != nil {
 		ok, err := s.referralChecker.IsEligibleInviter(ctx, inviterID)
 		if err != nil {
+			failed = err
 			slog.Warn("affiliate: referral inviter check failed while affiliate disabled", "user_id", userID,
 				"inviter_id", inviterID, "error", err)
 		}
 		if err == nil && ok {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, failed
 }
 
 func NewAffiliateService(repo AffiliateRepository, settingService *SettingService, authCacheInvalidator APIKeyAuthCacheInvalidator, billingCacheService *BillingCacheService) *AffiliateService {
@@ -342,16 +351,25 @@ func (s *AffiliateService) GetAffiliateDetail(ctx context.Context, userID int64)
 // 开关开启：任何存在的邀请码有效；开关关闭：仅生效分销商或有裂变资格的邀请人的码有效。
 // 查询失败只记日志并返回 false。
 func (s *AffiliateService) ValidateInviteCode(ctx context.Context, rawCode string) (bool, error) {
+	ok, err := s.CheckInviteCode(ctx, rawCode)
+	if err != nil {
+		slog.Warn("affiliate: validate invite code lookup failed", "error", err)
+	}
+	return ok, nil
+}
+
+// CheckInviteCode 同 ValidateInviteCode，但查询出错时返回错误，供必须放行失败即拒绝的场景使用。
+func (s *AffiliateService) CheckInviteCode(ctx context.Context, rawCode string) (bool, error) {
 	code := strings.ToUpper(strings.TrimSpace(rawCode))
 	if code == "" || s == nil || s.repo == nil || !isValidAffiliateCodeFormat(code) {
 		return false, nil
 	}
 	inviter, err := s.repo.GetAffiliateByCode(ctx, code)
-	if err != nil {
-		if !errors.Is(err, ErrAffiliateProfileNotFound) {
-			slog.Warn("affiliate: validate invite code lookup failed", "error", err)
-		}
+	if errors.Is(err, ErrAffiliateProfileNotFound) {
 		return false, nil
+	}
+	if err != nil {
+		return false, err
 	}
 	if inviter == nil || inviter.UserID <= 0 {
 		return false, nil
@@ -359,7 +377,7 @@ func (s *AffiliateService) ValidateInviteCode(ctx context.Context, rawCode strin
 	if s.IsEnabled(ctx) {
 		return true, nil
 	}
-	return s.allowInviterWhileDisabled(ctx, 0, inviter.UserID), nil
+	return s.inviterAllowedWhileDisabled(ctx, 0, inviter.UserID)
 }
 
 func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, rawCode string) error {

@@ -229,6 +229,15 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 		return nil, infraerrors.BadRequest("ADMIN_DISABLE_FORBIDDEN", "cannot disable admin user; change the role to user first")
 	}
 
+	// 待审核用户的状态只能经注册审核变更；原样提交视为不改。
+	status := input.Status
+	if status == StatusPendingReview && user.Status == StatusPendingReview {
+		status = ""
+	}
+	if status != "" && (user.Status == StatusPendingReview || status == StatusPendingReview) {
+		return nil, ErrUserStatusInReview
+	}
+
 	oldConcurrency := user.Concurrency
 	oldStatus := user.Status
 	oldRole := user.Role
@@ -259,8 +268,8 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 		fields.Notes = true
 	}
 
-	if input.Status != "" {
-		user.Status = input.Status
+	if status != "" {
+		user.Status = status
 		fields.Status = true
 	}
 

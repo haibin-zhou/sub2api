@@ -727,3 +727,14 @@ export const authAPI = {
 }
 
 export default authAPI
+
+/** 销售归属与注册审核的注册开关（公开接口）。 */
+export interface RegistrationOptions {
+  invite_required: boolean
+  review_enabled: boolean
+}
+
+export async function getRegistrationOptions(): Promise<RegistrationOptions> {
+  const { data } = await apiClient.get<RegistrationOptions>('/auth/registration-options')
+  return data
+}

@@ -58,9 +58,14 @@ watch(
   { deep: true }
 )
 
+// 待审核账户调不了订阅/公告接口，视同未登录不做预加载
+const canUseApp = computed(
+  () => authStore.isAuthenticated && authStore.user?.status !== 'pending_review'
+)
+
 // Watch for authentication state and manage subscription data + announcements
 function onVisibilityChange() {
-  if (document.visibilityState === 'visible' && authStore.isAuthenticated) {
+  if (document.visibilityState === 'visible' && canUseApp.value) {
     announcementStore.fetchAnnouncements()
   }
 }
@@ -81,7 +86,7 @@ function startSubscriptionSync() {
 }
 
 watch(subscriptionFeatureEnabled, (enabled) => {
-  if (!authStore.isAuthenticated) return
+  if (!canUseApp.value) return
   if (enabled) {
     startSubscriptionSync()
   } else {
@@ -90,7 +95,7 @@ watch(subscriptionFeatureEnabled, (enabled) => {
 })
 
 watch(
-  () => authStore.isAuthenticated,
+  canUseApp,
   (isAuthenticated, oldValue) => {
     if (isAuthenticated) {
       if (authStore.isAdmin || authStore.isOperator) {
@@ -129,7 +134,7 @@ watch(
 
 // Route change trigger (throttled by store)
 router.afterEach(() => {
-  if (authStore.isAuthenticated) {
+  if (canUseApp.value) {
     announcementStore.fetchAnnouncements()
   }
 })

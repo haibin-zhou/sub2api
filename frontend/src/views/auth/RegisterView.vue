@@ -166,11 +166,11 @@
           </transition>
         </div>
 
-        <!-- Affiliate Invitation Code Input (Optional) -->
-        <div v-else data-testid="affiliate-invitation-field">
+        <!-- Affiliate Invitation Code Input (optional unless invite_required) -->
+        <div v-if="!invitationCodeEnabled || inviteRequired" data-testid="affiliate-invitation-field">
           <label for="affiliate_code" class="input-label">
-            {{ t('auth.invitationCodeLabel') }}
-            <span class="ml-1 text-xs font-normal text-gray-400 dark:text-dark-500">({{ t('common.optional') }})</span>
+            {{ t(invitationCodeEnabled ? 'sales.register.salesInviteLabel' : 'auth.invitationCodeLabel') }}
+            <span v-if="!inviteRequired" class="ml-1 text-xs font-normal text-gray-400 dark:text-dark-500">({{ t('common.optional') }})</span>
           </label>
           <div class="relative">
             <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5">
@@ -184,9 +184,9 @@
               class="input pl-11 pr-10"
               :class="{
                 'border-green-500 focus:border-green-500 focus:ring-green-500': inviteValidation.valid,
-                'border-red-500 focus:border-red-500 focus:ring-red-500': inviteValidation.invalid
+                'border-red-500 focus:border-red-500 focus:ring-red-500': inviteValidation.invalid || !!errors.aff_code
               }"
-              :placeholder="t('auth.inviteCodePlaceholder')"
+              :placeholder="t(inviteRequired ? 'sales.register.invitePlaceholder' : 'auth.inviteCodePlaceholder')"
               @input="handleInviteCodeInput"
             />
             <div v-if="inviteValidating" class="absolute inset-y-0 right-0 flex items-center pr-3.5">
@@ -209,8 +209,25 @@
           </div>
           <div v-else-if="inviteValidation.invalid" class="mt-2 flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 dark:bg-red-900/20" data-testid="invite-code-invalid">
             <Icon name="exclamationCircle" size="sm" class="text-red-600 dark:text-red-400" />
-            <span class="text-sm text-red-700 dark:text-red-400">{{ t('auth.inviteCodeInvalid') }}</span>
+            <span class="text-sm text-red-700 dark:text-red-400">{{ t(inviteRequired ? 'sales.register.inviteInvalid' : 'auth.inviteCodeInvalid') }}</span>
           </div>
+        </div>
+
+        <!-- WeChat ID (registration review) -->
+        <div v-if="reviewEnabled" data-testid="wechat-field">
+          <label for="wechat" class="input-label">{{ t('sales.register.wechat') }}</label>
+          <input
+            id="wechat"
+            v-model="formData.wechat"
+            type="text"
+            maxlength="100"
+            :disabled="registrationActionDisabled"
+            class="input"
+            :class="{ 'input-error': errors.wechat }"
+            :placeholder="t('sales.register.wechatPlaceholder')"
+            @input="errors.wechat = ''"
+          />
+          <p class="input-hint">{{ t('sales.register.wechatHint') }}</p>
         </div>
 
         <!-- Promo Code Input (Optional) -->
@@ -412,7 +429,8 @@ import {
   type OAuthLoginStart,
   validatePromoCode,
   validateInvitationCode,
-  validateInviteCode
+  validateInviteCode,
+  getRegistrationOptions
 } from '@/api/auth'
 import { buildAuthErrorMessage } from '@/utils/authError'
 import { extractApiErrorCode, extractI18nErrorMessage } from '@/utils/apiError'
@@ -426,6 +444,7 @@ import {
   loadAffiliateReferralCode,
   resolveAffiliateReferralCode
 } from '@/utils/oauthAffiliate'
+import { pendingReviewLocation } from '@/utils/pendingReview'
 import type { LoginAgreementDocument } from '@/types'
 
 const { t, locale } = useI18n()
@@ -466,6 +485,9 @@ const promoCodeEnabled = ref<boolean>(
   appStore.cachedPublicSettings?.promo_code_enabled === true
 )
 const invitationCodeEnabled = ref<boolean>(false)
+// 销售归属开关：邀请码必填 / 注册审核
+const inviteRequired = ref<boolean>(false)
+const reviewEnabled = ref<boolean>(false)
 const turnstileEnabled = ref<boolean>(false)
 const turnstileSiteKey = ref<string>('')
 const tencentCaptchaEnabled = ref<boolean>(false)
@@ -544,7 +566,8 @@ const formData = reactive({
   password: '',
   promo_code: '',
   invitation_code: '',
-  aff_code: ''
+  aff_code: '',
+  wechat: ''
 })
 
 const errors = reactive({
@@ -552,7 +575,9 @@ const errors = reactive({
   password: '',
   confirmPassword: '',
   turnstile: '',
-  invitation_code: ''
+  invitation_code: '',
+  aff_code: '',
+  wechat: ''
 })
 
 const validationToastMessage = computed(() =>
@@ -561,6 +586,8 @@ const validationToastMessage = computed(() =>
   errors.confirmPassword ||
   (invitationValidation.invalid ? invitationValidation.message : '') ||
   errors.invitation_code ||
+  errors.aff_code ||
+  errors.wechat ||
   (promoValidation.invalid ? promoValidation.message : '') ||
   errors.turnstile ||
   ''
@@ -602,6 +629,7 @@ function syncAffiliateReferralCode(): string {
 
 function handleInviteCodeInput(): void {
   const code = formData.aff_code.trim()
+  errors.aff_code = ''
   inviteValidation.valid = false
   inviteValidation.invalid = false
   lastValidatedInviteCode = ''
@@ -638,10 +666,57 @@ async function validateInviteCodeNow(code: string): Promise<void> {
   }
 }
 
+// 读取失败时按「必填」展示；提交时重试一次，仍失败则不拦截，由后端裁决
+let registrationOptionsKnown = false
+async function loadRegistrationOptions(): Promise<void> {
+  try {
+    const options = await getRegistrationOptions()
+    registrationOptionsKnown = true
+    inviteRequired.value = options?.invite_required === true
+    reviewEnabled.value = options?.review_enabled === true
+  } catch (error) {
+    console.error('Failed to load registration options:', error)
+    inviteRequired.value = true
+    reviewEnabled.value = true
+  }
+}
+
+// 销售归属字段校验；返回 false 时不提交
+async function validateSalesFields(): Promise<boolean> {
+  errors.aff_code = ''
+  errors.wechat = ''
+
+  if (!registrationOptionsKnown) await loadRegistrationOptions()
+  if (!registrationOptionsKnown) return true
+
+  if (reviewEnabled.value) {
+    const wechat = formData.wechat.trim()
+    if (!wechat) errors.wechat = t('sales.register.wechatRequired')
+    else if (wechat.length > 100) errors.wechat = t('sales.register.wechatTooLong')
+  }
+
+  if (inviteRequired.value) {
+    const code = formData.aff_code.trim() || loadAffiliateReferralCode()
+    if (!code) {
+      errors.aff_code = t('sales.register.inviteRequired')
+    } else {
+      formData.aff_code = code
+      if (!inviteValidation.valid && !inviteValidation.invalid) {
+        if (inviteValidateTimeout) clearTimeout(inviteValidateTimeout)
+        await validateInviteCodeNow(code)
+      }
+      if (inviteValidation.invalid) errors.aff_code = t('sales.register.inviteInvalid')
+    }
+  }
+
+  return !errors.aff_code && !errors.wechat
+}
+
 // ==================== Lifecycle ====================
 
 onMounted(async () => {
   syncAffiliateReferralCode()
+  const optionsLoaded = loadRegistrationOptions()
 
   try {
     const settings = await getPublicSettings()
@@ -686,6 +761,7 @@ onMounted(async () => {
     loginAgreementEnabled.value = false
     agreementAccepted.value = true
   } finally {
+    await optionsLoaded
     settingsLoaded.value = true
   }
 })
@@ -1082,7 +1158,9 @@ async function handleRegister(): Promise<void> {
   errorMessage.value = ''
 
   // Validate form
-  if (!validateForm()) {
+  const formValid = validateForm()
+  const salesValid = await validateSalesFields()
+  if (!formValid || !salesValid) {
     return
   }
 
@@ -1131,6 +1209,7 @@ async function handleRegister(): Promise<void> {
   isLoading.value = true
 
   try {
+    const wechat = reviewEnabled.value ? formData.wechat.trim() : ''
     const affCode = formData.aff_code.trim() || loadAffiliateReferralCode()
     if (affCode) {
       formData.aff_code = affCode
@@ -1151,6 +1230,7 @@ async function handleRegister(): Promise<void> {
           promo_code: formData.promo_code || undefined,
           invitation_code: formData.invitation_code || undefined,
           ...(affCode ? { aff_code: affCode } : {}),
+          ...(wechat ? { wechat } : {}),
           ...(postRegisterRedirect.value ? { pending_redirect: postRegisterRedirect.value } : {})
         })
       )
@@ -1161,7 +1241,7 @@ async function handleRegister(): Promise<void> {
     }
 
     // Otherwise, directly register
-    await authStore.register({
+    const user = await authStore.register({
       email: formData.email,
       password: formData.password,
       turnstile_token:
@@ -1170,9 +1250,17 @@ async function handleRegister(): Promise<void> {
       tencent_captcha_randstr: tencentCaptchaEnabled.value ? tencentCaptchaRandstr.value : undefined,
       promo_code: formData.promo_code || undefined,
       invitation_code: formData.invitation_code || undefined,
-      ...(affCode ? { aff_code: affCode } : {})
+      ...(affCode ? { aff_code: affCode } : {}),
+      ...(wechat ? { wechat } : {})
     })
     clearAffiliateReferralCode()
+
+    // 待审核账户直接进审核页，带上注册前想去的页面
+    if (user?.status === 'pending_review') {
+      appStore.showSuccess(t('sales.register.submitted'))
+      await router.push(pendingReviewLocation(postRegisterRedirect.value))
+      return
+    }
 
     // Show success toast
     appStore.showSuccess(t('auth.accountCreatedSuccess', { siteName: siteName.value }))
@@ -1182,6 +1270,13 @@ async function handleRegister(): Promise<void> {
   } catch (error: unknown) {
     // Handle registration error
     errorMessage.value = buildRegistrationErrorMessage(error, t('auth.registrationFailed'))
+    const code = extractApiErrorCode(error)
+    if (code === 'INVITE_CODE_REQUIRED' || code === 'INVITE_CODE_INVALID' || code === 'WECHAT_REQUIRED') {
+      // 开关可能在页面打开后才打开：补出对应字段
+      if (code === 'WECHAT_REQUIRED') reviewEnabled.value = true
+      else inviteRequired.value = true
+      errorMessage.value = t(`sales.errors.${code}`)
+    }
 
     // Also show error toast
     appStore.showError(errorMessage.value)

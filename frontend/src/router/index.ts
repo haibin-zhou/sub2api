@@ -14,6 +14,11 @@ import { getSetupStatus } from '@/api/setup'
 import { isOperatorAdminPath, OPERATOR_HOME_PATH } from '@/utils/operatorAccess'
 import { resolveCompletedSetupRedirectPath } from './setupRedirect'
 import { resolveRouteDocumentTitle } from './title'
+import {
+  PENDING_REVIEW_EVENT,
+  PENDING_REVIEW_PATH,
+  pendingReviewLocation
+} from '@/utils/pendingReview'
 
 /**
  * Route definitions with lazy loading
@@ -263,6 +268,17 @@ const routes: RouteRecordRaw[] = [
       title: 'Affiliate',
       titleKey: 'affiliate.title',
       descriptionKey: 'affiliate.description'
+    }
+  },
+  {
+    path: '/pending-review',
+    name: 'PendingReview',
+    component: () => import('@/views/auth/PendingReviewView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Pending Review',
+      titleKey: 'sales.pending.title'
     }
   },
   {
@@ -750,6 +766,39 @@ const routes: RouteRecordRaw[] = [
 
 
   {
+    path: '/admin/distribution/reviews',
+    name: 'AdminRegistrationReviews',
+    component: () => import('@/views/admin/distribution/RegistrationReviewsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Registration Review',
+      titleKey: 'nav.registrationReviews'
+    }
+  },
+  {
+    path: '/admin/distribution/customers',
+    name: 'AdminCustomerOwners',
+    component: () => import('@/views/admin/distribution/CustomerOwnersView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Customer Owners',
+      titleKey: 'nav.customerOwners'
+    }
+  },
+  {
+    path: '/admin/distribution/registration',
+    name: 'AdminRegistrationSettings',
+    component: () => import('@/views/admin/distribution/RegistrationSettingsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Registration Settings',
+      titleKey: 'nav.registrationSettings'
+    }
+  },
+  {
     path: '/admin/distribution/distributors',
     name: 'AdminDistributors',
     component: () => import('@/views/admin/distribution/DistributorsView.vue'),
@@ -1036,6 +1085,18 @@ router.beforeEach(async (to, _from, next) => {
     return
   }
 
+  // 待审核账户只能停留在待审核页（公开页面不受影响，已在上面放行）
+  const isPendingReview = authStore.user?.status === 'pending_review'
+  if (to.path === PENDING_REVIEW_PATH) {
+    if (isPendingReview) next()
+    else next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
+    return
+  }
+  if (isPendingReview) {
+    next(pendingReviewLocation(to.fullPath))
+    return
+  }
+
   // 运营管理员的首页是账号管理：登录后默认跳转的 /dashboard 直接改到账号管理
   if (authStore.isOperator && to.path === '/dashboard') {
     next(OPERATOR_HOME_PATH)
@@ -1192,5 +1253,18 @@ router.onError((error) => {
     }
   }
 })
+
+// 接口返回 USER_PENDING_REVIEW（本地状态过期）时跳到待审核页
+if (typeof window !== 'undefined') {
+  window.addEventListener(PENDING_REVIEW_EVENT, () => {
+    const authStore = useAuthStore()
+    if (!authStore.isAuthenticated) return
+    authStore.markPendingReview()
+    const current = router.currentRoute.value
+    // 首次导航尚未完成时交给守卫处理；公开页面保持不动
+    if (!current.matched.length || current.meta.requiresAuth === false || current.path === PENDING_REVIEW_PATH) return
+    void router.replace(pendingReviewLocation(current.fullPath))
+  })
+}
 
 export default router

@@ -55,6 +55,21 @@
           </div>
         </div>
 
+        <ReviewList
+          v-if="isSalesManager"
+          :adapter="distributorReviewAdapter"
+          :title="t('sales.reviews.title')"
+          @changed="onReviewChanged"
+        />
+        <CustomerList
+          v-if="showCustomers"
+          :key="customersVersion"
+          :adapter="distributorCustomerAdapter"
+          :read-only="!isSalesManager"
+          :title="t('sales.customers.title')"
+        />
+        <MyContactCard v-if="isSalesManager" />
+
         <ChildDistributorsSection
           v-if="showChildren"
           :read-only="overview.status === 'suspended' || !overview.can_manage_children"
@@ -209,6 +224,11 @@ import ChildDistributorsSection from '@/components/distribution/ChildDistributor
 import CommissionRoleTag from '@/components/distribution/CommissionRoleTag.vue'
 import CommissionKindTag from '@/components/distribution/CommissionKindTag.vue'
 import { formatRenewal } from '@/components/distribution/renewal'
+import ReviewList from '@/components/sales/ReviewList.vue'
+import CustomerList from '@/components/sales/CustomerList.vue'
+import MyContactCard from '@/components/sales/MyContactCard.vue'
+import { distributorCustomerAdapter, distributorReviewAdapter } from '@/components/sales/adapters'
+import { useSalesBadgeStore } from '@/stores/salesBadge'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -238,6 +258,18 @@ const showChildren = computed(() => {
   const o = overview.value
   return !!o && (!!o.can_manage_children || (o.level === 1 && o.status === 'suspended'))
 })
+
+// 生效中的一级分销商是销售经理；二级只能查看自己的客户
+const isSalesManager = computed(() => overview.value?.status === 'active' && overview.value.level === 1)
+const showCustomers = computed(
+  () => overview.value?.status === 'active' && (overview.value.level === 1 || overview.value.level === 2)
+)
+const customersVersion = ref(0)
+
+function onReviewChanged() {
+  customersVersion.value++
+  void useSalesBadgeStore().loadDistributor()
+}
 
 const renewalBanner = computed(() => {
   const o = overview.value

@@ -46,6 +46,13 @@ vi.mock('@/api/admin', () => ({
   }
 }))
 
+const sales = vi.hoisted(() => ({
+  getOwnerMap: vi.fn(),
+  changeOwners: vi.fn(),
+  listOwners: vi.fn()
+}))
+vi.mock('@/api/admin/sales', () => ({ salesAdminAPI: sales }))
+
 const authState = vi.hoisted(() => ({ isOperator: false }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => authState }))
 
@@ -166,7 +173,14 @@ const mountBulkDeleteView = () => mount(UsersView, {
       UserBalanceHistoryModal: true,
       GroupReplaceModal: true,
       Icon: true,
-      Teleport: true
+      Teleport: true,
+      ChangeOwnerDialog: {
+        props: ['show', 'target', 'owners'],
+        emits: ['confirm', 'close'],
+        template: `<div v-if="show" data-test="owner-dialog">{{ target }}|{{ owners.map(o => o.id).join(',') }}
+          <button data-test="owner-submit" @click="$emit('confirm', 7, 'r')">ok</button></div>`
+      },
+      RouterLink: { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' }
     }
   }
 })
@@ -616,5 +630,79 @@ describe('admin UsersView', () => {
     expect(wrapper.get('[data-test="row-order"]').text()).toBe('refreshed-page-two@example.com')
     expect(wrapper.find('[data-test="bulk-edit-limits"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="selected-keys"]').text()).toBe('')
+  })
+})
+
+describe('admin UsersView sales ownership', () => {
+  const page = (items: AdminUser[]) => ({ items, total: items.length, page: 1, page_size: 20, pages: 1 })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    authState.isOperator = false
+    listUsers.mockResolvedValue(page([createAdminUser(), createAdminUser({ id: 43, email: 'wait@example.com', status: 'pending_review' })]))
+    getAllGroups.mockResolvedValue([])
+    getBatchUsersUsage.mockResolvedValue({ stats: {} })
+    listEnabledDefinitions.mockResolvedValue([])
+    sales.getOwnerMap.mockResolvedValue({ '42': { owner_id: 5, owner_name: 'Sales A', manager_id: 5, manager_name: 'Sales A' } })
+    sales.listOwners.mockResolvedValue([
+      { id: 5, name: 'Sales A', email: 'a@example.com', level: 1, parent_id: null, status: 'active' },
+      { id: 7, name: 'Sales B', email: 'b@example.com', level: 1, parent_id: null, status: 'active' }
+    ])
+    sales.changeOwners.mockResolvedValue({ updated: 1, failed: [] })
+  })
+
+  afterEach(() => {
+    authState.isOperator = false
+    vi.useRealTimers()
+  })
+
+  async function mountView() {
+    vi.useFakeTimers()
+    const wrapper = mountBulkDeleteView()
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(100)
+    await flushPromises()
+    return wrapper
+  }
+
+  it('loads owners in one batch, offers review instead of enable for pending users', async () => {
+    const wrapper = await mountView()
+    expect(wrapper.get('[data-test="columns"]').text()).toContain('owner')
+    expect(sales.getOwnerMap).toHaveBeenCalledWith([42, 43])
+    const pending = wrapper.get('[data-test="actions-43"]')
+    expect(pending.text()).not.toMatch(/admin\.users\.(disable|enable)/)
+    expect(JSON.parse(pending.get('[data-testid="go-review"]').attributes('data-to')!)).toEqual({
+      path: '/admin/distribution/reviews',
+      query: { keyword: 'wait@example.com' }
+    })
+    expect(wrapper.get('[data-test="actions-42"]').find('[data-testid="go-review"]').exists()).toBe(false)
+  })
+
+  it('changes an owner from the row menu after choosing a new one', async () => {
+    const wrapper = await mountView()
+    const more = wrapper.get('[data-test="actions-42"]').findAll('button').find((b) => b.text().includes('common.more'))!
+    await more.trigger('click')
+    await wrapper.get('[data-testid="menu-change-owner"]').trigger('click')
+    await flushPromises()
+    // 当前归属不在可选项里
+    expect(wrapper.get('[data-test="owner-dialog"]').text()).toContain('scoped@example.com|7')
+    const loadsBefore = sales.getOwnerMap.mock.calls.length
+    await wrapper.get('[data-test="owner-submit"]').trigger('click')
+    await flushPromises()
+    expect(sales.changeOwners).toHaveBeenCalledWith([42], 7, 'r')
+    expect(sales.getOwnerMap.mock.calls.length).toBe(loadsBefore + 1)
+  })
+
+  it('never calls sales endpoints for operators', async () => {
+    authState.isOperator = true
+    const wrapper = await mountView()
+    expect(wrapper.get('[data-test="columns"]').text()).not.toContain('owner')
+    expect(wrapper.find('[data-testid="go-review"]').exists()).toBe(false)
+    const more = wrapper.get('[data-test="actions-42"]').findAll('button').find((b) => b.text().includes('common.more'))!
+    await more.trigger('click')
+    expect(wrapper.find('[data-testid="menu-change-owner"]').exists()).toBe(false)
+    expect(sales.getOwnerMap).not.toHaveBeenCalled()
+    expect(sales.listOwners).not.toHaveBeenCalled()
   })
 })

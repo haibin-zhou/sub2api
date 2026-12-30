@@ -84,6 +84,11 @@ func (u *User) IsActive() bool {
 	return u.Status == StatusActive
 }
 
+// CanSignIn 可登录：启用中或注册待审核。业务访问仍以 IsActive 为准。
+func (u *User) CanSignIn() bool {
+	return u.Status == StatusActive || u.Status == StatusPendingReview
+}
+
 // CanBindGroup checks whether a user can bind to a given group.
 // For standard groups:
 //   - Public groups (non-exclusive): bindable by every user, unless the user has

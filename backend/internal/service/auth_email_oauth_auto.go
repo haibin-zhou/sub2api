@@ -116,7 +116,7 @@ func (s *AuthService) loginOrRegisterVerifiedEmailOAuth(
 		}
 	}
 
-	if !user.IsActive() {
+	if !user.CanSignIn() {
 		return nil, nil, ErrUserNotActive
 	}
 	if err := s.ensureEmailOAuthIdentity(ctx, user.ID, EmailOAuthIdentityInput{
@@ -178,6 +178,10 @@ func (s *AuthService) createEmailOAuthUser(ctx context.Context, email, username,
 	if err != nil {
 		return nil, fmt.Errorf("hash password: %w", err)
 	}
+	status, err := s.signupStatus(ctx)
+	if err != nil {
+		return nil, err
+	}
 	grantPlan := s.resolveSignupGrantPlan(ctx, providerType)
 	var defaultRPMLimit int
 	if s.settingService != nil {
@@ -191,7 +195,7 @@ func (s *AuthService) createEmailOAuthUser(ctx context.Context, email, username,
 		Balance:      grantPlan.Balance,
 		Concurrency:  grantPlan.Concurrency,
 		RPMLimit:     defaultRPMLimit,
-		Status:       StatusActive,
+		Status:       status,
 		SignupSource: providerType,
 	}
 	if err := s.userRepo.Create(ctx, user); err != nil {
@@ -208,7 +212,7 @@ func (s *AuthService) createEmailOAuthUser(ctx context.Context, email, username,
 	s.assignSubscriptions(ctx, user.ID, grantPlan.Subscriptions, "auto assigned by signup defaults")
 	// snapshot user × platform quota（fail-open）
 	_ = s.snapshotPlatformQuotaDefaults(ctx, user.ID, &grantPlan)
-	s.bindOAuthAffiliate(ctx, user.ID, affiliateCode)
+	s.finishOAuthSignup(ctx, user, affiliateCode)
 	if invitationRedeemCode != nil {
 		if err := s.useOAuthRegistrationInvitation(ctx, invitationRedeemCode.ID, user.ID); err != nil {
 			_ = s.RollbackOAuthEmailAccountCreation(ctx, user.ID, invitationCode)

@@ -60,6 +60,9 @@ func RegisterAuthRoutes(
 		auth.POST("/validate-promo-code", rateLimiter.LimitWithOptions("validate-promo", 10, time.Minute, middleware.RateLimitOptions{
 			FailureMode: middleware.RateLimitFailClose,
 		}), h.Auth.ValidatePromoCode)
+		auth.GET("/registration-options", rateLimiter.LimitWithOptions("registration-options", 60, time.Minute, middleware.RateLimitOptions{
+			FailureMode: middleware.RateLimitFailClose,
+		}), h.Sales.RegistrationOptions)
 		// 注册邀请码（分销商/裂变）验证接口：每分钟最多 10 次（Redis 故障时 fail-close）
 		auth.POST("/validate-invite-code", rateLimiter.LimitWithOptions("validate-invite", 10, time.Minute, middleware.RateLimitOptions{
 			FailureMode: middleware.RateLimitFailClose,

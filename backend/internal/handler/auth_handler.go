@@ -59,6 +59,7 @@ type RegisterRequest struct {
 	PromoCode             string `json:"promo_code"`      // 注册优惠码
 	InvitationCode        string `json:"invitation_code"` // 邀请码
 	AffCode               string `json:"aff_code"`        // 邀请返利码
+	Wechat                string `json:"wechat"`          // 开启注册审核时必填
 }
 
 // SendVerifyCodeRequest 发送验证码请求
@@ -105,7 +106,7 @@ func ensureLoginUserActive(user *service.User) error {
 	if user == nil {
 		return infraerrors.Unauthorized("INVALID_USER", "user not found")
 	}
-	if !user.IsActive() {
+	if !user.CanSignIn() {
 		return service.ErrUserNotActive
 	}
 	return nil
@@ -192,7 +193,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
-	_, user, err := h.authService.RegisterWithVerification(
+	_, user, err := h.authService.RegisterCustomer(
 		c.Request.Context(),
 		req.Email,
 		req.Password,
@@ -200,6 +201,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		req.PromoCode,
 		req.InvitationCode,
 		req.AffCode,
+		req.Wechat,
 	)
 	if err != nil {
 		response.ErrorFrom(c, err)

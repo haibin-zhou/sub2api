@@ -339,6 +339,10 @@
   }
 
   /* ============ 徽章样式 ============ */
+  .nav-badge {
+    @apply inline-flex h-5 min-w-[1.25rem] flex-shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-xs font-medium text-white;
+  }
+
   .badge {
     @apply inline-flex items-center gap-1;
     @apply rounded-full px-2.5 py-0.5 text-xs font-medium;

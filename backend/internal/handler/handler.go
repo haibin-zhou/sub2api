@@ -45,6 +45,7 @@ type AdminHandlers struct {
 	AuditLog               *admin.AuditLogHandler
 	Distributor            *admin.DistributorHandler
 	Referral               *admin.ReferralHandler
+	Sales                  *admin.SalesHandler
 	SeatPool               *admin.SeatPoolHandler
 }
 
@@ -75,6 +76,7 @@ type Handlers struct {
 	SubscriptionUsage *SubscriptionUsageHandler
 	Distributor       *DistributorHandler
 	Referral          *ReferralHandler
+	Sales             *SalesHandler
 }
 
 // BuildInfo contains build-time information

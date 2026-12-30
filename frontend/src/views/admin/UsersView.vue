@@ -42,7 +42,8 @@
                 :options="[
                   { value: '', label: t('admin.users.allStatus') },
                   { value: 'active', label: t('common.active') },
-                  { value: 'disabled', label: t('admin.users.disabled') }
+                  { value: 'disabled', label: t('admin.users.disabled') },
+                  { value: 'pending_review', label: t('sales.userStatus.pending_review') }
                 ]"
                 @change="applyFilter"
               />
@@ -585,16 +586,26 @@
             />
           </template>
 
+          <template #cell-owner="{ row }">
+            <div v-if="ownerMap[row.id]" class="text-sm text-gray-700 dark:text-gray-300" :data-testid="`owner-${row.id}`">
+              {{ ownerMap[row.id].owner_name }}
+              <div v-if="ownerMap[row.id].manager_id && ownerMap[row.id].manager_id !== ownerMap[row.id].owner_id" class="text-xs text-gray-500">
+                {{ ownerMap[row.id].manager_name }}
+              </div>
+            </div>
+            <span v-else class="text-sm text-gray-400">-</span>
+          </template>
+
           <template #cell-status="{ value }">
             <div class="flex items-center gap-1.5">
               <span
                 :class="[
                   'inline-block h-2 w-2 rounded-full',
-                  value === 'active' ? 'bg-green-500' : 'bg-red-500'
+                  value === 'active' ? 'bg-green-500' : value === 'pending_review' ? 'bg-amber-500' : 'bg-red-500'
                 ]"
               ></span>
               <span class="text-sm text-gray-700 dark:text-gray-300">
-                {{ value === 'active' ? t('common.active') : t('admin.users.disabled') }}
+                {{ value === 'active' ? t('common.active') : value === 'pending_review' ? t('sales.userStatus.pending_review') : t('admin.users.disabled') }}
               </span>
             </div>
           </template>
@@ -628,8 +639,18 @@
               </button>
 
               <!-- Toggle Status Button (not for admin) -->
+              <router-link
+                v-if="row.status === 'pending_review' && !isOperator"
+                :to="{ path: '/admin/distribution/reviews', query: { keyword: row.email } }"
+                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-amber-50 hover:text-amber-600 dark:hover:bg-amber-900/20"
+                data-testid="go-review"
+              >
+                <Icon name="checkCircle" size="sm" />
+                <span class="text-xs">{{ t('sales.users.review') }}</span>
+              </router-link>
+
               <button
-                v-if="row.role !== 'admin' && canManageRow(row)"
+                v-if="row.role !== 'admin' && row.status !== 'pending_review' && canManageRow(row)"
                 @click="handleToggleStatus(row)"
                 :class="[
                   'flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors',
@@ -708,6 +729,16 @@
                 {{ t('admin.users.groups') }}
               </button>
 
+              <button
+                v-if="!isOperator && user.role === 'user'"
+                @click="handleChangeOwner(user); closeActionMenu()"
+                class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
+                data-testid="menu-change-owner"
+              >
+                <Icon name="users" size="sm" class="text-gray-400" :stroke-width="2" />
+                {{ t('sales.owner.title') }}
+              </button>
+
               <template v-if="!isOperator">
               <div class="my-1 border-t border-gray-100 dark:border-dark-700"></div>
 
@@ -777,6 +808,16 @@
       @confirm="confirmBulkDelete"
       @cancel="bulkDeleteIds = []"
     />
+    <ChangeOwnerDialog
+      v-if="!isOperator"
+      :show="!!ownerTarget"
+      :target="ownerTarget?.email || ''"
+      :owners="ownerChoices"
+      allow-clear
+      :busy="ownerBusy"
+      @close="ownerTarget = null"
+      @confirm="submitOwnerChange"
+    />
     <UserCreateModal :show="showCreateModal" @close="showCreateModal = false" @success="loadUsers" />
     <UserEditModal :show="showEditModal" :user="editingUser" @close="closeEditModal" @success="loadUsers" />
     <BulkEditUserModal
@@ -812,6 +853,11 @@ import Icon from '@/components/icons/Icon.vue'
 
 const { t } = useI18n()
 import { adminAPI } from '@/api/admin'
+import { salesAdminAPI, type OwnerMapEntry } from '@/api/admin/sales'
+import { loadAdminOwners } from '@/components/sales/adapters'
+import ChangeOwnerDialog from '@/components/sales/ChangeOwnerDialog.vue'
+import type { OwnerChoice } from '@/components/sales/types'
+import { extractI18nErrorMessage } from '@/utils/apiError'
 import type { AdminUser, AdminGroup, UserAttributeDefinition } from '@/types'
 import type { BatchUserUsageStats } from '@/api/admin/dashboard'
 import type { PlatformQuotaItem } from '@/api/admin/users'
@@ -846,6 +892,45 @@ const authStore = useAuthStore()
 // 运营管理员：可查看/新建/编辑普通用户，不能删除、调余额、批量操作，也不能管理管理员/运营管理员账号
 const isOperator = computed(() => authStore.isOperator)
 const canManageRow = (row: AdminUser) => !isOperator.value || row.role === 'user'
+
+// 归属销售列与「修改归属」：运营管理员没有 /admin/sales 权限，不显示也不请求
+const ownerMap = ref<Record<string, OwnerMapEntry>>({})
+const ownerTarget = ref<AdminUser | null>(null)
+const ownerChoices = ref<OwnerChoice[]>([])
+const ownerBusy = ref(false)
+
+const handleChangeOwner = async (user: AdminUser) => {
+  ownerTarget.value = user
+  try {
+    const owners = await loadAdminOwners()
+    const current = ownerMap.value[user.id]?.owner_id
+    ownerChoices.value = owners.filter((o) => o.id !== user.id && o.id !== current)
+  } catch (error) {
+    appStore.showError(extractI18nErrorMessage(error, t, 'sales.errors', t('sales.owner.loadFailed')))
+  }
+}
+
+const submitOwnerChange = async (ownerId: number | null, reason: string) => {
+  const user = ownerTarget.value
+  if (!user || ownerBusy.value) return
+  ownerBusy.value = true
+  try {
+    const res = await salesAdminAPI.changeOwners([user.id], ownerId, reason)
+    const failure = res.failed?.[0]
+    if (failure) {
+      const key = `sales.errors.${failure.code}`
+      appStore.showError(t(key) === key ? failure.message : t(key))
+    } else {
+      appStore.showSuccess(t('sales.owner.saved'))
+    }
+    ownerTarget.value = null
+    await loadOwnerMap(users.value.map((u) => u.id))
+  } catch (error) {
+    appStore.showError(extractI18nErrorMessage(error, t, 'sales.errors', t('sales.saveFailed')))
+  } finally {
+    ownerBusy.value = false
+  }
+}
 
 // Generate dynamic attribute columns from enabled definitions
 const attributeColumns = computed<Column[]>(() =>
@@ -902,6 +987,7 @@ const allColumns = computed<Column[]>(() => [
   // Dynamic attribute columns
   ...attributeColumns.value,
   { key: 'role', label: t('admin.users.columns.role'), sortable: true },
+  ...(isOperator.value ? [] : [{ key: 'owner', label: t('sales.users.ownerColumn'), sortable: false }]),
   { key: 'groups', label: t('admin.users.columns.groups'), sortable: false },
   { key: 'subscriptions', label: t('admin.users.columns.subscriptions'), sortable: false },
   { key: 'balance', label: t('admin.users.columns.balance'), sortable: true },
@@ -1011,7 +1097,7 @@ const toggleColumn = (key: string) => {
     hiddenColumns.add(key)
   }
   saveColumnsToStorage()
-  if (wasHidden && (key === 'usage' || key.startsWith('usage_') || key.startsWith('attr_') || key === 'balance_platform_quota')) {
+  if (wasHidden && (key === 'usage' || key.startsWith('usage_') || key.startsWith('attr_') || key === 'balance_platform_quota' || key === 'owner')) {
     refreshCurrentPageSecondaryData()
   }
   if (key === 'subscriptions') {
@@ -1343,6 +1429,19 @@ const closePlatformQuotaModal = () => {
 let abortController: AbortController | null = null
 let secondaryDataSeq = 0
 
+const loadOwnerMap = async (userIds: number[], signal?: AbortSignal, expectedSeq?: number) => {
+  if (isOperator.value || hiddenColumns.has('owner') || userIds.length === 0) return
+  try {
+    const result = await salesAdminAPI.getOwnerMap(userIds)
+    if (signal?.aborted) return
+    if (typeof expectedSeq === 'number' && expectedSeq !== secondaryDataSeq) return
+    ownerMap.value = result
+  } catch (e) {
+    if (signal?.aborted) return
+    console.error('Failed to load sales owners:', e)
+  }
+}
+
 const loadUsersSecondaryData = async (
   userIds: number[],
   signal?: AbortSignal,
@@ -1350,7 +1449,7 @@ const loadUsersSecondaryData = async (
 ) => {
   if (userIds.length === 0) return
 
-  const tasks: Promise<void>[] = []
+  const tasks: Promise<void>[] = [loadOwnerMap(userIds, signal, expectedSeq)]
 
   if (hasVisibleUsageColumn.value) {
     tasks.push(
@@ -1601,6 +1700,7 @@ const loadUsers = async () => {
     usageStats.value = {}
     userAttributeValues.value = {}
     platformQuotaStats.value = {}
+    ownerMap.value = {}
 
     // Defer heavy secondary data so table can render first.
     if (response.items.length > 0) {

@@ -4,10 +4,12 @@ package domain
 const (
 	StatusActive   = "active"
 	StatusDisabled = "disabled"
-	StatusError    = "error"
-	StatusUnused   = "unused"
-	StatusUsed     = "used"
-	StatusExpired  = "expired"
+	// StatusPendingReview 注册待审核用户：只能登录和查看审核状态。
+	StatusPendingReview = "pending_review"
+	StatusError         = "error"
+	StatusUnused        = "unused"
+	StatusUsed          = "used"
+	StatusExpired       = "expired"
 )
 
 // Role constants
