@@ -536,3 +536,54 @@ describe('PaymentResultView', () => {
     expect(wrapper.text()).not.toContain('payment.methods.alipay_direct')
   })
 })
+
+describe('PaymentResultView balance-paid orders', () => {
+  const balanceOrder = (status: string) => ({ ...orderFactory(status), payment_type: 'balance', order_type: 'subscription', currency: 'HKD' })
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    routeState.query = { order_id: '42', out_trade_no: 'sub2_20260420abcd1234', payment_type: 'balance' }
+    pollOrderStatus.mockReset()
+    verifyOrder.mockReset().mockRejectedValue(new Error('no'))
+    verifyOrderPublic.mockReset().mockRejectedValue(new Error('no'))
+    refreshUser.mockReset().mockResolvedValue(undefined)
+    window.localStorage.clear()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows success for a completed order', async () => {
+    pollOrderStatus.mockResolvedValue(balanceOrder('COMPLETED'))
+    const wrapper = mount(PaymentResultView, { global: { stubs: { OrderStatusBadge: true } } })
+    await flushPromises()
+    expect(wrapper.get('h2').text()).toBe('payment.result.success')
+  })
+
+  it.each(['PAID', 'RECHARGING', 'FAILED'])('shows processing, never failure, for %s and keeps polling', async (status) => {
+    pollOrderStatus.mockResolvedValueOnce(balanceOrder(status)).mockResolvedValue(balanceOrder('COMPLETED'))
+    const wrapper = mount(PaymentResultView, { global: { stubs: { OrderStatusBadge: true } } })
+    await flushPromises()
+    expect(wrapper.get('h2').text()).toBe('payment.result.activating')
+    expect(wrapper.text()).toContain('payment.result.balanceActivatingHint')
+    expect(wrapper.text()).not.toContain('payment.result.failed')
+    expect(wrapper.findComponent({ name: 'OrderStatusBadge' }).props('status')).not.toBe('FAILED')
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    expect(wrapper.get('h2').text()).toBe('payment.result.success')
+  })
+
+  it('does not report failure when the order cannot be loaded', async () => {
+    pollOrderStatus.mockResolvedValue(null)
+    const wrapper = mount(PaymentResultView, { global: { stubs: { OrderStatusBadge: true } } })
+    await flushPromises()
+    expect(wrapper.get('h2').text()).toBe('payment.result.activating')
+  })
+
+  it('shows the refund status instead of a payment failure', async () => {
+    pollOrderStatus.mockResolvedValue(balanceOrder('REFUNDED'))
+    const wrapper = mount(PaymentResultView, { global: { stubs: { OrderStatusBadge: true } } })
+    await flushPromises()
+    expect(wrapper.get('h2').text()).toBe('payment.status.refunded')
+  })
+})

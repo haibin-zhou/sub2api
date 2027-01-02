@@ -27,6 +27,14 @@ export function statusBadgeClass(status: string): string {
   return STATUS_BADGE_MAP[status] || 'badge-secondary'
 }
 
+/**
+ * 用户看到的订单状态：余额订单失败只表示开通未完成（款已扣，系统会自动重试），
+ * 显示「已支付」，避免用户以为没付成又买一次。管理员仍看原始状态。
+ */
+export function customerOrderStatus<T extends string>(status: T, paymentType: string | undefined): T | 'PAID' {
+  return paymentType === 'balance' && status === 'FAILED' ? 'PAID' : status
+}
+
 export function canRefund(status: string): boolean {
   return REFUNDABLE_STATUSES.includes(status)
 }

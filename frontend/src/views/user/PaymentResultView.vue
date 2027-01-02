@@ -29,7 +29,7 @@
             {{ statusTitle }}
           </h2>
           <p v-if="isPending" class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-            {{ t('payment.result.processingHint') }}
+            {{ t(isBalancePayment ? 'payment.result.balanceActivatingHint' : 'payment.result.processingHint') }}
           </p>
         </div>
         <!-- Order Info -->
@@ -57,11 +57,11 @@
             </div>
             <div v-if="hasAmountFields(order) && orderBonusAmount(order) > 0" class="flex justify-between">
               <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.bonusAmount') }}</span>
-              <span class="font-medium text-amber-600 dark:text-amber-400">+${{ orderBonusAmount(order).toFixed(2) }}</span>
+              <span class="font-medium text-amber-600 dark:text-amber-400">+{{ formatBalanceAmount(orderBonusAmount(order)) }}</span>
             </div>
             <div v-if="hasAmountFields(order) && (order.amount !== order.pay_amount || orderBonusAmount(order) > 0)" class="flex justify-between">
               <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.creditedAmount') }}</span>
-              <span class="font-medium text-gray-900 dark:text-white">{{ order.order_type === 'balance' ? '$' + order.amount.toFixed(2) : formatGatewayAmount(order.amount) }}</span>
+              <span class="font-medium text-gray-900 dark:text-white">{{ order.order_type === 'balance' ? formatBalanceAmount(order.amount) : formatGatewayAmount(order.amount) }}</span>
             </div>
             <div v-if="hasPaymentType(order)" class="flex justify-between">
               <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.paymentMethod') }}</span>
@@ -117,6 +117,8 @@ import type { PublicOrderVerifyResult } from '@/api/payment'
 import type { OrderStatus, PaymentOrder } from '@/types/payment'
 import { formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
 import { normalizePaymentMethodForDisplay, paymentMethodI18nKey } from './paymentUx'
+import { BALANCE_PAYMENT_METHOD } from './balancePayment'
+import { useBalanceCurrency } from '@/composables/useBalanceCurrency'
 
 const i18n = useI18n()
 const { t } = i18n
@@ -124,6 +126,7 @@ const route = useRoute()
 const router = useRouter()
 const paymentStore = usePaymentStore()
 const authStore = useAuthStore()
+const { formatBalanceAmount } = useBalanceCurrency()
 
 type ResolvedOrder = PaymentOrder | PublicOrderVerifyResult
 
@@ -173,20 +176,36 @@ const localeCode = computed(() => {
   return undefined
 })
 
+// 余额支付：下单即扣款。除 COMPLETED 外都不能说「支付失败」，否则用户会再付一次
+const isBalancePayment = computed(() => {
+  if (order.value && hasPaymentType(order.value)) return order.value.payment_type === BALANCE_PAYMENT_METHOD
+  return readRouteQueryString('payment_type') === BALANCE_PAYMENT_METHOD
+})
+// 已扣款、服务端仍在重试开通的状态
+const BALANCE_ACTIVATING_STATUSES = new Set(['', 'PAID', 'RECHARGING', 'FAILED'])
+
 const isSuccess = computed(() => {
+  if (isBalancePayment.value) return normalizeOrderStatus(order.value?.status) === 'COMPLETED'
   return isSuccessStatus(order.value?.status)
 })
 
-const isPending = computed(() => {
-  return isPendingStatus(order.value?.status)
-})
+const isPending = computed(() => isAwaitingStatus(order.value?.status))
+
+function isAwaitingStatus(status: string | null | undefined): boolean {
+  if (isBalancePayment.value && BALANCE_ACTIVATING_STATUSES.has(normalizeOrderStatus(status))) return true
+  return isPendingStatus(status)
+}
 
 const statusTitle = computed(() => {
   if (isSuccess.value) {
     return t('payment.result.success')
   }
   if (isPending.value) {
-    return t('payment.result.processing')
+    return t(isBalancePayment.value ? 'payment.result.activating' : 'payment.result.processing')
+  }
+  if (isBalancePayment.value) {
+    const status = normalizeOrderStatus(order.value?.status)
+    return t(`payment.status.${status.toLowerCase()}`)
   }
   return t('payment.result.failed')
 })
@@ -244,7 +263,9 @@ function normalizeOrderStatus(status: string | null | undefined): string {
 }
 
 function displayOrderStatus(status: string): OrderStatus {
-  return normalizeOrderStatus(status) as OrderStatus
+  const normalized = normalizeOrderStatus(status)
+  if (isBalancePayment.value && normalized === 'FAILED') return 'PAID'
+  return normalized as OrderStatus
 }
 
 function isSuccessStatus(status: string | null | undefined): boolean {
@@ -340,7 +361,7 @@ function clearRecoverySnapshot(): void {
 
 function clearRecoverySnapshotForTerminalStatus(status: string | null | undefined): void {
   if (!status) return
-  if (!isPendingStatus(status)) {
+  if (!isAwaitingStatus(status)) {
     clearRecoverySnapshot()
   }
 }
@@ -359,7 +380,7 @@ function scheduleStatusRefresh(refreshOrder: (() => Promise<ResolvedOrder | null
       clearRecoverySnapshotForTerminalStatus(refreshedOrder.status)
     }
 
-    if (isPendingStatus(order.value?.status)) {
+    if (isPending.value) {
       scheduleStatusRefresh(refreshOrder)
     }
   }, STATUS_REFRESH_INTERVAL_MS)
@@ -457,7 +478,7 @@ onMounted(async () => {
     return null
   }
 
-  if (isPendingStatus(order.value?.status)) {
+  if (isPending.value) {
     scheduleStatusRefresh(refreshOrder)
   } else if (order.value) {
     clearRecoverySnapshotForTerminalStatus(order.value.status)

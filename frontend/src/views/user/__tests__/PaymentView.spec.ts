@@ -5,6 +5,8 @@ import { saveWechatResumeCoupons, takeWechatResumeCoupons, WECHAT_RESUME_COUPONS
 import { PAYMENT_RECOVERY_STORAGE_KEY } from '@/components/payment/paymentFlow'
 import { formatPaymentAmount } from '@/components/payment/currency'
 import AmountInput from '@/components/payment/AmountInput.vue'
+import PaymentMethodSelector, { type PaymentMethodOption } from '@/components/payment/PaymentMethodSelector.vue'
+import PaymentStatusPanel from '@/components/payment/PaymentStatusPanel.vue'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
 import GoreachPlanCard from '@/components/payment/GoreachPlanCard.vue'
 import en from '@/i18n/locales/en'
@@ -31,6 +33,7 @@ const cancelOrder = vi.hoisted(() => vi.fn())
 const listAvailableCoupons = vi.hoisted(() => vi.fn().mockResolvedValue({ items: [], max_coupons_per_order: 3 }))
 const bridgeInvoke = vi.hoisted(() => vi.fn())
 const translate = vi.hoisted(() => vi.fn((key: string) => key))
+const authState = vi.hoisted(() => ({ balance: 0 }))
 // Public settings live in a reactive holder so tests can flip feature flags after mount
 // and exercise the watchers that react to them.
 const appStoreState = vi.hoisted(() => ({
@@ -64,7 +67,9 @@ vi.mock('@/stores/auth', () => ({
   useAuthStore: () => ({
     user: {
       username: 'demo-user',
-      balance: 0,
+      get balance() {
+        return authState.balance
+      },
     },
     refreshUser,
   }),
@@ -103,6 +108,11 @@ vi.mock('@/stores', async () => {
       },
     }),
   }
+})
+
+vi.mock('@/stores/app', async () => {
+  const { useAppStore } = await import('@/stores')
+  return { useAppStore }
 })
 
 vi.mock('@/api/payment', () => ({
@@ -1343,5 +1353,248 @@ describe('PaymentView subscription coupons (quote-driven)', () => {
     await payButton(wrapper).trigger('click')
     await flushPromises()
     expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ plan_id: 1, renew_subscription_id: 101, coupon_ids: [11, 12, 13] }))
+  })
+})
+
+describe('PaymentView balance payment for subscriptions', () => {
+  const HK_METHOD = { currency: 'HKD' }
+
+  async function mountBalance(balance: number, options: Parameters<typeof checkoutInfoWithPlansFixture>[0] = {}) {
+    authState.balance = balance
+    window.sessionStorage.clear()
+    translate.mockClear()
+    return mountSubscriptionConfirm({
+      method: HK_METHOD,
+      plan: { price: 350 },
+      ...options,
+      checkout: { balance_currency: 'HKD', recharge_fee_rate: 2.5, ...options.checkout },
+    })
+  }
+  type Wrapper = Awaited<ReturnType<typeof mountBalance>>
+
+  const selector = (wrapper: Wrapper) => wrapper.findComponent(PaymentMethodSelector)
+  const methods = (wrapper: Wrapper) => selector(wrapper).props('methods') as PaymentMethodOption[]
+  const balanceOption = (wrapper: Wrapper) => methods(wrapper).find((m) => m.type === 'balance')
+  const submitButton = (wrapper: Wrapper) => wrapper.findAll('button').find((b) => b.classes().includes('w-full') && !b.classes().includes('btn-secondary'))!
+  async function choose(wrapper: Wrapper, type: string) {
+    selector(wrapper).vm.$emit('select', type)
+    await flushPromises()
+  }
+  async function submit(wrapper: Wrapper) {
+    await submitButton(wrapper).trigger('click')
+    await flushPromises()
+  }
+  const completed = { order_id: 900, out_trade_no: 'sub2_bal_900', amount: 350, pay_amount: 350, fee_rate: 0, currency: 'HKD', payment_type: 'balance', status: 'COMPLETED', expires_at: '2099-01-01T00:00:00Z' }
+  const keyOfCall = (index: number) => (createOrder.mock.calls[index][1] as { idempotencyKey: string }).idempotencyKey
+
+  afterEach(() => {
+    authState.balance = 0
+    listAvailableCoupons.mockReset().mockResolvedValue({ items: [], max_coupons_per_order: 3 })
+  })
+
+  it('hides the option at zero balance and when the backend sends no balance currency', async () => {
+    expect(balanceOption(await mountBalance(0))).toBeUndefined()
+    expect(balanceOption(await mountBalance(1000, { checkout: { balance_currency: undefined } }))).toBeUndefined()
+  })
+
+  it('offers it without preselecting it', async () => {
+    const wrapper = await mountBalance(1000)
+    expect(balanceOption(wrapper)).toMatchObject({ available: true, fee_rate: 0 })
+    expect(selector(wrapper).props('selected')).toBe('wxpay')
+  })
+
+  it('disables the option and explains when the balance is not enough', async () => {
+    const wrapper = await mountBalance(100)
+    expect(balanceOption(wrapper)).toMatchObject({ available: false })
+    expect(wrapper.get('[data-testid="balance-not-enough"]').text()).toContain('payment.balancePay.notEnough')
+    expect(translate).toHaveBeenCalledWith('payment.balancePay.notEnough', { balance: formatPaymentAmount(100, 'HKD') })
+  })
+
+  it('compares the balance with the price without fee and ignores gateway limits', async () => {
+    const wrapper = await mountBalance(350, { method: { ...HK_METHOD, single_min: 10, single_max: 20 } })
+    expect(balanceOption(wrapper)).toMatchObject({ available: true })
+    await choose(wrapper, 'balance')
+    expect(submitButton(wrapper).attributes('disabled')).toBeUndefined()
+  })
+
+  it('shows balance before and after, no fee, and the balance submit label', async () => {
+    const wrapper = await mountBalance(1000)
+    expect(wrapper.text()).toContain('payment.fee')
+    await choose(wrapper, 'balance')
+    expect(wrapper.text()).not.toContain('payment.fee')
+    const info = wrapper.get('[data-testid="balance-summary"]').text()
+    expect(info).toContain(formatPaymentAmount(1000, 'HKD'))
+    expect(info).toContain(formatPaymentAmount(650, 'HKD'))
+    expect(submitButton(wrapper).text()).toBe('payment.balancePay.submit')
+    expect(translate).toHaveBeenCalledWith('payment.balancePay.submit', { amount: formatPaymentAmount(350, 'HKD') })
+  })
+
+  it('submits with an idempotency key, refreshes and goes to the result page', async () => {
+    const wrapper = await mountBalance(1000)
+    createOrder.mockResolvedValue(completed)
+    await choose(wrapper, 'balance')
+    getCheckoutInfo.mockClear()
+    await submit(wrapper)
+
+    expect(createOrder).toHaveBeenCalledTimes(1)
+    expect(createOrder.mock.calls[0][0]).toMatchObject({ amount: 350, payment_type: 'balance', order_type: 'subscription', plan_id: 7 })
+    expect(keyOfCall(0)).toMatch(/\S{16,}/)
+    expect(routerPush).toHaveBeenCalledWith({ path: '/payment/result', query: { order_id: '900', out_trade_no: 'sub2_bal_900', payment_type: 'balance' } })
+    expect(refreshUser).toHaveBeenCalled()
+    expect(fetchActiveSubscriptions).toHaveBeenCalledWith(true)
+    expect(getCheckoutInfo).toHaveBeenCalled()
+    expect(window.localStorage.getItem(PAYMENT_RECOVERY_STORAGE_KEY)).toBeNull()
+    expect(wrapper.findComponent(PaymentStatusPanel).exists()).toBe(false)
+  })
+
+  it('ignores a second click while the first is in flight', async () => {
+    const wrapper = await mountBalance(1000)
+    createOrder.mockReturnValue(new Promise(() => {}))
+    await choose(wrapper, 'balance')
+    submitButton(wrapper).element.click()
+    submitButton(wrapper).element.click()
+    await flushPromises()
+    expect(createOrder).toHaveBeenCalledTimes(1)
+  })
+
+  describe('when the answer is unknown', () => {
+    afterEach(() => { vi.useRealTimers() })
+
+    async function mountReadyToPay() {
+      const wrapper = await mountBalance(1000)
+      await choose(wrapper, 'balance')
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      return wrapper
+    }
+
+    async function submitThroughRetries(wrapper: Wrapper) {
+      await submit(wrapper)
+      for (let i = 0; i < 2; i++) {
+        await vi.advanceTimersByTimeAsync(2000)
+        await flushPromises()
+      }
+    }
+    const networkError = { status: 0, code: 'ERR_NETWORK', message: 'Network error' }
+
+    it('retries by itself with the same key and finishes without showing an error', async () => {
+      const wrapper = await mountReadyToPay()
+      createOrder
+        .mockRejectedValueOnce(networkError)
+        .mockRejectedValueOnce({ status: 409, reason: 'IDEMPOTENCY_IN_PROGRESS', message: 'busy' })
+        .mockResolvedValue(completed)
+      await submit(wrapper)
+      expect(createOrder).toHaveBeenCalledTimes(1)
+      expect(submitButton(wrapper).attributes('disabled')).toBeDefined()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(createOrder).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(2000)
+      await flushPromises()
+      expect(createOrder).toHaveBeenCalledTimes(3)
+      expect(new Set([0, 1, 2].map(keyOfCall)).size).toBe(1)
+      expect(routerPush).toHaveBeenCalledWith(expect.objectContaining({ path: '/payment/result' }))
+      expect(showError).not.toHaveBeenCalled()
+    })
+
+    it('gives up after two retries, and a manual retry still uses the same key', async () => {
+      const wrapper = await mountReadyToPay()
+      createOrder.mockRejectedValue({ status: 503, message: 'unavailable' })
+      await submitThroughRetries(wrapper)
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(createOrder).toHaveBeenCalledTimes(3)
+      expect(showError).toHaveBeenCalledWith('payment.balancePay.unknownResult')
+      await submitThroughRetries(wrapper)
+      expect(createOrder).toHaveBeenCalledTimes(6)
+      expect(new Set([0, 1, 2, 3, 4, 5].map(keyOfCall)).size).toBe(1)
+    })
+
+    it('does not retry a definite rejection and uses a new key afterwards', async () => {
+      const wrapper = await mountReadyToPay()
+      createOrder
+        .mockRejectedValueOnce({ status: 400, reason: 'BALANCE_PAYMENT_UNSUPPORTED', message: 'no' })
+        .mockResolvedValue(completed)
+      await submitThroughRetries(wrapper)
+      expect(createOrder).toHaveBeenCalledTimes(1)
+      await submit(wrapper)
+      expect(keyOfCall(1)).not.toBe(keyOfCall(0))
+    })
+
+    it('uses a new key for another plan', async () => {
+      const wrapper = await mountReadyToPay()
+      createOrder.mockRejectedValue(networkError)
+      await submitThroughRetries(wrapper)
+      const plans = checkoutInfoWithPlansFixture().data.plans
+      await wrapper.findAll('button').find((b) => b.text() === 'common.cancel')!.trigger('click')
+      await flushPromises()
+      wrapper.findComponent(SubscriptionPlanCard).vm.$emit('select', { ...plans[0], id: 8, price: 500 })
+      await flushPromises()
+      await choose(wrapper, 'balance')
+      createOrder.mockResolvedValue(completed)
+      await submit(wrapper)
+      expect(createOrder.mock.calls[3][0]).toMatchObject({ plan_id: 8 })
+      expect(keyOfCall(3)).not.toBe(keyOfCall(0))
+    })
+  })
+
+  it('refreshes the balance after BALANCE_NOT_ENOUGH', async () => {
+    const wrapper = await mountBalance(1000)
+    await choose(wrapper, 'balance')
+    createOrder.mockRejectedValue({ status: 400, reason: 'BALANCE_NOT_ENOUGH', message: 'no', metadata: { balance: '12', required: '350', currency: 'HKD' } })
+    await submit(wrapper)
+    expect(refreshUser).toHaveBeenCalled()
+    expect(translate).toHaveBeenCalledWith('payment.balancePay.notEnoughDetail', { balance: formatPaymentAmount(12, 'HKD'), required: formatPaymentAmount(350, 'HKD') })
+    expect(showError).toHaveBeenCalled()
+    expect(routerPush).not.toHaveBeenCalled()
+  })
+
+  it('uses the server quote after coupons with payment_type balance', async () => {
+    listAvailableCoupons.mockResolvedValue({ items: [{ id: 5, face_usd: 15, expires_at: '2099-01-01T00:00:00Z' }], max_coupons_per_order: 3 })
+    quoteSubscription.mockReset().mockImplementation(async ({ payment_type }: { payment_type: string }) => ({
+      data: {
+        currency: 'HKD', plan_price: 350, original_amount: 350, discount_amount: 117,
+        fee_amount: payment_type === 'balance' ? 0 : 5.83, pay_amount: payment_type === 'balance' ? 233 : 238.83,
+        coupons_applied: [5], max_coupons: 3, coupon_face_usd: 15,
+      },
+    }))
+    const wrapper = await mountBalance(233)
+    await new Promise((r) => setTimeout(r, 250))
+    await flushPromises()
+    expect(balanceOption(wrapper)).toMatchObject({ available: true })
+    await choose(wrapper, 'balance')
+    await new Promise((r) => setTimeout(r, 250))
+    await flushPromises()
+    expect(quoteSubscription).toHaveBeenLastCalledWith({ plan_id: 7, payment_type: 'balance', coupon_ids: [5] })
+    expect(wrapper.find('[data-testid="quote-fee"]').exists()).toBe(false)
+    createOrder.mockResolvedValue(completed)
+    await submit(wrapper)
+    expect(createOrder.mock.calls[0][0]).toMatchObject({ payment_type: 'balance', coupon_ids: [5] })
+  })
+
+  it('does not leak into the recharge tab and falls back to a gateway on leaving', async () => {
+    const wrapper = await mountBalance(1000, { method: { ...HK_METHOD, single_min: 10, single_max: 500 }, checkout: { balance_disabled: false } })
+    await choose(wrapper, 'balance')
+    await wrapper.findAll('button').find((b) => b.text() === 'common.cancel')!.trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button').find((b) => b.text() === 'payment.tabTopUp')!.trigger('click')
+    await flushPromises()
+    expect(methods(wrapper).map((m) => m.type)).toEqual(['wxpay'])
+    expect(selector(wrapper).props('selected')).toBe('wxpay')
+    const input = wrapper.getComponent(AmountInput)
+    expect([input.props('min'), input.props('max')]).toEqual([10, 500])
+  })
+
+  it('is usable, but not preselected, when there is no gateway method', async () => {
+    const empty = await mountBalance(1000, { checkout: { methods: {} } })
+    // 该 fixture 会补回 wxpay，直接覆盖整个 methods
+    getCheckoutInfo.mockResolvedValue({ data: { ...checkoutInfoWithPlansFixture({ checkout: { balance_currency: 'HKD', recharge_fee_rate: 2.5 }, plan: { price: 350 } }).data, methods: {} } })
+    empty.unmount()
+    const wrapper = shallowMount(PaymentView, { global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Teleport: true, Transition: false } } })
+    await flushPromises()
+    await flushPromises()
+    expect(methods(wrapper).map((m) => m.type)).toEqual(['balance'])
+    expect(selector(wrapper).props('selected')).toBe('')
+    expect(wrapper.text()).not.toContain('payment.fee')
+    expect(submitButton(wrapper).attributes('disabled')).toBeDefined()
+    await choose(wrapper, 'balance')
+    expect(submitButton(wrapper).attributes('disabled')).toBeUndefined()
   })
 })

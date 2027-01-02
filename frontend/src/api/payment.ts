@@ -71,8 +71,10 @@ export const paymentAPI = {
   },
 
   /** Create a new payment order */
-  createOrder(data: CreateOrderRequest) {
-    return apiClient.post<CreateOrderResult>('/payment/orders', data)
+  createOrder(data: CreateOrderRequest, options: { idempotencyKey?: string } = {}) {
+    return apiClient.post<CreateOrderResult>('/payment/orders', data, options.idempotencyKey
+      ? { headers: { 'Idempotency-Key': options.idempotencyKey } }
+      : undefined)
   },
 
   /** Get current user's orders */

@@ -147,6 +147,7 @@ import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { statusBadgeClass, canRefund, formatOrderDateTime, showCreditedAmountLine } from '@/components/payment/orderUtils'
 import { currencySymbol } from '@/components/payment/currency'
+import { useBalanceCurrency } from '@/composables/useBalanceCurrency'
 
 const { t } = useI18n()
 
@@ -171,7 +172,7 @@ const emit = defineEmits<{
 
 const searchQuery = ref('')
 const filters = reactive({ status: '', payment_type: '', order_type: '' })
-const creditedAmountSymbol = currencySymbol('USD')
+const { balanceSymbol: creditedAmountSymbol } = useBalanceCurrency()
 
 function paymentAmountSymbol(order: PaymentOrder): string {
   return currencySymbol(order.currency)
@@ -223,6 +224,7 @@ const paymentTypeFilterOptions = computed(() => [
   { value: 'wxpay', label: t('payment.methods.wxpay') },
   { value: 'stripe', label: t('payment.methods.stripe') },
   { value: 'airwallex', label: t('payment.methods.airwallex') },
+  { value: 'balance', label: t('payment.methods.balance') },
 ])
 
 const orderTypeFilterOptions = computed(() => [

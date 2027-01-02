@@ -106,6 +106,15 @@ func (s *PaymentOrderExpiryService) runOnce() {
 		slog.Info("[PaymentOrderExpiry] reconciled paid orders", "count", recovered)
 	}
 
+	retryCtx, cancel := context.WithTimeout(context.Background(), expiryCheckTimeout)
+	activated, err := s.paymentSvc.RetryPaidBalanceOrders(retryCtx)
+	cancel()
+	if err != nil {
+		slog.Error("[PaymentOrderExpiry] failed to retry balance-paid orders", "error", err)
+	} else if activated > 0 {
+		slog.Info("[PaymentOrderExpiry] activated balance-paid orders", "count", activated)
+	}
+
 	expireCtx, cancel := context.WithTimeout(context.Background(), expiryCheckTimeout)
 	defer cancel()
 	expired, err := s.paymentSvc.ExpireTimedOutOrders(expireCtx)

@@ -32,8 +32,8 @@
     <template #cell-payment_type="{ value }">
       <span class="text-sm text-gray-700 dark:text-gray-300">{{ t('payment.methods.' + value, value) }}</span>
     </template>
-    <template #cell-status="{ value }">
-      <OrderStatusBadge :status="value" />
+    <template #cell-status="{ value, row }">
+      <OrderStatusBadge :status="showUser ? value : customerOrderStatus(value, row.payment_type)" />
     </template>
     <template #cell-created_at="{ value }">
       <span class="text-xs text-gray-500 dark:text-gray-400">{{ formatDate(value) }}</span>
@@ -52,7 +52,8 @@ import type { Column } from '@/components/common/types'
 import DataTable from '@/components/common/DataTable.vue'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import { currencySymbol } from '@/components/payment/currency'
-import { orderCouponDiscount, showCreditedAmountLine } from '@/components/payment/orderUtils'
+import { useBalanceCurrency } from '@/composables/useBalanceCurrency'
+import { customerOrderStatus, orderCouponDiscount, showCreditedAmountLine } from '@/components/payment/orderUtils'
 
 const { t } = useI18n()
 
@@ -64,7 +65,7 @@ const props = defineProps<{
 
 function formatDate(dateStr: string) { return new Date(dateStr).toLocaleString() }
 
-const creditedAmountSymbol = currencySymbol('USD')
+const { balanceSymbol: creditedAmountSymbol } = useBalanceCurrency()
 
 function paymentAmountSymbol(order: PaymentOrder): string {
   return currencySymbol(order.currency)

@@ -79,6 +79,7 @@ describe('admin order currency display', () => {
         show: true,
         order: orderFactory({
           currency: 'USD',
+          order_type: 'balance',
           status: 'PARTIALLY_REFUNDED',
           refund_amount: 20,
         }),

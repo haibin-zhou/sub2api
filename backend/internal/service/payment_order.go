@@ -36,6 +36,20 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 	if !cfg.Enabled {
 		return nil, infraerrors.Forbidden("PAYMENT_DISABLED", "payment system is disabled")
 	}
+	payByBalance := req.PaymentType == payment.TypeBalance
+	if payByBalance {
+		if strings.TrimSpace(req.IdempotencyKey) == "" {
+			return nil, infraerrors.BadRequest("IDEMPOTENCY_KEY_REQUIRED", "idempotency key is required for balance payment")
+		}
+		// 重复提交先认出原订单：此时券已占用、余额已扣，再走校验只会误报失败。
+		existing, err := s.findBalancePaidOrder(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		if existing != nil {
+			return s.activateBalancePaidOrder(ctx, existing), nil
+		}
+	}
 	plan, err := s.validateOrderInput(ctx, req, cfg)
 	if err != nil {
 		return nil, err
@@ -47,8 +61,10 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 		}
 		req.subscriptionGroupID = targetGroupID
 	}
-	if err := s.checkCancelRateLimit(ctx, req.UserID, cfg); err != nil {
-		return nil, err
+	if !payByBalance {
+		if err := s.checkCancelRateLimit(ctx, req.UserID, cfg); err != nil {
+			return nil, err
+		}
 	}
 	user, err := s.userRepo.GetByID(ctx, req.UserID)
 	if err != nil {
@@ -67,6 +83,9 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 	feeRate, limitAmount, orderAmount, bonusAmount := pr.feeRate, pr.limitAmount, pr.orderAmount, pr.bonusAmount
 	payAmountStr, payAmount, couponQuote, sel := pr.payAmountStr, pr.payAmount, pr.couponQuote, pr.sel
 	req.couponQuote = couponQuote
+	if payByBalance {
+		return s.payOrderWithBalance(ctx, req, user, plan, cfg, pr)
+	}
 	oauthResp, err := s.maybeBuildWeChatOAuthRequiredResponseForSelection(ctx, req, limitAmount, payAmount, feeRate, sel)
 	if err != nil {
 		return nil, err
@@ -109,7 +128,15 @@ func (s *PaymentService) priceOrderRequest(ctx context.Context, req CreateOrderR
 	var err error
 	feeRate := cfg.RechargeFeeRate
 	methodCurrency := payment.DefaultPaymentCurrency
-	if s.configService != nil {
+	payByBalance := req.PaymentType == payment.TypeBalance
+	if payByBalance {
+		// 手续费是支付渠道的成本，余额支付不收。
+		feeRate = 0
+		methodCurrency, err = s.configService.BalanceCurrency(ctx)
+		if err != nil {
+			return nil, err
+		}
+	} else if s.configService != nil {
 		methodCurrency, err = s.configService.ValidateMethodCurrencyConsistency(ctx, req.PaymentType)
 		if err != nil {
 			return nil, err
@@ -136,6 +163,17 @@ func (s *PaymentService) priceOrderRequest(ctx context.Context, req CreateOrderR
 	if err != nil {
 		return nil, err
 	}
+	if payByBalance {
+		payAmountStr, payAmount, couponQuote, err = priceCreateOrderFinal(limitAmount, feeRate, methodCurrency, methodCurrency, req.OrderType, cfg.SubscriptionUSDToCNYRate, couponSel, payAmountStr, payAmount, couponQuote)
+		if err != nil {
+			return nil, err
+		}
+		if err := validateCreateOrderAmountCurrency(payAmount, methodCurrency); err != nil {
+			return nil, err
+		}
+		return &createOrderPricing{feeRate: feeRate, methodCurrency: methodCurrency, currency: methodCurrency,
+			orderAmount: orderAmount, limitAmount: limitAmount, payAmountStr: payAmountStr, payAmount: payAmount, couponQuote: couponQuote}, nil
+	}
 	sel, err := s.selectCreateOrderInstance(ctx, req, cfg, payAmount)
 	if err != nil {
 		return nil, err
@@ -160,6 +198,9 @@ func (s *PaymentService) priceOrderRequest(ctx context.Context, req CreateOrderR
 }
 
 func (s *PaymentService) validateOrderInput(ctx context.Context, req CreateOrderRequest, cfg *PaymentConfig) (*dbent.SubscriptionPlan, error) {
+	if req.PaymentType == payment.TypeBalance && req.OrderType != payment.OrderTypeSubscription {
+		return nil, infraerrors.BadRequest("BALANCE_PAYMENT_UNSUPPORTED", "balance can only pay for subscriptions")
+	}
 	// 订单类型必须走白名单：未知类型会跳过充值开关与倍率计算，履约时却仍按余额到账。
 	switch req.OrderType {
 	case payment.OrderTypeBalance:
@@ -205,22 +246,29 @@ func (s *PaymentService) createOrderInTx(ctx context.Context, req CreateOrderReq
 		return nil, fmt.Errorf("begin transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := s.checkPendingLimit(ctx, tx, req.UserID, cfg.MaxPendingOrders); err != nil {
-		return nil, err
-	}
-	if err := s.checkDailyLimit(ctx, tx, req.UserID, limitAmount, cfg.DailyLimit); err != nil {
-		return nil, err
+	payByBalance := req.PaymentType == payment.TypeBalance
+	// 待支付上限与每日限额约束的是渠道收款，余额支付既不产生待支付订单也没有新入金。
+	if !payByBalance {
+		if err := s.checkPendingLimit(ctx, tx, req.UserID, cfg.MaxPendingOrders); err != nil {
+			return nil, err
+		}
+		if err := s.checkDailyLimit(ctx, tx, req.UserID, limitAmount, cfg.DailyLimit); err != nil {
+			return nil, err
+		}
 	}
 	tm := cfg.OrderTimeoutMin
 	if tm <= 0 {
 		tm = defaultOrderTimeoutMin
 	}
 	exp := time.Now().Add(time.Duration(tm) * time.Minute)
-	outTradeNo, err := s.allocateOutTradeNo(ctx, tx)
-	if err != nil {
+	providerSnapshot := buildPaymentOrderProviderSnapshot(sel, req)
+	var outTradeNo string
+	if payByBalance {
+		outTradeNo = balancePayOutTradeNo(req.UserID, req.IdempotencyKey)
+		providerSnapshot = map[string]any{"schema_version": 2, "currency": req.balanceCurrency}
+	} else if outTradeNo, err = s.allocateOutTradeNo(ctx, tx); err != nil {
 		return nil, err
 	}
-	providerSnapshot := buildPaymentOrderProviderSnapshot(sel, req)
 	selectedInstanceID := ""
 	selectedProviderKey := ""
 	if sel != nil {
@@ -245,6 +293,9 @@ func (s *PaymentService) createOrderInTx(ctx context.Context, req CreateOrderReq
 		SetExpiresAt(exp).
 		SetClientIP(req.ClientIP).
 		SetSrcHost(req.SrcHost)
+	if payByBalance {
+		b.SetStatus(OrderStatusPaid).SetPaidAt(time.Now())
+	}
 	if req.SrcURL != "" {
 		b.SetSrcURL(req.SrcURL)
 	}
@@ -278,6 +329,11 @@ func (s *PaymentService) createOrderInTx(ctx context.Context, req CreateOrderReq
 	}
 	if err := s.reserveOrderCoupons(ctx, tx, order, req.couponQuote); err != nil {
 		return nil, err
+	}
+	if payByBalance {
+		if err := s.chargeBalanceInTx(ctx, tx, order); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("commit order transaction: %w", err)
@@ -388,7 +444,7 @@ func (s *PaymentService) checkDailyLimit(ctx context.Context, tx *dbent.Tx, user
 		return nil
 	}
 	ts := psStartOfDayUTC(time.Now())
-	orders, err := tx.PaymentOrder.Query().Where(paymentorder.UserIDEQ(userID), paymentorder.StatusIn(OrderStatusPaid, OrderStatusRecharging, OrderStatusCompleted), paymentorder.PaidAtGTE(ts)).All(ctx)
+	orders, err := tx.PaymentOrder.Query().Where(paymentorder.UserIDEQ(userID), paymentorder.StatusIn(OrderStatusPaid, OrderStatusRecharging, OrderStatusCompleted), paymentorder.PaidAtGTE(ts), paymentorder.PaymentTypeNEQ(payment.TypeBalance)).All(ctx)
 	if err != nil {
 		return fmt.Errorf("query daily usage: %w", err)
 	}

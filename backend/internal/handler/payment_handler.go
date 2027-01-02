@@ -213,6 +213,7 @@ func (h *PaymentHandler) GetCheckoutInfo(c *gin.Context) {
 		Plans:                         planList,
 		BalanceDisabled:               cfg.BalanceDisabled,
 		BalanceRechargeMultiplier:     cfg.BalanceRechargeMultiplier,
+		BalanceCurrency:               cfg.BalanceCurrency,
 		SubscriptionUSDToCNYRate:      cfg.SubscriptionUSDToCNYRate,
 		RechargeFeeRate:               cfg.RechargeFeeRate,
 		RechargeBonusTiers:            cfg.RechargeBonusTiers,
@@ -234,6 +235,7 @@ type checkoutInfoResponse struct {
 	RenewalSeats                  []service.RenewalSeat           `json:"renewal_seats"`
 	BalanceDisabled               bool                            `json:"balance_disabled"`
 	BalanceRechargeMultiplier     float64                         `json:"balance_recharge_multiplier"`
+	BalanceCurrency               string                          `json:"balance_currency"`
 	SubscriptionUSDToCNYRate      float64                         `json:"subscription_usd_to_cny_rate"`
 	RechargeFeeRate               float64                         `json:"recharge_fee_rate"`
 	RechargeBonusTiers            []service.RechargeBonusTier     `json:"recharge_bonus_tiers"`
@@ -365,6 +367,7 @@ func (h *PaymentHandler) CreateOrder(c *gin.Context) {
 		Locale:              c.GetHeader("Accept-Language"),
 		RenewSubscriptionID: req.RenewSubscriptionID,
 		CouponIDs:           req.CouponIDs,
+		IdempotencyKey:      c.GetHeader("Idempotency-Key"),
 	})
 	if err != nil {
 		response.ErrorFrom(c, err)

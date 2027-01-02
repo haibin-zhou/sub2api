@@ -91,6 +91,10 @@ type CreateOrderRequest struct {
 	CouponIDs []int64
 	// couponQuote 按最终网关币种算出的券抵扣，由 CreateOrder 填充，建单事务内据此预占券
 	couponQuote *orderCouponQuote
+	// IdempotencyKey 余额支付必填：同一键只扣一次款，见 payment_balance.go
+	IdempotencyKey string
+	// balanceCurrency 余额支付计价所用币种，由 CreateOrder 填充并写入订单
+	balanceCurrency string
 }
 
 type CreateOrderResponse struct {

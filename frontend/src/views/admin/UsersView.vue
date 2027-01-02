@@ -437,13 +437,13 @@
           <template #cell-balance="{ value, row }">
             <div class="flex items-center gap-2">
               <div class="group relative">
-                <span v-if="isOperator" class="font-medium text-gray-900 dark:text-white">${{ value.toFixed(2) }}</span>
+                <span v-if="isOperator" class="font-medium text-gray-900 dark:text-white">{{ formatBalanceAmount(value) }}</span>
                 <button
                   v-else
                   class="font-medium text-gray-900 underline decoration-dashed decoration-gray-300 underline-offset-4 transition-colors hover:text-primary-600 dark:text-white dark:decoration-dark-500 dark:hover:text-primary-400"
                   @click="handleBalanceHistory(row)"
                 >
-                  ${{ value.toFixed(2) }}
+                  {{ formatBalanceAmount(value) }}
                 </button>
                 <!-- Instant tooltip -->
                 <div v-if="!isOperator" class="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded bg-gray-900 px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity duration-75 group-hover:opacity-100 dark:bg-dark-600">
@@ -852,6 +852,7 @@ import { formatDateTime } from '@/utils/format'
 import Icon from '@/components/icons/Icon.vue'
 
 const { t } = useI18n()
+const { formatBalanceAmount } = useBalanceCurrency()
 import { adminAPI } from '@/api/admin'
 import { salesAdminAPI, type OwnerMapEntry } from '@/api/admin/sales'
 import { loadAdminOwners } from '@/components/sales/adapters'
@@ -886,6 +887,7 @@ import UserAllowedGroupsModal from '@/components/admin/user/UserAllowedGroupsMod
 import UserBalanceModal from '@/components/admin/user/UserBalanceModal.vue'
 import UserBalanceHistoryModal from '@/components/admin/user/UserBalanceHistoryModal.vue'
 import GroupReplaceModal from '@/components/admin/user/GroupReplaceModal.vue'
+import { useBalanceCurrency } from '@/composables/useBalanceCurrency'
 
 const appStore = useAppStore()
 const authStore = useAuthStore()

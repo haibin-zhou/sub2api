@@ -765,7 +765,8 @@ func (s *PaymentService) applyAffiliateRebateForOrder(ctx context.Context, o *db
 	if o == nil || baseAmount <= 0 {
 		return nil
 	}
-	if s.affiliateService == nil {
+	// 余额入账时已按充值规则返利，用余额消费不再返一次。
+	if s.affiliateService == nil || isBalancePaidOrder(o) {
 		return nil
 	}
 

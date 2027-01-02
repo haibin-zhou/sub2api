@@ -39,6 +39,8 @@ export interface PaymentConfig {
   max_pending_orders: number
   order_timeout_minutes: number
   balance_disabled: boolean
+  /** 余额币种（与网关充值同币种，如 HKD）；老后端不返回 */
+  balance_currency?: string
   balance_recharge_multiplier: number
   subscription_usd_to_cny_rate: number
   enabled_payment_types: PaymentType[]
@@ -89,6 +91,8 @@ export interface CheckoutInfoResponse {
   plans: SubscriptionPlan[]
   renewal_seats?: RenewalSeat[]
   balance_disabled: boolean
+  /** 余额币种（与网关充值同币种，如 HKD）；老后端不返回 */
+  balance_currency?: string
   balance_recharge_multiplier: number
   /** Subscription CNY conversion rate (1 USD = X CNY); 0 = disabled, plan price is charged as-is */
   subscription_usd_to_cny_rate: number

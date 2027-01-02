@@ -21,6 +21,8 @@ const (
 	TypeLink         PaymentType = "link"
 	TypeEasyPay      PaymentType = "easypay"
 	TypeAirwallex    PaymentType = "airwallex"
+	// TypeBalance 账户余额支付：仅用于订阅订单，不经过任何支付渠道。
+	TypeBalance PaymentType = "balance"
 )
 
 // Order status constants shared across payment and service layers.

@@ -50,7 +50,7 @@
             <div class="card p-5">
               <p class="text-xs font-medium text-gray-400 dark:text-gray-500">{{ t('payment.rechargeAccount') }}</p>
               <p class="mt-1 text-base font-semibold text-gray-900 dark:text-white">{{ user?.username || '' }}</p>
-              <p class="mt-0.5 text-sm font-medium text-green-600 dark:text-green-400">{{ t('payment.currentBalance') }}: {{ user?.balance?.toFixed(2) || '0.00' }}</p>
+              <p class="mt-0.5 text-sm font-medium text-green-600 dark:text-green-400">{{ t('payment.currentBalance') }}: {{ formatBalanceAmount(user?.balance || 0) }}</p>
             </div>
             <div v-if="enabledMethods.length === 0" class="card py-16 text-center">
               <p class="text-gray-500 dark:text-gray-400">{{ t('payment.notAvailable') }}</p>
@@ -103,11 +103,11 @@
                 </div>
                 <div v-if="showBonusRow" class="flex justify-between" :class="{ 'border-t border-gray-200 pt-2 dark:border-dark-600': !showActualPay }" data-testid="recharge-bonus-row">
                   <span class="text-gray-500 dark:text-gray-400">{{ t('payment.rechargeBonus.amountLabelWithPercent', { percent: formatRechargeBonusNumber(bonusQuote.percent) }) }}</span>
-                  <span class="font-medium text-red-600 dark:text-red-400">+${{ bonusQuote.bonus.toFixed(2) }}</span>
+                  <span class="font-medium text-red-600 dark:text-red-400">+{{ formatBalanceAmount(bonusQuote.bonus) }}</span>
                 </div>
                 <div v-if="showCreditedBalance" class="flex justify-between" :class="{ 'border-t border-gray-200 pt-2 dark:border-dark-600': !showActualPay && !showBonusRow }" data-testid="recharge-credited-row">
                   <span class="text-gray-500 dark:text-gray-400">{{ t('payment.creditedBalance') }}</span>
-                  <span :class="bonusQuote.percent > 0 ? 'font-semibold text-gray-900 dark:text-white' : 'text-gray-900 dark:text-white'">${{ creditedAmount.toFixed(2) }}</span>
+                  <span :class="bonusQuote.percent > 0 ? 'font-semibold text-gray-900 dark:text-white' : 'text-gray-900 dark:text-white'">{{ formatBalanceAmount(creditedAmount) }}</span>
                 </div>
                 <p v-if="balanceRechargeMultiplier !== 1" class="border-t border-gray-200 pt-2 text-xs text-gray-500 dark:border-dark-600 dark:text-gray-400">
                   {{ t('payment.rechargeRatePreview', { currency: selectedCurrency, usd: formatBalanceRechargeMultiplier(balanceRechargeMultiplier) }) }}
@@ -207,12 +207,25 @@
                 </div>
               </div>
               <GoreachSubscriptionPitch section="confirm" :renewing="!!renewTarget" :expired="!!renewTarget?.seat.expired" />
-              <div v-if="enabledMethods.length >= 1" class="card p-6">
+              <div v-if="subMethodOptions.length >= 1" class="card p-6">
                 <PaymentMethodSelector
                   :methods="subMethodOptions"
                   :selected="selectedMethod"
                   @select="selectedMethod = $event"
                 />
+                <p v-if="balanceOffered && !balanceSufficient" class="mt-2 text-xs text-amber-600 dark:text-amber-300" data-testid="balance-not-enough">
+                  {{ t('payment.balancePay.notEnough', { balance: formatBalancePayAmount(userBalance) }) }}
+                </p>
+                <dl v-if="balanceSelected" class="mt-3 space-y-1 text-sm" data-testid="balance-summary">
+                  <div class="flex justify-between">
+                    <dt class="text-gray-500 dark:text-gray-400">{{ t('payment.currentBalance') }}</dt>
+                    <dd class="text-gray-900 dark:text-white">{{ formatBalancePayAmount(userBalance) }}</dd>
+                  </div>
+                  <div v-if="balanceSufficient && !quotePending" class="flex justify-between">
+                    <dt class="text-gray-500 dark:text-gray-400">{{ t('payment.balancePay.balanceAfter') }}</dt>
+                    <dd class="font-medium text-gray-900 dark:text-white">{{ formatBalancePayAmount(userBalance - balanceDue) }}</dd>
+                  </div>
+                </dl>
               </div>
               <!-- 订阅减免券：有可用券时出现；确认页金额全部来自服务端报价 -->
               <div v-if="showCouponSection" class="card p-6" data-testid="coupon-section">
@@ -277,14 +290,14 @@
                   </div>
                 </div>
               </div>
-              <div v-else-if="feeRate > 0 && selectedPlan.price > 0" class="card p-6">
+              <div v-else-if="subFeeRate > 0 && selectedPlan.price > 0" class="card p-6">
                 <div class="space-y-2 text-sm">
                   <div class="flex justify-between">
                     <span class="text-gray-500 dark:text-gray-400">{{ t('payment.amountLabel') }}</span>
                     <span class="text-gray-900 dark:text-white">{{ formatSelectedPaymentAmount(subPaymentAmount) }}</span>
                   </div>
                   <div class="flex justify-between">
-                    <span class="text-gray-500 dark:text-gray-400">{{ t('payment.fee') }} ({{ feeRate }}%)</span>
+                    <span class="text-gray-500 dark:text-gray-400">{{ t('payment.fee') }} ({{ subFeeRate }}%)</span>
                     <span class="text-gray-900 dark:text-white">{{ formatSelectedPaymentAmount(subFeeAmount) }}</span>
                   </div>
                   <div class="flex justify-between border-t border-gray-200 pt-2 dark:border-dark-600">
@@ -298,6 +311,7 @@
                   <span class="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
                   {{ t('common.processing') }}
                 </span>
+                <span v-else-if="balanceSelected">{{ t('payment.balancePay.submit', { amount: subscriptionButtonAmountText }) }}</span>
                 <span v-else>{{ t('payment.createOrder') }} {{ subscriptionButtonAmountText }}</span>
               </button>
               <button class="btn btn-secondary w-full" @click="selectedPlan = null">{{ t('common.cancel') }}</button>
@@ -448,6 +462,8 @@ import { DEFAULT_PAYMENT_CURRENCY, formatPaymentAmount, normalizePaymentCurrency
 import { planValiditySuffix as validitySuffixOf } from '@/components/payment/validity'
 import type { PaymentMethodOption } from '@/components/payment/PaymentMethodSelector.vue'
 import { buildPaymentErrorToastMessage, describePaymentScenarioError } from './paymentUx'
+import { BALANCE_PAYMENT_METHOD, balanceIdempotencyKey, clearBalanceAttempt, isDefiniteRejection, submitUntilAnswered } from './balancePayment'
+import { useBalanceCurrency } from '@/composables/useBalanceCurrency'
 import { hasWechatResumeQuery, parseWechatResumeRoute, saveWechatResumeCoupons, stripWechatResumeQuery, takeWechatResumeCoupons } from './paymentWechatResume'
 
 const i18n = useI18n()
@@ -458,6 +474,7 @@ const authStore = useAuthStore()
 const paymentStore = usePaymentStore()
 const subscriptionStore = useSubscriptionStore()
 const appStore = useAppStore()
+const { formatBalanceAmount } = useBalanceCurrency()
 
 const user = computed(() => authStore.user)
 const activeSubscriptions = computed(() => subscriptionStore.activeSubscriptions)
@@ -809,7 +826,15 @@ const globalMaxAmount = computed(() => {
 
 // Selected method's limits (for validation and error messages)
 const selectedLimit = computed(() => visibleMethods.value[selectedMethod.value])
-const selectedCurrency = computed(() => normalizePaymentCurrency(selectedLimit.value?.currency))
+// 余额支付只出现在订阅确认步骤，且仅当后端给出余额币种（老后端没有）
+const userBalance = computed(() => Number(user.value?.balance) || 0)
+const balanceCurrency = computed(() => checkout.value.balance_currency || '')
+const balanceOffered = computed(() => activeTab.value === 'subscription' && !!selectedPlan.value
+  && !!balanceCurrency.value && userBalance.value > 0)
+const balanceSelected = computed(() => balanceOffered.value && selectedMethod.value === BALANCE_PAYMENT_METHOD)
+// 确认步骤按余额计价：已选余额，或根本没有网关方式（此时不预选，但价格按余额展示）
+const balancePricing = computed(() => balanceSelected.value || (balanceOffered.value && enabledMethods.value.length === 0))
+const selectedCurrency = computed(() => normalizePaymentCurrency(balancePricing.value ? balanceCurrency.value : selectedLimit.value?.currency))
 const localeCode = computed(() => {
   const raw = i18n.locale as unknown
   if (typeof raw === 'string') return raw
@@ -920,13 +945,16 @@ const subPaymentAmount = computed(() => {
   return subscriptionPaymentAmountForCurrency(price, selectedCurrency.value)
 })
 
+/** 余额支付不收手续费 */
+const subFeeRate = computed(() => (balancePricing.value ? 0 : feeRate.value))
+
 const subFeeAmount = computed(() => {
-  if (feeRate.value <= 0 || subPaymentAmount.value <= 0) return 0
-  return ceilPaymentAmount((subPaymentAmount.value * feeRate.value) / 100, selectedCurrency.value)
+  if (subFeeRate.value <= 0 || subPaymentAmount.value <= 0) return 0
+  return ceilPaymentAmount((subPaymentAmount.value * subFeeRate.value) / 100, selectedCurrency.value)
 })
 
 const subTotalAmount = computed(() => {
-  if (feeRate.value <= 0 || subPaymentAmount.value <= 0) return subPaymentAmount.value
+  if (subFeeRate.value <= 0 || subPaymentAmount.value <= 0) return subPaymentAmount.value
   return roundPaymentAmount(subPaymentAmount.value + subFeeAmount.value, selectedCurrency.value)
 })
 
@@ -940,7 +968,7 @@ function subscriptionTotalAmountForCurrency(value: number, currency: string): nu
 // Subscription-specific: method options based on gateway pay amount
 const subMethodOptions = computed<PaymentMethodOption[]>(() => {
   const price = selectedPlan.value?.price ?? 0
-  return enabledMethods.value.map((type) => {
+  const options: PaymentMethodOption[] = enabledMethods.value.map((type) => {
     const ml = visibleMethods.value[type]
     const currency = normalizePaymentCurrency(ml?.currency)
     return {
@@ -954,10 +982,47 @@ const subMethodOptions = computed<PaymentMethodOption[]>(() => {
       ),
     }
   })
+  if (balanceOffered.value) {
+    options.push({ type: BALANCE_PAYMENT_METHOD, fee_rate: 0, available: balanceSufficient.value })
+  }
+  return options
+})
+
+// 余额应付：用券后、不含手续费；不受网关限额约束
+const balanceDue = computed(() => {
+  const currency = normalizePaymentCurrency(balanceCurrency.value)
+  const quote = couponQuoteMode.value ? subscriptionQuote.value : null
+  if (quote && normalizePaymentCurrency(quote.currency) === currency) {
+    return roundPaymentAmount(quote.original_amount - quote.discount_amount, currency)
+  }
+  return subscriptionPaymentAmountForCurrency(selectedPlan.value?.price ?? 0, currency)
+})
+const balanceSufficient = computed(() => userBalance.value >= balanceDue.value)
+
+function formatBalancePayAmount(value: number): string {
+  return formatPaymentAmount(value, balanceCurrency.value, localeCode.value)
+}
+
+/** 网关默认方式（按固定展示顺序取第一个） */
+function defaultGatewayMethod(): string {
+  const order: readonly string[] = METHOD_ORDER
+  const rank = (type: string) => (order.indexOf(type) === -1 ? 999 : order.indexOf(type))
+  return [...enabledMethods.value].sort((a, b) => rank(a) - rank(b))[0] ?? ''
+}
+
+// 离开确认步骤、余额归零或余额不足时，回到网关方式（没有网关方式时保留选项、按钮置灰）
+watch(() => selectedMethod.value === BALANCE_PAYMENT_METHOD
+  && (!balanceOffered.value || (!balanceSufficient.value && enabledMethods.value.length > 0)),
+(invalid) => {
+  if (invalid) selectedMethod.value = defaultGatewayMethod()
 })
 
 const canSubmitSubscription = computed(() => {
-  if (selectedPlan.value === null || selectedLimit.value?.available === false) return false
+  if (selectedPlan.value === null) return false
+  if (balanceSelected.value) {
+    return balanceSufficient.value && (!couponQuoteMode.value || (!quotePending.value && !!activeQuote.value))
+  }
+  if (selectedLimit.value?.available === false) return false
   if (couponQuoteMode.value) {
     return !quotePending.value && !!activeQuote.value && amountFitsMethod(activeQuote.value.pay_amount, selectedMethod.value)
   }
@@ -995,7 +1060,15 @@ const activeQuote = computed(() => (couponQuoteMode.value && subscriptionQuote.v
   : null))
 const quotePending = computed(() => couponQuoteMode.value && (quoteLoading.value || !activeQuote.value))
 // 重新报价期间保留上一次报价（半透明 + 加载提示），按钮禁用直到新报价返回
-const displayQuote = computed(() => (couponQuoteMode.value ? activeQuote.value ?? subscriptionQuote.value : null))
+// 余额与网关的报价（手续费）不同，不能互相顶替展示
+const displayQuote = computed(() => {
+  if (!couponQuoteMode.value) return null
+  if (activeQuote.value) return activeQuote.value
+  const previous = subscriptionQuote.value
+  if (!previous) return null
+  const previousIsBalance = previous.key.split('|')[1] === BALANCE_PAYMENT_METHOD
+  return previousIsBalance === balancePricing.value ? previous : null
+})
 
 function formatQuoteAmount(value: number): string {
   return formatPaymentAmount(value, displayQuote.value?.currency, localeCode.value)
@@ -1147,7 +1220,7 @@ onBeforeUnmount(() => {
 
 // Auto-switch to first available method when current selection can't handle the amount
 watch(() => [payBaseAmount.value, selectedMethod.value] as const, ([amt, method]) => {
-  if (amt <= 0 || amountFitsMethod(amt, method)) return
+  if (method === BALANCE_PAYMENT_METHOD || amt <= 0 || amountFitsMethod(amt, method)) return
   const available = enabledMethods.value.find((m) => amountFitsMethod(amt, m))
   if (available) selectedMethod.value = available
 })
@@ -1223,7 +1296,75 @@ async function confirmSubscribe() {
   if (!selectedPlan.value || submitting.value) return
   if (!canSubmitSubscription.value) return
   const couponIds = couponQuoteMode.value ? sortedSelectedCouponIds.value : []
+  if (balanceSelected.value) {
+    await payWithBalance(selectedPlan.value, couponIds)
+    return
+  }
   await createOrder(selectedPlan.value.price, 'subscription', selectedPlan.value.id, { couponIds })
+}
+
+/** 余额支付：下单即扣款，没有网关步骤（不开窗口、不写恢复快照、不展示二维码） */
+async function payWithBalance(plan: SubscriptionPlan, couponIds: number[]) {
+  submitting.value = true
+  errorMessage.value = ''
+  errorHintMessage.value = ''
+  const due = balanceDue.value
+  const renewSubscriptionId = renewTarget.value?.seat.subscription_id
+  const idempotencyKey = balanceIdempotencyKey(JSON.stringify([user.value?.id, plan.id, couponIds, renewSubscriptionId]))
+  try {
+    const payload = buildCreateOrderPayload({
+      amount: plan.price,
+      paymentType: BALANCE_PAYMENT_METHOD,
+      orderType: 'subscription',
+      planId: plan.id,
+      renewSubscriptionId,
+      couponIds,
+      isMobile: isMobileDevice(),
+      isWechatBrowser: false,
+    })
+    const result = await submitUntilAnswered(() => paymentStore.createOrder(payload, { idempotencyKey })) as CreateOrderResult
+    // 无论是否已开通完成，款已扣：本次尝试结束
+    clearBalanceAttempt()
+    refreshUserQuietly()
+    subscriptionStore.fetchActiveSubscriptions(true).catch(() => {})
+    void reloadSeats()
+    await router.push({
+      path: '/payment/result',
+      query: {
+        order_id: String(result.order_id),
+        out_trade_no: result.out_trade_no || undefined,
+        payment_type: BALANCE_PAYMENT_METHOD,
+      },
+    })
+  } catch (err: unknown) {
+    const definite = isDefiniteRejection(err)
+    if (definite) clearBalanceAttempt()
+    const couponMessage = couponErrorMessage(err)
+    const reason = extractApiErrorCode(err)
+    if (couponMessage) {
+      errorMessage.value = couponMessage
+      await loadAvailableCoupons()
+      couponNotice.value = couponMessage
+    } else if (reason === 'BALANCE_NOT_ENOUGH') {
+      const metadata = extractApiErrorMetadata(err) ?? {}
+      errorMessage.value = t('payment.balancePay.notEnoughDetail', {
+        balance: formatBalancePayAmount(Number(metadata.balance ?? userBalance.value)),
+        required: formatBalancePayAmount(Number(metadata.required ?? due)),
+      })
+      refreshUserQuietly()
+    } else if (!definite) {
+      errorMessage.value = t('payment.balancePay.unknownResult')
+    } else {
+      errorMessage.value = extractI18nErrorMessage(err, t, 'payment.errors', extractApiErrorMessage(err, t('payment.result.failed')))
+    }
+    appStore.showError(errorMessage.value)
+  } finally {
+    submitting.value = false
+  }
+}
+
+function refreshUserQuietly() {
+  Promise.resolve(authStore.refreshUser()).catch(() => {})
 }
 
 async function createOrder(orderAmount: number, orderType: OrderType, planId?: number, options: CreateOrderOptions = {}) {

@@ -76,6 +76,7 @@ import { useI18n } from 'vue-i18n'
 import type { RechargeBonusTier } from '@/types/payment'
 import { formatRechargeBonusNumber, quoteRechargeBonus, type RechargeBonusMode } from '@/utils/rechargeBonus'
 import { formatPaymentAmount } from './currency'
+import { useBalanceCurrency } from '@/composables/useBalanceCurrency'
 
 const props = withDefaults(defineProps<{
   amounts?: number[]
@@ -105,6 +106,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { formatBalanceAmount } = useBalanceCurrency()
 
 const customText = ref('')
 
@@ -143,7 +145,7 @@ function secondLine(amt: number): string {
   if (props.bonusMode === 'discount') {
     return t('payment.rechargeBonus.payShort', { amount: formatPaymentAmount(quote.payBase, props.currency) })
   }
-  return t('payment.rechargeBonus.creditedShort', { amount: '$' + quote.credited.toFixed(2) })
+  return t('payment.rechargeBonus.creditedShort', { amount: formatBalanceAmount(quote.credited) })
 }
 
 const placeholderText = computed(() => {

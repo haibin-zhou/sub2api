@@ -265,12 +265,14 @@ import { sanitizeUrl } from '@/utils/url'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { resolveRouteMetaKeys } from '@/router/title'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
+import { useBalanceCurrency } from '@/composables/useBalanceCurrency'
 
 const router = useRouter()
 const route = useRoute()
 const { t } = useI18n()
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const { formatBalanceAmount } = useBalanceCurrency()
 const adminSettingsStore = useAdminSettingsStore()
 const onboardingStore = useOnboardingStore()
 
@@ -374,8 +376,7 @@ function handleReplayGuide() {
 }
 
 function formatHeaderMoney(value: number) {
-  if (!Number.isFinite(value)) return '$0.00'
-  return `$${value.toFixed(2)}`
+  return formatBalanceAmount(Number.isFinite(value) ? value : 0)
 }
 
 function handleClickOutside(event: MouseEvent) {

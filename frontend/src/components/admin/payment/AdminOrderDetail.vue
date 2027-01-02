@@ -124,6 +124,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import type { PaymentOrder } from '@/types/payment'
 import { statusBadgeClass, canRefund as canRefundStatus, formatOrderDateTime, showCreditedAmountLine } from '@/components/payment/orderUtils'
 import { currencySymbol } from '@/components/payment/currency'
+import { useBalanceCurrency } from '@/composables/useBalanceCurrency'
 
 const { t } = useI18n()
 
@@ -132,7 +133,10 @@ const props = defineProps<{
   order: PaymentOrder | null
 }>()
 
-const creditedAmountSymbol = currencySymbol('USD')
+const { balanceSymbol } = useBalanceCurrency()
+const creditedAmountSymbol = computed(() => (props.order?.payment_type === 'balance'
+  ? currencySymbol(props.order.currency)
+  : props.order?.order_type === 'balance' ? balanceSymbol.value : '$'))
 
 const paymentAmountSymbol = computed(() => currencySymbol(props.order?.currency))
 

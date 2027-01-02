@@ -6,6 +6,14 @@
     @close="emit('cancel')"
   >
     <form id="refund-form" @submit.prevent="handleSubmit" class="space-y-4">
+      <div
+        v-if="isBalancePaid"
+        class="rounded-lg bg-blue-50 p-3 text-sm text-blue-700 dark:bg-blue-900/20 dark:text-blue-300"
+        data-testid="refund-to-balance"
+      >
+        {{ t('payment.admin.refundToBalance') }}
+      </div>
+
       <!-- Refund Request Info -->
       <div
         v-if="order?.refund_requested_at || order?.refund_request_reason"
@@ -57,16 +65,16 @@
             class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
           />
           <label for="deduct-balance" class="text-sm text-gray-700 dark:text-gray-300">
-            {{ t('payment.admin.deductBalance') }}
+            {{ t(isSubscription ? 'payment.admin.deductSubscription' : 'payment.admin.deductBalance') }}
           </label>
-          <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.admin.deductBalanceHint') }}</span>
+          <span class="text-xs text-gray-500 dark:text-gray-400">{{ t(isSubscription ? 'payment.admin.deductSubscriptionHint' : 'payment.admin.deductBalanceHint') }}</span>
         </div>
 
         <!-- User Balance Info (when deduct_balance is checked) -->
-        <div v-if="form.deduct_balance && userBalance != null" class="mt-3 grid grid-cols-2 gap-3">
+        <div v-if="!isSubscription && form.deduct_balance && userBalance != null" class="mt-3 grid grid-cols-2 gap-3">
           <div class="rounded-lg bg-gray-50 p-3 text-sm dark:bg-dark-700">
             <div class="text-gray-500 dark:text-gray-400">{{ t('payment.admin.userBalance') }}</div>
-            <div class="mt-1 font-semibold text-gray-900 dark:text-white">{{ creditedAmountSymbol }}{{ userBalance.toFixed(2) }}</div>
+            <div class="mt-1 font-semibold text-gray-900 dark:text-white">{{ formatBalanceAmount(userBalance) }}</div>
           </div>
           <div class="rounded-lg bg-gray-50 p-3 text-sm dark:bg-dark-700">
             <div class="text-gray-500 dark:text-gray-400">{{ t('payment.admin.orderAmount') }}</div>
@@ -76,7 +84,7 @@
 
         <!-- Insufficient balance warning -->
         <div
-          v-if="form.deduct_balance && balanceInsufficient"
+          v-if="!isSubscription && form.deduct_balance && balanceInsufficient"
           class="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
         >
           {{ t('payment.admin.insufficientBalance') }}
@@ -87,7 +95,7 @@
           v-if="!form.deduct_balance"
           class="mt-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-700 dark:bg-blue-900/20 dark:text-blue-300"
         >
-          {{ t('payment.admin.noDeduction') }}
+          {{ t(isSubscription ? 'payment.admin.keepSubscription' : 'payment.admin.noDeduction') }}
         </div>
       </div>
 
@@ -102,7 +110,7 @@
             step="0.01"
             min="0.01"
             :max="maxRefundable"
-            class="input pl-7"
+            class="input" :class="creditedAmountSymbol.length > 1 ? 'pl-14' : 'pl-7'"
             required
           />
         </div>
@@ -170,6 +178,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import type { PaymentOrder } from '@/types/payment'
 import { formatOrderDateTime } from '@/components/payment/orderUtils'
 import { currencySymbol } from '@/components/payment/currency'
+import { useBalanceCurrency } from '@/composables/useBalanceCurrency'
 
 const { t } = useI18n()
 
@@ -187,7 +196,15 @@ const emit = defineEmits<{
   (e: 'cancel'): void
 }>()
 
-const creditedAmountSymbol = currencySymbol('USD')
+const { balanceSymbol, formatBalanceAmount } = useBalanceCurrency()
+
+const isBalancePaid = computed(() => props.order?.payment_type === 'balance')
+const isSubscription = computed(() => props.order?.order_type === 'subscription')
+
+// 订单金额币种：订阅单是套餐价，为订单币种；余额充值单是到账余额
+const creditedAmountSymbol = computed(() =>
+  isSubscription.value ? currencySymbol(props.order?.currency) : balanceSymbol.value,
+)
 
 const paymentAmountSymbol = computed(() => currencySymbol(props.order?.currency))
 
