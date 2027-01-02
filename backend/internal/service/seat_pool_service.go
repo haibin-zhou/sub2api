@@ -143,7 +143,7 @@ func (s *SeatPoolService) SetMode(ctx context.Context, mode string) error {
 	return s.settingRepo.Set(ctx, SettingKeySeatReclaimMode, mode)
 }
 
-// ReclaimDue 回收所有到期席位；单个分组失败只记日志。
+// ReclaimDue 回收所有到期、或因退款被撤销的席位；单个分组失败只记日志。
 func (s *SeatPoolService) ReclaimDue(ctx context.Context) error {
 	mode := s.Mode(ctx)
 	if mode == SeatPoolModeOff {

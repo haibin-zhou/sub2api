@@ -252,6 +252,18 @@ func lockSeatSubscriptions(ctx context.Context, tx *sql.Tx, groupID int64) ([]se
 	return out, err
 }
 
+// refundRevokedSubscription 因退款被撤销的订阅及撤销时刻；没有时返回 nil。
+func refundRevokedSubscription(ctx context.Context, tx *sql.Tx, groupID int64) (*seatSubscription, time.Time, error) {
+	var found *seatSubscription
+	var revokedAt time.Time
+	err := seatScan(ctx, tx, func(rows *sql.Rows) error {
+		found = &seatSubscription{deleted: true}
+		return rows.Scan(&found.id, &found.userID, &found.status, &found.expiresAt, &revokedAt)
+	}, `SELECT s.id, s.user_id, s.status, s.expires_at, s.deleted_at FROM user_subscriptions s
+		WHERE s.group_id = $1 AND `+seatRefundRevokedCondition, groupID)
+	return found, revokedAt, err
+}
+
 type seatRow struct {
 	id        int64
 	accountID int64 // 开通待补行没有原账号，记 0
@@ -389,6 +401,15 @@ func enqueueSeatGroupsChanged(ctx context.Context, tx *sql.Tx, accountID int64, 
 
 const seatPendingOrderCondition = `(o.status IN ('PAID', 'RECHARGING') OR (o.status = 'FAILED' AND o.paid_at IS NOT NULL))`
 
+// seatRefundRevokedCondition 订阅 s 因退款被撤销：是该分组最近一份订阅，撤销由退款造成，且退款已成功
+// （渠道仍在处理或失败时不算）。管理员手动撤销的不算，避免误操作后账号已分给别人。
+const seatRefundRevokedCondition = `(s.deleted_at IS NOT NULL
+	AND s.id = (SELECT MAX(latest.id) FROM user_subscriptions latest WHERE latest.group_id = s.group_id)
+	AND EXISTS (SELECT 1 FROM payment_orders o
+		JOIN payment_audit_logs l ON l.order_id = o.id::text AND l.action = '` + service.AuditActionRefundSubscriptionRevoked + `'
+		WHERE o.subscription_group_id = s.group_id AND o.user_id = s.user_id
+		  AND o.status IN ('REFUNDED', 'PARTIALLY_REFUNDED') AND l.created_at >= s.created_at))`
+
 func (r *seatPoolRepository) ListReclaimCandidates(ctx context.Context, now time.Time) ([]service.SeatGroupRef, error) {
 	var out []service.SeatGroupRef
 	err := seatScan(ctx, r.db, func(rows *sql.Rows) error {
@@ -402,7 +423,8 @@ func (r *seatPoolRepository) ListReclaimCandidates(ctx context.Context, now time
 		WHERE g.deleted_at IS NULL AND g.is_exclusive AND g.subscription_type = $2 AND g.platform = $3
 		  AND EXISTS (SELECT 1 FROM account_groups ag JOIN accounts a ON a.id = ag.account_id
 		              WHERE ag.group_id = g.id AND a.deleted_at IS NULL AND a.platform = $3)
-		  AND EXISTS (SELECT 1 FROM user_subscriptions s WHERE s.group_id = g.id AND s.deleted_at IS NULL AND s.expires_at <= $1)
+		  AND EXISTS (SELECT 1 FROM user_subscriptions s WHERE s.group_id = g.id
+		              AND ((s.deleted_at IS NULL AND s.expires_at <= $1) OR `+seatRefundRevokedCondition+`))
 		  AND NOT EXISTS (SELECT 1 FROM user_subscriptions s WHERE s.group_id = g.id AND s.deleted_at IS NULL AND s.expires_at > $1)
 		  AND NOT EXISTS (SELECT 1 FROM payment_orders o WHERE o.subscription_group_id = g.id AND `+seatPendingOrderCondition+`)
 		ORDER BY g.id`, now, service.SubscriptionTypeSubscription, service.PlatformAnthropic)
@@ -434,8 +456,13 @@ func (r *seatPoolRepository) ReclaimGroup(ctx context.Context, groupID int64, no
 				expired = s
 			}
 		}
+		// 只收退款前就在组内的账号：退款后绑上的是管理员为重新开通准备的。
+		var boundBefore sql.NullTime
 		if expired == nil {
-			return nil
+			if expired, boundBefore.Time, err = refundRevokedSubscription(ctx, tx, groupID); err != nil || expired == nil {
+				return err
+			}
+			boundBefore.Valid = true
 		}
 		var paying bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM payment_orders o WHERE o.subscription_group_id = $1 AND `+
@@ -451,7 +478,8 @@ func (r *seatPoolRepository) ReclaimGroup(ctx context.Context, groupID int64, no
 			return nil
 		}
 		accountIDs, err := seatScanIDs(ctx, tx, `SELECT id FROM accounts WHERE deleted_at IS NULL AND platform = $2
-			AND id IN (SELECT account_id FROM account_groups WHERE group_id = $1) ORDER BY id FOR UPDATE`, groupID, service.PlatformAnthropic)
+			AND id IN (SELECT account_id FROM account_groups WHERE group_id = $1 AND ($3::timestamptz IS NULL OR created_at <= $3))
+			ORDER BY id FOR UPDATE`, groupID, service.PlatformAnthropic, boundBefore)
 		if err != nil || len(accountIDs) == 0 {
 			return err
 		}

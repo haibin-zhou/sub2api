@@ -341,7 +341,7 @@ func (s *PaymentService) ExecuteRefund(ctx context.Context, p *RefundPlan) (*Ref
 				if errors.Is(err, ErrAdjustWouldExpire) {
 					// Deduction would expire the subscription — revoke it entirely
 					slog.Info("subscription deduction would expire, revoking", "orderID", p.OrderID, "subID", p.SubscriptionID, "days", p.SubDaysToDeduct)
-					if revokeErr := s.subscriptionSvc.RevokeSubscription(ctx, p.SubscriptionID); revokeErr != nil {
+					if revokeErr := s.revokeSubscriptionForRefund(ctx, p); revokeErr != nil {
 						s.restoreStatus(ctx, p)
 						return nil, fmt.Errorf("revoke subscription: %w", revokeErr)
 					}
@@ -572,7 +572,7 @@ func (s *PaymentService) applyRefundFinalDeduction(ctx context.Context, p *Refun
 	if p.DeductionType == payment.DeductionTypeSubscription && p.SubDaysToDeduct > 0 && p.SubscriptionID > 0 {
 		if _, err := s.subscriptionSvc.ExtendSubscription(ctx, p.SubscriptionID, -p.SubDaysToDeduct); err != nil {
 			if errors.Is(err, ErrAdjustWouldExpire) {
-				if revokeErr := s.subscriptionSvc.RevokeSubscription(ctx, p.SubscriptionID); revokeErr != nil {
+				if revokeErr := s.revokeSubscriptionForRefund(ctx, p); revokeErr != nil {
 					return fmt.Errorf("revoke subscription: %w", revokeErr)
 				}
 			} else {
@@ -674,6 +674,22 @@ func (s *PaymentService) returnHeldRefundDeduction(ctx context.Context, p *Refun
 			return fmt.Errorf("return held subscription deduction: %w", err)
 		}
 	}
+	return nil
+}
+
+// AuditActionRefundSubscriptionRevoked 退款扣完天数、订阅随之撤销。退款成功后席位池据此把账号收回闲置池；
+// 管理员手动撤销的订阅没有这条记录，账号不动。
+const AuditActionRefundSubscriptionRevoked = "REFUND_SUBSCRIPTION_REVOKED"
+
+func (s *PaymentService) revokeSubscriptionForRefund(ctx context.Context, p *RefundPlan) error {
+	if err := s.subscriptionSvc.RevokeSubscription(ctx, p.SubscriptionID); err != nil {
+		return err
+	}
+	detail := map[string]any{"subscriptionID": p.SubscriptionID, "subDaysDeducted": p.SubDaysToDeduct}
+	if tx := dbent.TxFromContext(ctx); tx != nil {
+		return createPaymentAuditLogTx(ctx, tx.Client(), p.OrderID, AuditActionRefundSubscriptionRevoked, detail)
+	}
+	s.writeAuditLog(ctx, p.OrderID, AuditActionRefundSubscriptionRevoked, "admin", detail)
 	return nil
 }
 
