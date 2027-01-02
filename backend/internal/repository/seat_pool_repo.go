@@ -41,6 +41,10 @@ type seatQueryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
+type seatExecer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
 func seatRetryable(err error) bool {
 	var pqErr *pq.Error
 	if !errors.As(err, &pqErr) {
@@ -688,7 +692,7 @@ func pickPoolAccount(ctx context.Context, tx *sql.Tx, idleID int64, originals ma
 // shiftSeatSubscription 待补期间计时不走：订阅整体平移到当前时间，周/月用量窗口同步平移。
 // 续费待补时传入席位被收走的时刻 since：续费会重置 starts_at，从续费时起算；管理员延期不改 starts_at，
 // 此时从最近一次修改订阅起算，不能把上个周期也补进去。开通待补传零值，始终从 starts_at 起算。
-func shiftSeatSubscription(ctx context.Context, tx *sql.Tx, id int64, since, now time.Time) (bool, error) {
+func shiftSeatSubscription(ctx context.Context, tx seatExecer, id int64, since, now time.Time) (bool, error) {
 	result, err := tx.ExecContext(ctx, `WITH base AS (
 			SELECT id, CASE WHEN starts_at >= $4::timestamptz THEN starts_at ELSE GREATEST(updated_at, $4::timestamptz) END AS at
 			FROM user_subscriptions WHERE id = $1
@@ -935,6 +939,13 @@ func pickSeatGroupName(ctx context.Context, q seatQueryer, userID int64, placeho
 }
 
 func (r *seatPoolRepository) ProvisionSeat(ctx context.Context, in service.SeatProvisionInput) (service.SeatProvisionResult, error) {
+	return r.inProvisionTx(ctx, func(ctx context.Context, c *dbent.Client, res *service.SeatProvisionResult) error {
+		return provisionSeatTx(ctx, c, in, res)
+	})
+}
+
+// inProvisionTx 开通事务：fn 未给出分组时视为无需处理，不提交。
+func (r *seatPoolRepository) inProvisionTx(ctx context.Context, fn func(context.Context, *dbent.Client, *service.SeatProvisionResult) error) (service.SeatProvisionResult, error) {
 	var res service.SeatProvisionResult
 	err := seatRetry(ctx, func() error {
 		res = service.SeatProvisionResult{}
@@ -948,7 +959,7 @@ func (r *seatPoolRepository) ProvisionSeat(ctx context.Context, in service.SeatP
 		if _, err := c.ExecContext(txCtx, seatPoolLockTimeoutSQL); err != nil {
 			return err
 		}
-		if err := provisionSeatTx(txCtx, c, in, &res); err != nil {
+		if err := fn(txCtx, c, &res); err != nil {
 			return err
 		}
 		if res.GroupID == 0 {
@@ -962,20 +973,96 @@ func (r *seatPoolRepository) ProvisionSeat(ctx context.Context, in service.SeatP
 	return res, nil
 }
 
-// provisionSeatTx 锁顺序：用户 → 分组 → 订阅 → 记录 → 账号绑定 → Key。
-func provisionSeatTx(ctx context.Context, c *dbent.Client, in service.SeatProvisionInput, res *service.SeatProvisionResult) error {
-	// FOR NO KEY UPDATE：串行化同一客户的开通，不挡其他事务的外键检查。
+// lockSeatUser 串行化同一客户的开通。FOR NO KEY UPDATE 不挡其他事务的外键检查。
+func lockSeatUser(ctx context.Context, q seatQueryer, userID int64) (string, error) {
 	var email string
-	found := false
-	if err := seatScan(ctx, c, func(rows *sql.Rows) error {
-		found = true
-		return rows.Scan(&email)
-	}, `SELECT email FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`, in.UserID); err != nil {
+	if err := seatScan(ctx, q, func(rows *sql.Rows) error { return rows.Scan(&email) },
+		`SELECT email FROM users WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`, userID); err != nil {
+		return "", err
+	}
+	if email = strings.TrimSpace(email); email == "" {
+		return "", errors.New("order user not found")
+	}
+	return email, nil
+}
+
+// seatGroupSlot 开通要用的专属分组，以及组内已有的席位记录与账号。
+type seatGroupSlot struct {
+	id      int64
+	created bool
+	rows    []seatRow
+	bound   []int64
+}
+
+// openSeatGroup 复用或新建客户的专属分组并加锁。锁顺序：分组 → 订阅 → 记录 → 账号绑定。
+func openSeatGroup(ctx context.Context, c *dbent.Client, userID int64, placeholderName, email string, group service.Group) (seatGroupSlot, error) {
+	id, name, err := pickSeatGroupName(ctx, c, userID, placeholderName, email)
+	if err != nil {
+		return seatGroupSlot{}, err
+	}
+	slot := seatGroupSlot{id: id}
+	if id > 0 {
+		locked, err := querySeatGroups(ctx, c, `WHERE id = $1 FOR UPDATE`, id)
+		if err != nil || len(locked) != 1 || !locked[0].isSeatShape() || locked[0].status != service.StatusActive {
+			return seatGroupSlot{}, errors.Join(errors.New("seat group changed during provisioning"), err)
+		}
+	} else {
+		group.Name = name
+		if err := createGroupRecord(ctx, c, &group); err != nil {
+			return seatGroupSlot{}, err
+		}
+		if err := enqueueSchedulerOutbox(ctx, c, service.SchedulerOutboxEventGroupChanged, nil, &group.ID, nil); err != nil {
+			return seatGroupSlot{}, err
+		}
+		slot.id, slot.created = group.ID, true
+	}
+	if _, err := seatScanIDs(ctx, c, `SELECT id FROM user_subscriptions WHERE group_id = $1 ORDER BY id FOR UPDATE`, slot.id); err != nil {
+		return seatGroupSlot{}, err
+	}
+	if err := seatScan(ctx, c, func(r *sql.Rows) error {
+		var s seatRow
+		if err := scanSeatRow(r, &s); err != nil {
+			return err
+		}
+		slot.rows = append(slot.rows, s)
+		return nil
+	}, `SELECT `+seatRowColumns+` FROM seat_reclaims WHERE group_id = $1 AND status <> 'dry_run' ORDER BY id FOR UPDATE`, slot.id); err != nil {
+		return seatGroupSlot{}, err
+	}
+	slot.bound, err = seatScanIDs(ctx, c, seatBoundAccountsSQL+` FOR SHARE OF ag`, slot.id, service.PlatformAnthropic)
+	return slot, err
+}
+
+// moveSeatKeys 把客户绑在占位分组上的 Key 改到专属分组，返回改动的 Key。
+func moveSeatKeys(ctx context.Context, q seatQueryer, userID int64, from []int64, to int64) ([]string, error) {
+	var out []string
+	err := seatScan(ctx, q, func(rows *sql.Rows) error {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return err
+		}
+		out = append(out, key)
+		return nil
+	}, `UPDATE api_keys SET group_id = $3, updated_at = NOW()
+		WHERE user_id = $1 AND group_id = ANY($2) AND deleted_at IS NULL RETURNING key`, userID, pq.Array(from), to)
+	return out, err
+}
+
+func auditSeatProvisioned(ctx context.Context, c *dbent.Client, orderID int64, detail map[string]any) error {
+	raw, err := json.Marshal(detail)
+	if err != nil {
 		return err
 	}
-	email = strings.TrimSpace(email)
-	if !found || email == "" {
-		return errors.New("order user not found")
+	_, err = c.PaymentAuditLog.Create().SetOrderID(strconv.FormatInt(orderID, 10)).SetAction("SEAT_PROVISIONED").
+		SetDetail(string(raw)).SetOperator("system").Save(ctx)
+	return err
+}
+
+// provisionSeatTx 锁顺序：用户 → 分组 → 订阅 → 记录 → 账号绑定 → Key。
+func provisionSeatTx(ctx context.Context, c *dbent.Client, in service.SeatProvisionInput, res *service.SeatProvisionResult) error {
+	email, err := lockSeatUser(ctx, c, in.UserID)
+	if err != nil {
+		return err
 	}
 	var assigned bool
 	if err := seatScan(ctx, c, func(rows *sql.Rows) error { return rows.Scan(&assigned) },
@@ -1009,47 +1096,12 @@ func provisionSeatTx(ctx context.Context, c *dbent.Client, in service.SeatProvis
 		return err
 	}
 	reuseSeat := groupID > 0
-	name := ""
+	var slot seatGroupSlot
 	if !reuseSeat {
-		if groupID, name, err = pickSeatGroupName(ctx, c, in.UserID, placeholderName, email); err != nil {
+		if slot, err = openSeatGroup(ctx, c, in.UserID, placeholderName, email, in.Group); err != nil {
 			return err
 		}
-	}
-	var bound []int64
-	var rows []seatRow
-	if !reuseSeat {
-		if groupID > 0 {
-			locked, err := querySeatGroups(ctx, c, `WHERE id = $1 FOR UPDATE`, groupID)
-			if err != nil || len(locked) != 1 || !locked[0].isSeatShape() || locked[0].status != service.StatusActive {
-				return errors.Join(errors.New("seat group changed during provisioning"), err)
-			}
-		} else {
-			group := in.Group
-			group.Name = name
-			if err := createGroupRecord(ctx, c, &group); err != nil {
-				return err
-			}
-			if err := enqueueSchedulerOutbox(ctx, c, service.SchedulerOutboxEventGroupChanged, nil, &group.ID, nil); err != nil {
-				return err
-			}
-			groupID, res.Created = group.ID, true
-		}
-		if _, err := seatScanIDs(ctx, c, `SELECT id FROM user_subscriptions WHERE group_id = $1 ORDER BY id FOR UPDATE`, groupID); err != nil {
-			return err
-		}
-		if err := seatScan(ctx, c, func(r *sql.Rows) error {
-			var s seatRow
-			if err := scanSeatRow(r, &s); err != nil {
-				return err
-			}
-			rows = append(rows, s)
-			return nil
-		}, `SELECT `+seatRowColumns+` FROM seat_reclaims WHERE group_id = $1 AND status <> 'dry_run' ORDER BY id FOR UPDATE`, groupID); err != nil {
-			return err
-		}
-		if bound, err = seatScanIDs(ctx, c, seatBoundAccountsSQL+` FOR SHARE OF ag`, groupID, service.PlatformAnthropic); err != nil {
-			return err
-		}
+		groupID, res.Created = slot.id, slot.created
 	}
 
 	updated, err := c.ExecContext(ctx, `UPDATE payment_orders SET subscription_group_id = $2
@@ -1061,31 +1113,16 @@ func provisionSeatTx(ctx context.Context, c *dbent.Client, in service.SeatProvis
 	if n, err := updated.RowsAffected(); err != nil || n != 1 {
 		return errors.Join(errSeatProvisionLeaseLost, err)
 	}
-	detail, err := json.Marshal(map[string]any{"groupID": groupID, "placeholderGroupID": in.PlaceholderGroupID, "created": res.Created, "existingSeat": reuseSeat})
-	if err != nil {
+	if err := auditSeatProvisioned(ctx, c, in.OrderID, map[string]any{"groupID": groupID, "placeholderGroupID": in.PlaceholderGroupID,
+		"created": res.Created, "existingSeat": reuseSeat}); err != nil {
 		return err
 	}
-	if _, err := c.PaymentAuditLog.Create().SetOrderID(strconv.FormatInt(in.OrderID, 10)).SetAction("SEAT_PROVISIONED").
-		SetDetail(string(detail)).SetOperator("system").Save(ctx); err != nil {
-		return err
-	}
-
 	if !reuseSeat {
-		if err := insertProvisionRows(ctx, c, in, groupID, rows, bound); err != nil {
+		if err := insertProvisionRows(ctx, c, in, groupID, slot.rows, slot.bound); err != nil {
 			return err
 		}
 	}
-
-	if err := seatScan(ctx, c, func(r *sql.Rows) error {
-		var key string
-		if err := r.Scan(&key); err != nil {
-			return err
-		}
-		res.MovedKeys = append(res.MovedKeys, key)
-		return nil
-	}, `UPDATE api_keys SET group_id = $3, updated_at = NOW()
-		WHERE user_id = $1 AND group_id = $2 AND deleted_at IS NULL RETURNING key`,
-		in.UserID, in.PlaceholderGroupID, groupID); err != nil {
+	if res.MovedKeys, err = moveSeatKeys(ctx, c, in.UserID, []int64{in.PlaceholderGroupID}, groupID); err != nil {
 		return err
 	}
 	res.GroupID = groupID
@@ -1194,16 +1231,7 @@ func retirePlaceholderTx(ctx context.Context, tx *sql.Tx, userID, seatGroupID in
 		res.RevokedSubscriptionIDs = append(res.RevokedSubscriptionIDs, s.id)
 	}
 	// 占位分组没有账号，绑在上面的 Key 本来就不可用，一律改到专属分组。
-	if err := seatScan(ctx, tx, func(rows *sql.Rows) error {
-		var key string
-		if err := rows.Scan(&key); err != nil {
-			return err
-		}
-		res.MovedKeys = append(res.MovedKeys, key)
-		return nil
-	}, `UPDATE api_keys SET group_id = $3, updated_at = NOW()
-		WHERE user_id = $1 AND group_id = ANY($2) AND deleted_at IS NULL RETURNING key`,
-		userID, pq.Array(groups), seatGroupID); err != nil {
+	if res.MovedKeys, err = moveSeatKeys(ctx, tx, userID, groups, seatGroupID); err != nil {
 		return err
 	}
 	res.MovedKeyCount = len(res.MovedKeys)
@@ -1224,6 +1252,171 @@ func (r *seatPoolRepository) ProvisioningGroups(ctx context.Context, groupIDs []
 		out[id] = true
 	}
 	return out, nil
+}
+
+// ---------- 占位订阅补开通 ----------
+
+// paidPlaceholderOrderStatuses 付款仍有效的订单状态；履约中的订单不算，由付款流程自己开通。
+var paidPlaceholderOrderStatuses = []string{
+	service.OrderStatusCompleted, service.OrderStatusRefundRequested, service.OrderStatusRefunding,
+	service.OrderStatusRefundPending, service.OrderStatusRefundFailed, service.OrderStatusPartiallyRefunded,
+}
+
+// queryPaidPlaceholders 已付款、仍停在占位分组上且未到期的订阅；subscriptionID 为 0 表示全部。
+func queryPaidPlaceholders(ctx context.Context, q seatQueryer, now time.Time, subscriptionID int64) ([]service.SeatPlaceholder, error) {
+	type candidate struct {
+		service.SeatPlaceholder
+		orderIDs []int64
+	}
+	var candidates []candidate
+	if err := seatScan(ctx, q, func(rows *sql.Rows) error {
+		var (
+			c     candidate
+			notes string
+		)
+		if err := rows.Scan(&c.SubscriptionID, &c.UserID, &c.UserEmail, &c.GroupID, &c.GroupName, &c.RateMultiplier, &notes); err != nil {
+			return err
+		}
+		c.orderIDs = service.PaymentOrderNoteIDs(notes)
+		if _, _, ok := service.SeatPlanOfPlaceholder(c.GroupName); ok && len(c.orderIDs) > 0 {
+			candidates = append(candidates, c)
+		}
+		return nil
+	}, `SELECT s.id, s.user_id, u.email, g.id, btrim(g.name), g.rate_multiplier, COALESCE(s.notes, '')
+		FROM user_subscriptions s
+		JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL AND u.status = 'active'
+		JOIN groups g ON g.id = s.group_id AND g.deleted_at IS NULL AND g.platform = $2 AND g.subscription_type = 'subscription'
+		WHERE s.deleted_at IS NULL AND s.status = 'active' AND s.expires_at > $1 AND ($3::bigint = 0 OR s.id = $3)
+		  AND NOT EXISTS (SELECT 1 FROM account_groups ag WHERE ag.group_id = g.id)
+		ORDER BY s.id`, now, service.PlatformAnthropic, subscriptionID); err != nil {
+		return nil, err
+	}
+	var out []service.SeatPlaceholder
+	for _, c := range candidates {
+		p := c.SeatPlaceholder
+		completed := true
+		if err := seatScan(ctx, q, func(rows *sql.Rows) error {
+			var status string
+			if err := rows.Scan(&p.OrderID, &p.PaidAt, &status); err != nil {
+				return err
+			}
+			completed = completed && status == service.OrderStatusCompleted
+			return nil
+		}, `SELECT id, paid_at, status FROM payment_orders WHERE id = ANY($1) AND user_id = $2 AND subscription_group_id = $3
+			AND paid_at IS NOT NULL AND status = ANY($4) ORDER BY id`,
+			pq.Array(c.orderIDs), p.UserID, p.GroupID, pq.Array(paidPlaceholderOrderStatuses)); err != nil {
+			return nil, err
+		}
+		if p.OrderID == 0 {
+			continue
+		}
+		hasSeat, err := holdsSeat(ctx, q, p.UserID, p.GroupName, now)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case len(c.orderIDs) > 1:
+			p.Review = service.SeatReviewMultipleOrders
+		case !completed:
+			p.Review = service.SeatReviewOrderStatus
+		case hasSeat:
+			p.Review = service.SeatReviewExistingSeat
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// holdsSeat 客户是否已有专属席位：同套餐的不论是否到期，其他套餐的只看有效期内的。
+func holdsSeat(ctx context.Context, q seatQueryer, userID int64, plan string, now time.Time) (bool, error) {
+	found := false
+	err := seatScan(ctx, q, func(rows *sql.Rows) error {
+		var (
+			name   string
+			active bool
+		)
+		if err := rows.Scan(&name, &active); err != nil {
+			return err
+		}
+		seatPlan, ok := service.PlaceholderNameOfSeatGroup(name)
+		found = found || (ok && (active || seatPlan == plan))
+		return nil
+	}, `SELECT g.name, s.status = 'active' AND s.expires_at > $2 FROM user_subscriptions s
+		JOIN groups g ON g.id = s.group_id AND g.deleted_at IS NULL
+		WHERE s.user_id = $1 AND s.deleted_at IS NULL`, userID, now)
+	return found, err
+}
+
+func (r *seatPoolRepository) ListPaidPlaceholders(ctx context.Context, now time.Time) ([]service.SeatPlaceholder, error) {
+	return queryPaidPlaceholders(ctx, r.db, now, 0)
+}
+
+func (r *seatPoolRepository) ProvisionPlaceholder(ctx context.Context, in service.SeatPlaceholderInput) (service.SeatProvisionResult, error) {
+	return r.inProvisionTx(ctx, func(ctx context.Context, c *dbent.Client, res *service.SeatProvisionResult) error {
+		return provisionPlaceholderTx(ctx, c, in, res)
+	})
+}
+
+// provisionPlaceholderTx 沿用原订阅（ID、备注、付款记录不变），只换到专属分组。锁顺序同 provisionSeatTx。
+func provisionPlaceholderTx(ctx context.Context, c *dbent.Client, in service.SeatPlaceholderInput, res *service.SeatProvisionResult) error {
+	email, err := lockSeatUser(ctx, c, in.UserID)
+	if err != nil {
+		return err
+	}
+	if _, err := seatScanIDs(ctx, c, `SELECT id FROM user_subscriptions WHERE id = $1 FOR UPDATE`, in.SubscriptionID); err != nil {
+		return err
+	}
+	// 加锁后重新核对：可能已被并发处理、退款或撤销。
+	current, err := queryPaidPlaceholders(ctx, c, in.Now, in.SubscriptionID)
+	if err != nil || len(current) != 1 || current[0].Review != "" || current[0].UserID != in.UserID {
+		return err
+	}
+	p := current[0]
+	tier, seats, _ := service.SeatPlanOfPlaceholder(p.GroupName)
+	slot, err := openSeatGroup(ctx, c, in.UserID, p.GroupName, email, in.Group)
+	if err != nil {
+		return err
+	}
+	// 退款按订单分组查找订阅，两者须一起改；期间订单状态变化则整个放弃。
+	updated, err := c.ExecContext(ctx, `UPDATE payment_orders SET subscription_group_id = $2
+		WHERE id = $1 AND subscription_group_id = $3 AND status = $4`, p.OrderID, slot.id, p.GroupID, service.OrderStatusCompleted)
+	if err != nil {
+		return err
+	}
+	if n, err := updated.RowsAffected(); err != nil || n != 1 {
+		return errors.Join(errSeatProvisionLeaseLost, err)
+	}
+	if err := auditSeatProvisioned(ctx, c, p.OrderID, map[string]any{"groupID": slot.id, "placeholderGroupID": p.GroupID,
+		"created": slot.created, "subscriptionID": p.SubscriptionID, "source": "pool_entry"}); err != nil {
+		return err
+	}
+	if _, err := c.ExecContext(ctx, `UPDATE user_subscriptions SET group_id = $2 WHERE id = $1`, p.SubscriptionID, slot.id); err != nil {
+		return err
+	}
+	// 在占位分组上等待的时间不算使用，从现在起计时；之后继续等号由补号处理顺延。
+	if _, err := shiftSeatSubscription(ctx, c, p.SubscriptionID, time.Time{}, in.Now); err != nil {
+		return err
+	}
+	if err := insertProvisionRows(ctx, c, service.SeatProvisionInput{Tier: tier, Seats: seats, PaidAt: p.PaidAt, Now: in.Now},
+		slot.id, slot.rows, slot.bound); err != nil {
+		return err
+	}
+	if res.MovedKeys, err = moveSeatKeys(ctx, c, in.UserID, []int64{p.GroupID}, slot.id); err != nil {
+		return err
+	}
+	res.GroupID, res.Created = slot.id, slot.created
+	return nil
+}
+
+func (r *seatPoolRepository) HasIdleGroup(ctx context.Context, groupIDs []int64) (bool, error) {
+	names := make([]string, 0, len(service.SeatTiers))
+	for _, tier := range service.SeatTiers {
+		names = append(names, service.IdleGroupName(tier))
+	}
+	var ok bool
+	err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM groups WHERE id = ANY($1) AND name = ANY($2) AND deleted_at IS NULL)`,
+		pq.Array(groupIDs), pq.Array(names)).Scan(&ok)
+	return ok, err
 }
 
 // ---------- 手动移入 ----------

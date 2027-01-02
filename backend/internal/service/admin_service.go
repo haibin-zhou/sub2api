@@ -733,7 +733,12 @@ type adminServiceImpl struct {
 	userPlatformQuotaRepo UserPlatformQuotaRepository
 	// 分组平台变更后用来失效渠道缓存；可为 nil（缓存会在 TTL 到期后自然重建）
 	channelCacheInvalidator ChannelCacheInvalidator
+	// 账号绑到空闲池分组后立即分配给等号客户；可为 nil
+	seatPool *SeatPoolService
 }
+
+// SetSeatPoolService 注入闲置账号池服务。
+func (s *adminServiceImpl) SetSeatPoolService(p *SeatPoolService) { s.seatPool = p }
 
 // ChannelCacheInvalidator 失效渠道缓存。
 // 窄接口，避免 admin 服务依赖整个 ChannelService——与 APIKeyAuthCacheInvalidator 同一思路。

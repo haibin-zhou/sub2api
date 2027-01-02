@@ -10,12 +10,12 @@ const api = vi.hoisted(() => ({
   moveToSeatPool: vi.fn(),
   listIdleAccounts: vi.fn(),
 }))
-const { showError, showSuccess } = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn() }))
+const { showError, showSuccess, showWarning } = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn(), showWarning: vi.fn() }))
 
 vi.mock('@/api/admin/subscriptions', () => ({ subscriptionsAPI: api, default: api }))
 
 vi.mock('@/stores/app', () => ({
-  useAppStore: () => ({ showError, showSuccess }),
+  useAppStore: () => ({ showError, showSuccess, showWarning }),
 }))
 
 vi.mock('vue-i18n', async (importOriginal) => {
@@ -85,6 +85,7 @@ describe('SeatPoolPanel', () => {
     Object.values(api).forEach((fn) => fn.mockReset())
     showError.mockReset()
     showSuccess.mockReset()
+    showWarning.mockReset()
     api.getSeatPool.mockResolvedValue(pool())
     api.listIdleAccounts.mockResolvedValue(idle([available]))
   })
@@ -201,7 +202,7 @@ describe('SeatPoolPanel', () => {
   })
 
   it('moves an ungrouped account only after confirmation, then refreshes list and overview', async () => {
-    api.moveToSeatPool.mockResolvedValue({ account_id: 7, group_id: 1 })
+    api.moveToSeatPool.mockResolvedValue({ account_id: 7, group_id: 1, assigned: [], review: [] })
     api.listIdleAccounts.mockResolvedValue(idle([free]))
     const wrapper = await mountPanel()
     const button = wrapper.get('[data-testid="seat-move"]')
@@ -220,6 +221,35 @@ describe('SeatPoolPanel', () => {
     expect(api.moveToSeatPool).toHaveBeenCalledWith(7, 'premium')
     expect(api.getSeatPool).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="seat-list-empty"]').exists()).toBe(true)
+    expect(showSuccess).toHaveBeenCalledWith('admin.expiring.seatPool.ungrouped.moved')
+    expect(showWarning).not.toHaveBeenCalled()
+  })
+
+  it('names the customers who received accounts and the paid ones needing review', async () => {
+    api.moveToSeatPool.mockResolvedValue({
+      account_id: 7,
+      group_id: 1,
+      assigned: [
+        { group_id: 3, group_name: 'Standard:a@x.com', user_email: 'a@x.com', accounts: 1 },
+        { group_id: 4, group_name: 'Standard x 2:b@x.com', user_email: 'b@x.com', accounts: 2 },
+      ],
+      review: [{ subscription_id: 9, user_id: 5, user_email: 'c@x.com', group_name: 'Standard', review: 'existing_seat' }],
+    })
+    api.listIdleAccounts.mockResolvedValue(idle([free]))
+    const wrapper = await mountPanel()
+    await wrapper.get('[data-testid="seat-move-tier"]').setValue('standard')
+    await wrapper.get('[data-testid="seat-move"]').trigger('click')
+    await wrapper.get('[data-testid="ok"]').trigger('click')
+    await flushPromises()
+
+    const assigned = showSuccess.mock.calls[0][0]
+    expect(assigned).toContain('ungrouped.movedAssigned')
+    expect(assigned).toContain('a@x.com × 1')
+    expect(assigned).toContain('b@x.com × 2')
+    const review = showWarning.mock.calls[0][0]
+    expect(review).toContain('ungrouped.needsReview')
+    expect(review).toContain('c@x.com')
+    expect(review).toContain('ungrouped.review.existing_seat')
   })
 
   it('confirms before switching to on; cancel leaves the mode unchanged', async () => {

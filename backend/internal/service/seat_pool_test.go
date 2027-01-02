@@ -122,6 +122,30 @@ type seatRepoFake struct {
 	provisioning []SeatPending
 	fail         map[int64]bool
 	panics       bool
+	placeholders []SeatPlaceholder
+	idleGroups   map[int64]bool
+}
+
+func (f *seatRepoFake) ListPaidPlaceholders(context.Context, time.Time) ([]SeatPlaceholder, error) {
+	f.calls = append(f.calls, "placeholders")
+	return f.placeholders, nil
+}
+
+func (f *seatRepoFake) ProvisionPlaceholder(_ context.Context, in SeatPlaceholderInput) (SeatProvisionResult, error) {
+	f.calls = append(f.calls, "provision")
+	if f.fail[in.SubscriptionID] {
+		return SeatProvisionResult{}, errors.New("boom")
+	}
+	return SeatProvisionResult{GroupID: in.SubscriptionID}, nil
+}
+
+func (f *seatRepoFake) HasIdleGroup(_ context.Context, ids []int64) (bool, error) {
+	for _, id := range ids {
+		if f.idleGroups[id] {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (f *seatRepoFake) ListReclaimCandidates(context.Context, time.Time) ([]SeatGroupRef, error) {
@@ -233,6 +257,56 @@ func TestSeatPoolPaymentHook(t *testing.T) {
 		var nilSvc *SeatPoolService
 		nilSvc.OnSubscriptionPaid(ctx, 7)
 	})
+}
+
+func TestSeatPoolEntry(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // 请求 ctx 已取消也照常分配
+	on := func() *seatSwitchRepo {
+		return &seatSwitchRepo{values: map[string]string{SettingKeySeatProvisionEnabled: "true"}}
+	}
+
+	// 单个客户失败不影响其他客户；需人工核对的只上报、不开通
+	repo := &seatRepoFake{
+		placeholders: []SeatPlaceholder{{SubscriptionID: 21}, {SubscriptionID: 22, Review: SeatReviewExistingSeat}, {SubscriptionID: 23}},
+		provisioning: []SeatPending{{GroupID: 23, GroupName: "Standard:c@x.com", UserEmail: "c@x.com", Kind: SeatKindProvision}},
+		fail:         map[int64]bool{21: true, 7: true},
+	}
+	fill := NewSeatPoolService(repo, on()).OnPoolEntry(ctx)
+	require.Equal(t, []string{"placeholders", "provision", "provision", "pending", "allocate", "allocate", "allocate"}, repo.calls)
+	require.Equal(t, []SeatPlaceholder{{SubscriptionID: 22, Review: SeatReviewExistingSeat}}, fill.Review)
+	require.Len(t, fill.Assigned, 2)
+	require.Equal(t, SeatAssignment{GroupID: 23, GroupName: "Standard:c@x.com", UserEmail: "c@x.com", Accounts: 1}, fill.Assigned[1])
+
+	// 自动开通关闭：不动占位客户，已在排队的新客户照常补号
+	repo = &seatRepoFake{placeholders: []SeatPlaceholder{{SubscriptionID: 21}}, provisioning: []SeatPending{{GroupID: 9, Kind: SeatKindProvision}}}
+	fill = NewSeatPoolService(repo, &seatSwitchRepo{}).OnPoolEntry(ctx)
+	require.Equal(t, []string{"pending", "allocate"}, repo.calls)
+	require.Len(t, fill.Assigned, 1)
+
+	// 只有绑到空闲池分组才算入池
+	repo = &seatRepoFake{idleGroups: map[int64]bool{41: true}}
+	svc := NewSeatPoolService(repo, on())
+	svc.OnAccountGroupsBound(ctx, []int64{5, 6})
+	svc.OnAccountGroupsBound(ctx, nil)
+	require.Empty(t, repo.calls)
+	svc.OnAccountGroupsBound(ctx, []int64{5, 41})
+	require.Equal(t, []string{"placeholders", "pending", "allocate", "allocate"}, repo.calls)
+
+	// 出错时页面仍拿到空数组；未注入时不做任何事
+	require.NotPanics(t, func() {
+		fill = NewSeatPoolService(struct{ SeatPoolRepository }{}, on()).OnPoolEntry(ctx)
+		var nilSvc *SeatPoolService
+		nilSvc.OnPoolEntry(ctx)
+		nilSvc.OnAccountGroupsBound(ctx, []int64{41})
+	})
+	require.NotNil(t, fill.Assigned)
+	require.NotNil(t, fill.Review)
+}
+
+func TestPaymentOrderNoteIDs(t *testing.T) {
+	require.Equal(t, []int64{65, 7}, PaymentOrderNoteIDs("payment order 65\r\nfoo payment order 9\n  payment order 7  \npayment order x"))
+	require.Empty(t, PaymentOrderNoteIDs("gift"))
 }
 
 func TestSeatPlanOfPlaceholder(t *testing.T) {

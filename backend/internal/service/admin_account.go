@@ -653,8 +653,9 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 		}
 	}
 
-	AfterAccountCommit(ctx, func(_ context.Context) {
+	AfterAccountCommit(ctx, func(hookCtx context.Context) {
 		s.invalidateOpenAIVideoOptInCache()
+		s.seatPool.OnAccountGroupsBound(hookCtx, groupIDs)
 		// OAuth 账号：创建后异步设置隐私。
 		// 使用 Ensure（幂等）而非 Force：新建账号 Extra 为空时效果相同，但更安全。
 		if account.Type == AccountTypeOAuth {
@@ -1095,8 +1096,11 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if err != nil {
 		return nil, err
 	}
-	AfterAccountCommit(ctx, func(context.Context) {
+	AfterAccountCommit(ctx, func(hookCtx context.Context) {
 		s.invalidateOpenAIVideoOptInCache()
+		if input.GroupIDs != nil {
+			s.seatPool.OnAccountGroupsBound(hookCtx, *input.GroupIDs)
+		}
 	})
 	return updated, nil
 }
@@ -1453,8 +1457,11 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *BulkUp
 		result.Results = append(result.Results, entry)
 	}
 
-	AfterAccountCommit(ctx, func(context.Context) {
+	AfterAccountCommit(ctx, func(hookCtx context.Context) {
 		s.invalidateOpenAIVideoOptInCache()
+		if input.GroupIDs != nil && result.Success > 0 {
+			s.seatPool.OnAccountGroupsBound(hookCtx, *input.GroupIDs)
+		}
 	})
 	return result, nil
 }

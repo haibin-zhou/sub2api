@@ -58,6 +58,14 @@ func (seatRouteRepo) ListIdleAccounts(context.Context, time.Time) ([]service.Sea
 
 func (seatRouteRepo) MoveToPool(context.Context, int64, string) (int64, error) { return 9, nil }
 
+func (seatRouteRepo) ListPendingGroups(context.Context, time.Time) ([]service.SeatPending, error) {
+	return []service.SeatPending{{GroupID: 3, GroupName: "Premium:a@x.com", UserEmail: "a@x.com", Kind: service.SeatKindProvision}}, nil
+}
+
+func (seatRouteRepo) AllocateGroup(context.Context, int64, time.Time) (service.SeatAllocateResult, error) {
+	return service.SeatAllocateResult{Allocated: 1}, nil
+}
+
 func TestSeatPoolRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	settings := &seatRouteSettings{}
@@ -120,7 +128,7 @@ func TestSeatPoolRoutes(t *testing.T) {
 
 	code, body = call(service.RoleOperator, http.MethodPost, "/accounts/7", `{"tier":"premium"}`)
 	require.Equal(t, http.StatusOK, code)
-	require.Contains(t, body, `"account_id":7,"group_id":9`)
+	require.Contains(t, body, `"account_id":7,"assigned":[{"group_id":3,"group_name":"Premium:a@x.com","user_email":"a@x.com","accounts":1}],"group_id":9,"review":[]`)
 	code, _ = call(service.RoleAdmin, http.MethodPost, "/accounts/7", `{"tier":"gold"}`)
 	require.Equal(t, http.StatusBadRequest, code)
 }

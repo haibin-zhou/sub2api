@@ -253,8 +253,15 @@ async function confirmMove() {
   pendingMove.value = null
   moving.value = true
   try {
-    await subscriptionsAPI.moveToSeatPool(move.id, move.tier)
-    appStore.showSuccess(t('admin.expiring.seatPool.ungrouped.moved'))
+    const { assigned, review } = await subscriptionsAPI.moveToSeatPool(move.id, move.tier)
+    const customers = assigned.map((item) => `${item.user_email} × ${item.accounts}`).join(', ')
+    appStore.showSuccess(
+      customers ? t('admin.expiring.seatPool.ungrouped.movedAssigned', { customers }) : t('admin.expiring.seatPool.ungrouped.moved')
+    )
+    if (review.length) {
+      const list = review.map((item) => `${item.user_email} (${t(`admin.expiring.seatPool.ungrouped.review.${item.review}`)})`)
+      appStore.showWarning(t('admin.expiring.seatPool.ungrouped.needsReview', { customers: list.join(', ') }), 15000)
+    }
   } catch (err) {
     appStore.showError(extractApiErrorMessage(err, t('admin.expiring.seatPool.ungrouped.moveFailed')))
   } finally {

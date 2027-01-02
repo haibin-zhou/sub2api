@@ -195,20 +195,30 @@ func (s *SeatPoolService) allocateGroup(ctx context.Context, groupID int64) (int
 // AllocatePending 按付款/续费先后为所有待补分组补号；单个分组失败只记日志。
 // 两个开关都关时仍处理已付款待开通的分组：关闭自动开通只停止新的开通，不能丢下已在排队的客户。
 func (s *SeatPoolService) AllocatePending(ctx context.Context) error {
+	_, err := s.allocatePending(ctx)
+	return err
+}
+
+func (s *SeatPoolService) allocatePending(ctx context.Context) ([]SeatAssignment, error) {
 	pending, err := s.repo.ListPendingGroups(ctx, s.now())
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var out []SeatAssignment
 	all := s.canAllocate(ctx)
 	for _, p := range pending {
 		if !all && p.Kind != SeatKindProvision {
 			continue
 		}
-		if _, err := s.allocateGroup(ctx, p.GroupID); err != nil {
+		n, err := s.allocateGroup(ctx, p.GroupID)
+		if err != nil {
 			slog.Error("seat pool: allocate failed", "group_id", p.GroupID, "error", err)
 		}
+		if n > 0 {
+			out = append(out, SeatAssignment{GroupID: p.GroupID, GroupName: p.GroupName, UserEmail: p.UserEmail, Accounts: n})
+		}
 	}
-	return nil
+	return out, nil
 }
 
 // OnSubscriptionPaid 订阅订单完成后的挂点：该分组有待补席位时立即补号。
@@ -230,6 +240,87 @@ func (s *SeatPoolService) OnSubscriptionPaid(ctx context.Context, groupID int64)
 	}
 	if err != nil {
 		slog.Error("seat pool: payment hook failed", "group_id", groupID, "error", err)
+	}
+}
+
+// OnPoolEntry 账号进入空闲池后的挂点：先把已付款、仍停在占位分组上的客户转入排队，
+// 再按付款先后分配。任何错误只记日志，不影响入池；没分到的由定时任务继续补。
+func (s *SeatPoolService) OnPoolEntry(ctx context.Context) (out SeatPoolFill) {
+	out = SeatPoolFill{Assigned: []SeatAssignment{}, Review: []SeatPlaceholder{}}
+	if s == nil {
+		return out
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("seat pool: entry hook panicked", "panic", r, "stack", string(debug.Stack()))
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), seatPoolHookTimeout)
+	defer cancel()
+	if s.ProvisionEnabled(ctx) {
+		out.Review = append(out.Review, s.provisionPlaceholders(ctx)...)
+	}
+	assigned, err := s.allocatePending(ctx)
+	if err != nil {
+		slog.Error("seat pool: entry hook failed", "error", err)
+	}
+	out.Assigned = append(out.Assigned, assigned...)
+	return out
+}
+
+// provisionPlaceholders 为已付款的占位订阅补做开通，返回需人工核对的；单个客户失败只记日志。
+func (s *SeatPoolService) provisionPlaceholders(ctx context.Context) []SeatPlaceholder {
+	subs, err := s.repo.ListPaidPlaceholders(ctx, s.now())
+	if err != nil {
+		slog.Error("seat pool: list paid placeholders failed", "error", err)
+		return nil
+	}
+	var review []SeatPlaceholder
+	for _, p := range subs {
+		if p.Review != "" {
+			slog.Warn("seat pool: paid placeholder needs review", "subscription_id", p.SubscriptionID, "user_id", p.UserID, "reason", p.Review)
+			review = append(review, p)
+			continue
+		}
+		res, err := s.repo.ProvisionPlaceholder(ctx, SeatPlaceholderInput{
+			SubscriptionID: p.SubscriptionID, UserID: p.UserID, Now: s.now(), Group: newSeatGroup(p.RateMultiplier),
+		})
+		if err != nil {
+			slog.Error("seat pool: provision placeholder failed", "subscription_id", p.SubscriptionID, "user_id", p.UserID, "error", err)
+			continue
+		}
+		if res.GroupID == 0 {
+			continue
+		}
+		if s.authCache != nil {
+			for _, key := range res.MovedKeys {
+				s.authCache.InvalidateAuthCacheByKey(ctx, key)
+			}
+		}
+		if s.subscriptionSvc != nil {
+			for _, id := range []int64{p.GroupID, res.GroupID} {
+				if err := s.subscriptionSvc.invalidateSubscriptionCaches(p.UserID, id); err != nil {
+					slog.Warn("seat pool: invalidate subscription cache failed", "group_id", id, "error", err)
+				}
+			}
+		}
+		slog.Info("seat pool: placeholder provisioned", "subscription_id", p.SubscriptionID, "order_id", p.OrderID,
+			"group_id", res.GroupID, "created", res.Created, "moved_keys", len(res.MovedKeys))
+	}
+	return review
+}
+
+// OnAccountGroupsBound 账号改绑分组后的挂点：绑到空闲池分组时等同入池。
+func (s *SeatPoolService) OnAccountGroupsBound(ctx context.Context, groupIDs []int64) {
+	if s == nil || len(groupIDs) == 0 {
+		return
+	}
+	idle, err := s.repo.HasIdleGroup(context.WithoutCancel(ctx), groupIDs)
+	if err != nil {
+		slog.Error("seat pool: idle group lookup failed", "error", err)
+	}
+	if idle {
+		s.OnPoolEntry(ctx)
 	}
 }
 

@@ -369,6 +369,49 @@ type SeatPending struct {
 	Kind         string    `json:"kind"`
 }
 
+// 已付款但不能自动开通、需人工核对的原因。
+const (
+	SeatReviewMultipleOrders = PlaceholderHoldMultipleOrders // 占位订阅记有多笔付款
+	SeatReviewExistingSeat   = "existing_seat"               // 客户已有专属席位，可能是续费误落到占位分组
+	SeatReviewOrderStatus    = "order_status"                // 订单在退款流程中或已部分退款
+)
+
+// SeatPlaceholder 已付款、仍停在占位分组上的订阅。Review 为空表示可以自动开通。
+type SeatPlaceholder struct {
+	SubscriptionID int64  `json:"subscription_id"`
+	UserID         int64  `json:"user_id"`
+	UserEmail      string `json:"user_email"`
+	GroupName      string `json:"group_name"`
+	Review         string `json:"review"`
+
+	GroupID        int64     `json:"-"`
+	RateMultiplier float64   `json:"-"`
+	OrderID        int64     `json:"-"`
+	PaidAt         time.Time `json:"-"`
+}
+
+// SeatPlaceholderInput 为一条占位订阅补做开通；归属与付款情况在事务内重新核对。
+type SeatPlaceholderInput struct {
+	SubscriptionID int64
+	UserID         int64
+	Now            time.Time
+	Group          Group // 新分组模板，同 SeatProvisionInput
+}
+
+// SeatAssignment 一个客户本次分到的账号数。
+type SeatAssignment struct {
+	GroupID   int64  `json:"group_id"`
+	GroupName string `json:"group_name"`
+	UserEmail string `json:"user_email"`
+	Accounts  int    `json:"accounts"`
+}
+
+// SeatPoolFill 账号入池后的处理结果。数组字段永不为 null。
+type SeatPoolFill struct {
+	Assigned []SeatAssignment  `json:"assigned"`
+	Review   []SeatPlaceholder `json:"review"`
+}
+
 // SeatRecord 回收/分配记录。
 type SeatRecord struct {
 	ID                    int64      `json:"id"`
@@ -409,6 +452,12 @@ type SeatPoolRepository interface {
 	AllocateGroup(ctx context.Context, groupID int64, now time.Time) (SeatAllocateResult, error)
 	// ProvisionSeat 单事务完成专属分组、订单指向、待补记录与 Key 迁移。
 	ProvisionSeat(ctx context.Context, in SeatProvisionInput) (SeatProvisionResult, error)
+	// ListPaidPlaceholders 已付款、仍停在占位分组上且未到期的订阅，含需人工核对的。
+	ListPaidPlaceholders(ctx context.Context, now time.Time) ([]SeatPlaceholder, error)
+	// ProvisionPlaceholder 单事务把占位订阅转入专属分组并登记待补席位；已不符合条件时返回零值。
+	ProvisionPlaceholder(ctx context.Context, in SeatPlaceholderInput) (SeatProvisionResult, error)
+	// HasIdleGroup 其中是否有空闲池分组。
+	HasIdleGroup(ctx context.Context, groupIDs []int64) (bool, error)
 	// RetirePlaceholder 客户已有专属席位订阅后，撤销其同档占位订阅并把占位分组上的 Key 改到专属分组。
 	// createdBefore 非 nil 时只撤销在此之前创建的占位订阅。
 	RetirePlaceholder(ctx context.Context, userID, seatGroupID int64, createdBefore *time.Time) (PlaceholderRetirement, error)
@@ -444,6 +493,17 @@ func PlaceholderNameOfSeatGroup(name string) (string, bool) {
 }
 
 var paymentOrderNotePattern = regexp.MustCompile(`(?m)^\s*payment order [0-9]+\s*$`)
+
+// PaymentOrderNoteIDs 订阅备注中记录的付款订单号，按出现顺序。
+func PaymentOrderNoteIDs(notes string) []int64 {
+	var out []int64
+	for _, line := range paymentOrderNotePattern.FindAllString(notes, -1) {
+		if id, err := strconv.ParseInt(strings.TrimPrefix(strings.TrimSpace(line), "payment order "), 10, 64); err == nil {
+			out = append(out, id)
+		}
+	}
+	return out
+}
 
 // PaymentOrderNoteCount 订阅备注中记录的付款订单数。
 func PaymentOrderNoteCount(notes string) int {

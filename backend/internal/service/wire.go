@@ -1166,13 +1166,16 @@ func ProvideSalesScheduler(svc *SalesService) *SalesScheduler {
 	return s
 }
 
-// ProvideSeatPoolService 创建闲置账号池服务，并注入支付履约。
+// ProvideSeatPoolService 创建闲置账号池服务，并注入支付履约与后台账号管理。
 func ProvideSeatPoolService(repo SeatPoolRepository, settingRepo SettingRepository, paymentService *PaymentService,
-	subscriptionService *SubscriptionService, authCacheInvalidator APIKeyAuthCacheInvalidator) *SeatPoolService {
+	subscriptionService *SubscriptionService, authCacheInvalidator APIKeyAuthCacheInvalidator, adminService AdminService) *SeatPoolService {
 	svc := NewSeatPoolService(repo, settingRepo)
 	svc.SetCacheInvalidators(subscriptionService, authCacheInvalidator)
 	subscriptionService.SetSeatPoolService(svc)
 	paymentService.SetSeatPoolService(svc)
+	if admin, ok := adminService.(*adminServiceImpl); ok {
+		admin.SetSeatPoolService(svc)
+	}
 	return svc
 }
 

@@ -300,7 +300,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	salesService := service.ProvideSalesService(salesRepository, settingRepository, affiliateService, emailService, settingService, apiKeyAuthCacheInvalidator, authService, distributorService)
 	salesHandler := admin.NewSalesHandler(salesService)
 	seatPoolRepository := repository.NewSeatPoolRepository(client, db)
-	seatPoolService := service.ProvideSeatPoolService(seatPoolRepository, settingRepository, paymentService, subscriptionService, apiKeyAuthCacheInvalidator)
+	seatPoolService := service.ProvideSeatPoolService(seatPoolRepository, settingRepository, paymentService, subscriptionService, apiKeyAuthCacheInvalidator, adminService)
 	seatPoolHandler := admin.NewSeatPoolHandler(seatPoolService)
 	upstreamBillingProbeService := service.ProvideUpstreamBillingProbeService(accountRepository, accountTestService, settingService, leaderLockCache, db)
 	openCodeGoUsageService := service.ProvideOpenCodeGoUsageService(accountRepository, httpUpstream, settingService, leaderLockCache, db)

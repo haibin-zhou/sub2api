@@ -93,7 +93,7 @@ type seatPoolMoveRequest struct {
 	Tier string `json:"tier" binding:"required"`
 }
 
-// MoveAccount 把未分组账号移入空闲池。
+// MoveAccount 把未分组账号移入空闲池，并立即分配给等号的付费客户。
 // POST /api/v1/admin/subscriptions/ops/seat-pool/accounts/:id
 func (h *SeatPoolHandler) MoveAccount(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -111,5 +111,6 @@ func (h *SeatPoolHandler) MoveAccount(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Success(c, gin.H{"account_id": id, "group_id": groupID})
+	fill := h.svc.OnPoolEntry(c.Request.Context())
+	response.Success(c, gin.H{"account_id": id, "group_id": groupID, "assigned": fill.Assigned, "review": fill.Review})
 }

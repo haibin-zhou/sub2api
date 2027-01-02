@@ -401,9 +401,23 @@ export async function setSeatPoolProvision(enabled: boolean): Promise<{ enabled:
   return data
 }
 
-/** 把未分组账号移入对应档位的空闲池 */
-export async function moveToSeatPool(accountId: number, tier: SeatTier): Promise<{ account_id: number; group_id: number }> {
-  const { data } = await apiClient.post<{ account_id: number; group_id: number }>(
+/** 账号入池后的结果：本次分到账号的客户，以及已付款但需人工核对的客户 */
+export interface SeatPoolMoveResult {
+  account_id: number
+  group_id: number
+  assigned: { group_id: number; group_name: string; user_email: string; accounts: number }[]
+  review: {
+    subscription_id: number
+    user_id: number
+    user_email: string
+    group_name: string
+    review: 'multiple_orders' | 'existing_seat' | 'order_status'
+  }[]
+}
+
+/** 把未分组账号移入对应档位的空闲池，并立即分配给等号的付费客户 */
+export async function moveToSeatPool(accountId: number, tier: SeatTier): Promise<SeatPoolMoveResult> {
+  const { data } = await apiClient.post<SeatPoolMoveResult>(
     `/admin/subscriptions/ops/seat-pool/accounts/${accountId}`,
     { tier }
   )
